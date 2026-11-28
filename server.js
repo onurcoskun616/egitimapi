@@ -109,11 +109,11 @@ const canon = v => Array.isArray(v) ? '[' + v.map(canon).join(',') + ']' : v && 
 const sleep = ms => new Promise(ok => setTimeout(ok, ms));
 // Claude isteklerini abonelikle çalışan generate.yml'e gönderir ve sonucu bekler
 const ctxFor = (projectId, kind) => ({
-  async viaActions(items, model) {
+  async viaActions(items, model, opts = {}) {
     // Aynı istem için bekleyen ya da biten görev varsa yeniden çalıştırma, onu kullan
     const key = canon(items);
     const open = await db.select('gen_tasks', `select=id,items,status,created_at&project_id=${projectId ? 'eq.' + q(projectId) : 'is.null'}&kind=eq.${kind}&consumed=is.false&status=in.(queued,running,done)&order=created_at.desc&limit=5`);
-    let task = open.find(t => canon(t.items) === key && Date.now() - new Date(t.created_at) < 45 * 60 * 1000);
+    let task = open.find(t => canon(t.items) === key && Date.now() - new Date(t.created_at) < (opts.timeoutMin || 45) * 60 * 1000);
     if (!task) {
       const token = crypto.randomBytes(24).toString('hex');
       task = await db.insert('gen_tasks', { project_id: projectId, kind, items, model, token });
@@ -129,14 +129,15 @@ const ctxFor = (projectId, kind) => ({
         task.created_at = now();
       }
     }
-    const deadline = new Date(task.created_at || Date.now()).getTime() + 45 * 60 * 1000;
+    const limitMin = opts.timeoutMin || 45;
+    const deadline = new Date(task.created_at || Date.now()).getTime() + limitMin * 60 * 1000;
     while (Date.now() < deadline) {
       const t = await db.one('gen_tasks', `id=eq.${task.id}&select=status,results,error`);
       if (t.status === 'done') { await db.update('gen_tasks', `id=eq.${task.id}`, { consumed: true }); return t.results; }
       if (t.status === 'failed') { await db.update('gen_tasks', `id=eq.${task.id}`, { consumed: true }); throw new Error('Claude (GitHub Actions): ' + (t.error || 'bilinmeyen hata')); }
       await sleep(4000);
     }
-    throw new Error('Claude yanıtı 40 dakikada gelmedi');
+    throw new Error(`Claude yanıtı ${limitMin} dakikada gelmedi`);
   },
 });
 
@@ -403,7 +404,9 @@ on('GET', '/api/app-info', async (req, res) => send(res, 200, { apk: await apkAv
 const SERIES = require('./lib/series')({ on, db, q, send, readBody, isAdmin, activeLimits, monthUsage, background, FORMATS, TONES, now });
 require('./lib/ortak')({ series: SERIES, storage, on, db, q, send, readBody, isAdmin, claude, ctxFor, logClaude, now, shortId: () => shortId(), publicBase });
 // Sinematik film modülü (yalnızca yönetici): /sinema sayfası ve /api/sinema/* uçları
-require('./lib/sinema')({ on, db, q, send, readBody, storage, ctxFor, logClaude, logUsage, dispatch, publicBase, now });
+const SINEMA = require('./lib/sinema')({ on, db, q, send, readBody, storage, ctxFor, logClaude, logUsage, dispatch, publicBase, now });
+// Sinema → Araştırma: kaynak ajanları → hakem → senarist → tarih editörü → film projeleri
+require('./lib/arastirma')({ on, db, q, send, readBody, ctxFor, logClaude, now, startFilm: SINEMA.start });
 require('./lib/shorts')({ on, db, q, send, readBody, storage, ctxFor, logClaude, dispatch, now });
 /* ---------- R2 taşıma: Supabase'deki videoları ve sesleri Cloudflare R2'ye kopyalar (asıllar silinmez) ---------- */
 const R2MIG = { running: false, done: 0, failed: 0, total: 0, bytes: 0, last: null, errors: [] };
