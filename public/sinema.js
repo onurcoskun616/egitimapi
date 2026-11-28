@@ -22,10 +22,13 @@ async function render() {
   clearTimeout(pollTimer);
   const h = location.hash || '#/';
   if (!ME_OK) { const me = await fetch('/api/me').then(r => r.ok ? r.json() : {}).catch(() => ({})); if (!me.user || me.user.role !== 'admin') return toLogin(); ME_OK = true; $('#top').hidden = false; }
-  document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('on', (a.dataset.nav === 'list' && h === '#/') || (a.dataset.nav === 'panel' && h === '#/ayarlar') || (a.dataset.nav === 'new' && h === '#/yeni')));
+  document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('on', (a.dataset.nav === 'list' && h === '#/') || (a.dataset.nav === 'panel' && h === '#/ayarlar') || (a.dataset.nav === 'new' && h === '#/yeni') || (a.dataset.nav === 'research' && (h.startsWith('#/arastirma') || h.startsWith('#/a/')))));
   try {
     if (h === '#/yeni') return await newView();
     if (h === '#/ayarlar') return await panelView();
+    if (h === '#/arastirma') return await researchList();
+    if (h === '#/arastirma/yeni') return await researchNew();
+    if (h.startsWith('#/a/')) return await researchView(h.slice(4));
     if (h.startsWith('#/p/')) return await projectView(h.slice(4));
     return await listView();
   } catch (e) { app.innerHTML = `<div class="card err">${esc(e.message)}</div>`; }

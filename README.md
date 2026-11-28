@@ -51,3 +51,20 @@ Render ve generate işleri tek kullanımlık jetonla uygulamadan veriyi alır; v
 - Tablo: `sinema_projects` — kendi sunucuda açılışta `deploy/sinema.sql` psql ile otomatik uygulanır.
 - Claude adımları `generate.yml` (gen_tasks, kind `sinema`); kurgu `gen_tasks` kind `sinema_edit`.
 - Dosyalar depolamada `sinema/<proje>/...` altında; anahtarlar ortak (`FAL_KEY`, `ELEVENLABS_API_KEY`, `GITHUB_TOKEN`). Model ve kurgu ayarları `settings` tablosunda `key='sinema'`.
+
+### Araştırma (Sinema → Araştırma, yalnızca yönetici)
+
+Uzun bir dizi bölümünün tarihî olayları filme geçmeden önce kaynağa dayalı hazırlanır:
+
+| # | Aşama | Kim yapar |
+| --- | --- | --- |
+| 1 | Kaynak araştırması | 4 ajan paralel, web araması açık: Osmanlı · Mısır/Arap · Avrupa · Levant/Balkan |
+| 2 | Olay kartları | Hakem: raporları birleştirir, kesinlik verir (kesin / rivayet / tartışmalı), kaynaksız iddiaları çıkarır |
+| 3 | Bölüm senaryosu | Senarist: yalnızca onaylı kartlarla, dizi kurallarına göre ("-dı" / "-mış") |
+| 4 | Tarih kontrolü | Bağımsız editör: kartsız iddia, kip, sayı, tarih, kronoloji, dönem hatası |
+| 5 | Film projeleri | Her perde tek tıkla Sinema filmi olur; senaryo ve sahne planı istemleri kaynak kartlarına bağlı kalır |
+
+- Kod: `lib/arastirma.js` (aşamalar + `/api/sinema/arastirma*`), `lib/arastirma-prompts.js` (ajan istemleri ve dizi kuralları), `public/arastirma.js`.
+- Tablo: `sinema_arastirma` — kendi sunucuda açılışta `deploy/arastirma.sql` ile otomatik kurulur.
+- Ajanlar `generate.yml`'de `web: true` istemlerle çalışır (yalnızca WebSearch/WebFetch; ajan başına en fazla 80 adım ve 75 dk). `generate.yml` zaman aşımı 100 dk.
+
