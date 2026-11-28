@@ -11,4 +11,5 @@ create table if not exists sinema_arastirma (
   script jsonb, review jsonb, projects jsonb,
   created_at timestamptz default now(), updated_at timestamptz default now()
 );
+alter table sinema_arastirma add column if not exists meta jsonb;
 notify pgrst, 'reload schema';

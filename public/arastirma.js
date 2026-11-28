@@ -63,7 +63,7 @@ async function researchView(id, quiet) {
   const r = await api('/arastirma/' + id);
   const changed = !R || R.id !== r.id || JSON.stringify(R) !== JSON.stringify(r);
   R = r;
-  if (changed && !(focused && r.status !== 'working')) {
+  if (!quiet || (changed && !(focused && r.status !== 'working'))) {
     const cur = r.stages.findIndex(s => s.k === r.stage);
     app.innerHTML = `<div class="row"><div><a class="small" href="#/arastirma">← Araştırma dosyaları</a><h1 style="margin-top:6px">${esc(r.title)}</h1><div class="dim small">${esc(r.period)} · anlatıcı ${esc(r.narrator)} · ${esc(r.duration)} dk</div></div>
       <div style="flex:0 0 auto"><button class="small danger" id="rdel">Sil</button></div></div>
