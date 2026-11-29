@@ -197,11 +197,15 @@ async function portreAjani(p, el, collect) {
   if (!boxes.length || working()) return;
   const noKey = `portre-hayir-${p.id}`;
   let no = []; try { no = JSON.parse(sessionStorage.getItem(noKey) || '[]'); } catch (e) {}
-  const first = boxes[0]; first.innerHTML = '<div class="dim small" style="margin-top:8px">Portre ajanı ünlü kişiler için dönem portrelerini arıyor…</div>';
-  let r; try { r = await api(`/projects/${p.id}/portreler`); } catch (e) { first.innerHTML = ''; return; }
-  first.innerHTML = '';
+  const NOTE = { yok: 'ünlü bir tarihî kişi olarak bulunamadı (Wikidata)', portresiz: 'serbest lisanslı dönem portresi bulunamadı', kurgu: 'kurgusal karakter, portre aranmadı', gorunmuyor: 'ekranda yüzü görünmüyor, portre aranmadı' };
+  const note = (box, html) => { box.innerHTML = `<div class="dim small" style="margin-top:8px">${html}</div>`; };
+  boxes.forEach(b => note(b, 'Portre ajanı bu kişi için dönem portresi arıyor…'));
+  let r; try { r = await api(`/projects/${p.id}/portreler`); } catch (e) { boxes.forEach(b => note(b, 'Portre ajanı çalışmadı: ' + esc(e.message))); return; }
+  boxes.forEach(b => b.innerHTML = '');
   for (const it of r.items || []) {
-    const box = el.querySelector(`[data-portre="${CSS.escape(it.char_id)}"]`); if (!box || no.includes(it.char_id)) continue;
+    const box = el.querySelector(`[data-portre="${CSS.escape(it.char_id)}"]`); if (!box || no.includes(it.char_id) || it.status === 'var') continue;
+    if (it.status === 'hata') { note(box, 'Portre ajanı: Wikimedia\'ya ulaşılamadı (' + esc(it.error || '') + '). Sayfayı birkaç dakika sonra yenileyin.'); continue; }
+    if (it.status !== 'bulundu') { note(box, 'Portre ajanı: ' + (it.person ? `<a href="${esc(it.person.url)}" target="_blank" rel="noopener">${esc(it.person.label)}</a> için ` : '') + (NOTE[it.status] || '') + '.'); continue; }
     const life = it.person.born ? ` (${it.person.born}–${it.person.died || ''})` : '';
     box.innerHTML = `<div class="warn" style="margin-top:10px"><b>Portre ajanı:</b> Bu karakter <a href="${esc(it.person.url)}" target="_blank" rel="noopener">${esc(it.person.label)}</a>${esc(life)} olabilir${it.person.description ? ' — ' + esc(it.person.description) : ''}. Wikimedia Commons'ta serbest lisanslı dönem portreleri buldum. Birini referans olarak kullanalım mı? Karakter bu portreye benzetilerek filmin tarzında yeniden çizilir.
       <div class="row tight" style="flex-wrap:wrap;gap:10px;margin-top:8px">${it.candidates.map((c, i) => `<div style="width:120px"><a href="${esc(c.page)}" target="_blank" rel="noopener"><img src="${esc(c.thumb)}" loading="lazy" style="width:120px;height:150px;object-fit:cover;border-radius:6px"></a>
