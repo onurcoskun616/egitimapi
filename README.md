@@ -58,10 +58,10 @@ Uzun bir dizi bölümünün tarihî olayları filme geçmeden önce kaynağa day
 
 | # | Aşama | Kim yapar |
 | --- | --- | --- |
-| 1 | Kaynak araştırması | 5 ajan paralel, web araması açık: Osmanlı · Mısır/Arap · Avrupa · Levant/Balkan · Dönemin dünyası (aynı yıllarda ilgili ülkelerdeki olaylar: doğrudan etki / dolaylı / eş zamanlı, anlatıma ekleme önerisiyle) |
+| 1 | Kaynak araştırması | 6 ajan paralel, web araması açık: Osmanlı · Mısır/Arap · Avrupa · Levant/Balkan · Dönemin dünyası (aynı yıllarda ilgili ülkelerdeki olaylar: doğrudan etki / dolaylı / eş zamanlı, anlatıma ekleme önerisiyle) · Tarih yazımı (tarihçilerin farklı yorumları → kapanış notu) |
 | 2 | Olay kartları | Hakem: raporları birleştirir, dönem olaylarını "bağlam kartı" yapar, kesinlik verir (kesin / rivayet / tartışmalı), kaynaksız iddiaları çıkarır |
 | 3 | Bölüm senaryosu | Senarist: yalnızca onaylı kartlarla, dizi kurallarına göre ("-dı" / "-mış") |
-| 4 | Tarih kontrolü | Bağımsız editör: kartsız iddia, kip, sayı, tarih, kronoloji, dönem hatası |
+| 4 | Tarih kontrolü | Dört ajan paralel: bağımsız tarih editörü (kartsız iddia, kip, sayı, tarih, kronoloji, dönem) · süreklilik (öbür bölümlerle ölüm/yaş/unvan/görünüş çelişkileri) · isim ve telaffuz (yazım birliği + seslendirme sözlüğü) · YouTube paketleme (başlık, kapak, kanca, açıklama + kaynakça, bölüm zamanları) |
 | 5 | Film projeleri | Her perde tek tıkla Sinema filmi olur; senaryo ve sahne planı istemleri kaynak kartlarına bağlı kalır |
 
 - Kod: `lib/arastirma.js` (aşamalar + `/api/sinema/arastirma*`), `lib/arastirma-prompts.js` (ajan istemleri ve dizi kuralları), `public/arastirma.js`.
@@ -77,3 +77,11 @@ Filmdeki ünlü tarihî kişiler için doğruluğu kayıtlı, serbest lisanslı 
 - Onaylanan portre `sinema/yuklenen/` altına indirilir ve karakterin referansı olur (karakter onu filmin tarzında yeniden çizer); kaynak, sanatçı, tarih ve lisans karakterde saklanır.
 - Kod: `lib/sinema-portre.js`; arayüz: `public/sinema.js` → `portreAjani`.
 
+
+### Film yardımcı ajanları (Sinema)
+
+- **Kostüm ve teçhizat ajanı** — tarihî filmlerde (araştırma kaynaklı ya da 1950 öncesi) senaryodan sonra karakter tariflerini, sahne planından sonra sahne tariflerini döneme göre denetler ve düzeltir (fes, bayrak, üniforma, silah, gemi, ışık). Düzeltilenler kartlarda 🧵 notuyla görünür.
+- **İsim ve telaffuz ajanı** — sahne planındaki sözlerden telaffuz sözlüğü çıkarır (`yazım = okunuş`); seslendirmede kullanılır, altyazıda özgün yazım kalır (`lib/tr-sayi.js` → `speakable(text, lexicon)`). Araştırmadan gelen filmler bölümün sözlüğüyle başlar.
+- **Mekân ajanı** — filmdeki tarihî mekânlar için filmin yılına yakın (−80/+40 yıl), serbest lisanslı gravür, tablo ve haritaları Wikidata + Commons'tan önerir; onaylanan görsel filmin mekânı olur (`lib/sinema-mekan.js`).
+- **Çeviri ve altyazı ajanı** — bitmiş filmden Türkçe (ücretsiz), İngilizce ve Arapça (Claude çevirir) SRT; zamanlar kurgunun gerçek zaman çizelgesinden (`render/sinema.mjs` → `timeline`).
+- İstemler: `lib/ajan-prompts.js`.

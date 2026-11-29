@@ -192,6 +192,71 @@ function bindApprove(beforeFn) { const b = $('#approve'); if (b) b.onclick = asy
 
 // Portre ajanı: ünlü tarihî kişiler için Wikidata/Wikimedia Commons'ta doğruluğu kayıtlı, serbest lisanslı dönem portrelerini bulur
 // ve kullanıcıya "referans olarak kullanılsın mı?" diye sorar. Reddedilen öneriler bu oturumda yeniden sorulmaz.
+// Kostüm ve telaffuz ajanlarının sahne planı denetimi: özet + düzenlenebilir telaffuz sözlüğü
+function reviewBox(p) {
+  const r = (p.opts && p.opts.review) || {}, lex = (p.opts && p.opts.lexicon) || [];
+  const fixed = (p.scenes || []).filter(s => s.period_note).length;
+  if (!fixed && !lex.length && !r.costume_error && !r.lex_error && !(r.spelling || []).length && !r.costume) return '';
+  return `<details class="card" style="margin-bottom:12px"><summary><b>Ajan denetimi</b> — kostüm ajanı ${fixed} sahneyi düzeltti · telaffuz sözlüğünde ${lex.length} ad</summary>
+    ${r.costume ? `<div class="small mute" style="margin-top:6px">Kostüm ve teçhizat: ${esc(r.costume)}</div>` : ''}${r.costume_error ? `<div class="err small">Kostüm ajanı çalışmadı: ${esc(r.costume_error)}</div>` : ''}${r.lex_error ? `<div class="err small">Telaffuz ajanı çalışmadı: ${esc(r.lex_error)}</div>` : ''}
+    ${(r.spelling || []).length ? `<div class="small" style="margin-top:6px"><b>Yazım birliği önerisi</b> (sözleri buna göre düzeltebilirsiniz): ${r.spelling.map(x => `<b>${esc(x.use)}</b> <span class="dim">← ${(x.variants || []).map(esc).join(', ')}</span>`).join(' · ')}</div>` : ''}
+    <div class="small" style="margin-top:8px"><b>Telaffuz sözlüğü</b> — seslendirmede kullanılır, altyazıda yazım aynen kalır. Her satır: <code>yazım = okunuş</code>. Değiştirirseniz önceden seslendirilmiş sahneleri yeniden seslendirin.</div>
+    <textarea id="lex" rows="5" style="margin-top:6px">${esc(lex.map(e => `${e.w} = ${e.say}`).join('\n'))}</textarea>
+    <div class="row tight" style="margin-top:6px"><button class="small" id="lexsave" ${working() ? 'disabled' : ''}>Sözlüğü kaydet</button></div></details>`;
+}
+function bindLex(p) {
+  const b = $('#lexsave'); if (!b) return;
+  b.onclick = () => act({ action: 'lexicon', lexicon: $('#lex').value.split('\n').map(x => x.split('=')).filter(x => x.length >= 2 && x[0].trim() && x[1].trim()).map(x => ({ w: x[0].trim(), say: x.slice(1).join('=').trim() })) }, 'Telaffuz sözlüğü kaydedildi');
+}
+
+// Mekân ajanı: filmdeki tarihî mekânlar için dönem gravürü, tablo ve haritası önerir; onaylanan görsel filmin mekânı olur
+async function mekanAjani(p, el, collect, extra) {
+  const box = el.querySelector('#mekanAjani'); if (!box) return;
+  const pl = (p.opts && p.opts.places) || [];
+  const noKey = `mekan-hayir-${p.id}`; let no = []; try { no = JSON.parse(sessionStorage.getItem(noKey) || '[]'); } catch (e) {}
+  const head = `<h3>Mekân ajanı</h3><div class="mute small">Filmdeki tarihî mekânlar için filmin yılına yakın, serbest lisanslı dönem gravürü, tablo ve haritalarını Wikimedia Commons'tan arar. Seçtiğiniz görsel filmin mekânı olur: sahne kareleri bu mekânın görüntüsü temel alınarak filmin tarzında çizilir.</div>
+    ${pl.length ? `<div class="row tight" style="gap:10px;flex-wrap:wrap;margin-top:8px">${pl.map(m => `<div style="width:130px"><img src="${esc(m.url || '')}" style="width:130px;height:86px;object-fit:cover;border-radius:6px"><div class="small">${esc(m.id)} · ${esc(m.name)}</div>${m.source ? `<div class="dim" style="font-size:11px">${esc(m.source.artist || '')}${m.source.date ? ', ' + esc(m.source.date) : ''}</div>` : ''}<button class="small" type="button" data-mdel="${esc(m.id)}">Kaldır</button></div>`).join('')}</div>` : ''}
+    <div class="row tight" style="margin-top:10px"><input id="mekanQ" placeholder="Başka bir mekân ara (ör. Akka surları, Ebukır koyu)" value="${esc(extra || '')}"><button class="small" type="button" id="mekanGo" style="flex:0 0 auto">Ara</button></div><div id="mekanList" style="margin-top:8px"></div>`;
+  box.innerHTML = head;
+  const bindTop = () => {
+    box.querySelector('#mekanGo').onclick = () => { const v = box.querySelector('#mekanQ').value.trim(); if (v) mekanAjani(p, el, collect, v); };
+    box.querySelectorAll('[data-mdel]').forEach(b => b.onclick = async () => { try { await api(`/projects/${p.id}/mekan/${b.dataset.mdel}`, { method: 'DELETE' }); toast('Mekân kaldırıldı'); projectView(p.id, true); } catch (e) { toast(e.message, true); } });
+  };
+  bindTop();
+  if (working()) return;
+  const list = box.querySelector('#mekanList');
+  list.innerHTML = '<div class="dim small">Mekân ajanı filmdeki mekânlar için dönem görselleri arıyor…</div>';
+  let r; try { r = await api(`/projects/${p.id}/mekanlar${extra ? '?q=' + encodeURIComponent(extra) : ''}`); } catch (e) { list.innerHTML = `<div class="err small">Mekân ajanı çalışmadı: ${esc(e.message)}</div>`; return; }
+  const items = (r.items || []).filter(it => extra || !no.includes(it.name));
+  if (!items.length) { list.innerHTML = '<div class="dim small">Aranacak yeni mekân yok. Yukarıdan bir mekân adı yazarak arayabilirsiniz.</div>'; return; }
+  const NOTE = { yok: 'Wikidata\'da bir yer olarak bulunamadı', gorselsiz: 'filmin yılına yakın serbest lisanslı dönem görseli bulunamadı', hata: 'Wikimedia\'ya ulaşılamadı' };
+  list.innerHTML = items.map((it, k) => `<div style="margin-top:12px;padding-top:10px;border-top:1px solid rgba(255,255,255,.08)"><b>${esc(it.name)}</b>${it.place ? ` → <a href="${esc(it.place.url)}" target="_blank" rel="noopener">${esc(it.place.label)}</a>` : ''}
+    ${it.status !== 'bulundu' ? `<div class="dim small">${NOTE[it.status] || ''}${it.error ? ' (' + esc(it.error) + ')' : ''}.</div>` : `<div class="dim small">Filmin yılına (${esc(r.era || '')}) yakın olanlar önce. Birini mekân olarak kullanalım mı?</div>
+    <div class="row tight" style="flex-wrap:wrap;gap:10px;margin-top:6px">${it.candidates.map((c, i) => `<div style="width:150px"><a href="${esc(c.page)}" target="_blank" rel="noopener"><img src="${esc(c.thumb)}" loading="lazy" style="width:150px;height:100px;object-fit:cover;border-radius:6px"></a>
+      <div class="dim" style="font-size:11.5px;line-height:1.3;margin:4px 0">${esc(c.artist || 'Sanatçı bilinmiyor')}${c.date ? ', ' + esc(c.date) : ''}${c.map ? ' · <b>harita</b>' : ''}<br>${esc(c.license)}</div>
+      <button class="small" type="button" data-mk="${k}:${i}">Bunu kullan</button></div>`).join('')}</div>
+    <div style="margin-top:6px"><button class="small" type="button" data-mno="${k}">Hayır, kullanma</button></div>`}</div>`).join('');
+  list.querySelectorAll('[data-mk]').forEach(b => b.onclick = async () => {
+    const [k, i] = b.dataset.mk.split(':').map(Number); const it = items[k], c = it.candidates[i];
+    try {
+      toast('Mekân görseli alınıyor…');
+      if (collect) await api(`/projects/${p.id}/action`, { method: 'POST', body: collect() });
+      await api(`/projects/${p.id}/mekan-ekle`, { method: 'POST', body: { url: c.full, name: it.name, desc: it.place ? it.place.label : '', meta: { title: c.title, artist: c.artist, date: c.date, license: c.license, page: c.page } } });
+      toast('Mekân eklendi; sahne planı bu mekânı kullanacak'); projectView(p.id, true);
+    } catch (e) { toast(e.message, true); }
+  });
+  list.querySelectorAll('[data-mno]').forEach(b => b.onclick = () => { no.push(items[+b.dataset.mno].name); try { sessionStorage.setItem(noKey, JSON.stringify(no)); } catch (e) {} b.closest('div[style]').parentElement.remove(); });
+}
+
+// Çeviri ve altyazı ajanı: Türkçe (ücretsiz) ve İngilizce / Arapça (Claude çevirir) SRT; YouTube'a ayrı dil olarak yüklenir
+const SUB_LANG = { tr: 'Türkçe', en: 'English', ar: 'العربية' };
+function subsBox(p) {
+  const subs = (p.final && p.final.subs) || {};
+  return `<div class="card"><b>Altyazı (SRT)</b> <span class="dim small">— YouTube Studio → Altyazılar'a dil dil yüklenir; uluslararası izleyici için İngilizce ve Arapça. Zamanlar kurgudan alınır.</span>
+    <div class="row tight" style="flex-wrap:wrap;gap:8px;margin-top:8px">${Object.entries(SUB_LANG).map(([k, n]) => { const x = subs[k] || {};
+      return `<div style="min-width:150px">${x.url ? `<a class="btn small" href="${esc(x.url)}" download="${esc((p.title || 'film').replace(/[^\wığüşöçİĞÜŞÖÇ -]/g, ''))}.${k}.srt" target="_blank">⬇ ${n}</a> ` : ''}${x.working ? `<span class="dim small"><span class="spin" style="display:inline-block;width:12px;height:12px;vertical-align:middle"></span> ${n} hazırlanıyor…</span>` : `<button class="small" data-sub="${k}">${x.url ? 'Yeniden' : n + ' hazırla'}</button>`}${x.error ? `<div class="err small">${esc(x.error)}</div>` : ''}</div>`; }).join('')}</div></div>`;
+}
+
 async function portreAjani(p, el, collect) {
   const boxes = [...el.querySelectorAll('[data-portre]')];
   if (!boxes.length || working()) return;
@@ -243,11 +308,12 @@ const STAGE_VIEW = {
       <div class="stack"><h2>Karakterler</h2>${(p.characters || []).map((c, i) => `<div class="card" data-c="${i}">
         <div class="row"><div><label>Ad</label><input data-k="name" value="${esc(c.name)}"></div><div><label>Rol</label><input data-k="role" value="${esc(c.role)}"></div></div>
         <label>Tanım</label><input data-k="about" value="${esc(c.about)}">
-        <label>Görünüş (İngilizce, görsel üretimi için — gerçek ad yazılmaz)</label><textarea data-k="look_en" rows="3">${esc(c.look_en)}</textarea>
+        <label>Görünüş (İngilizce, görsel üretimi için — gerçek ad yazılmaz)</label><textarea data-k="look_en" rows="3">${esc(c.look_en)}</textarea>${c.period_note ? `<div class="dim small">🧵 Kostüm ajanı düzeltti: ${esc(c.period_note)}</div>` : ''}
         <div class="row"><div><label>Ses türü</label><select data-k="voice">${VOICE_TYPES.map(([v, n]) => `<option value="${v}" ${c.voice === v ? 'selected' : ''}>${n}</option>`).join('')}</select></div></div>
         <label class="switch"><input type="checkbox" data-k="ref" ${c.ref ? 'checked' : ''}> Referans görseli üret (birden çok sahnede görünecekse)</label>
         <div class="row tight" style="align-items:center;gap:8px;margin-top:6px">${c.src_ref_url ? `<img src="${esc(c.src_ref_url)}" style="width:54px;height:54px;object-fit:cover;border-radius:6px"><span class="dim small">${c.portrait ? `Dönem portresi: ${esc(c.portrait.artist || '')}${c.portrait.date ? ', ' + esc(c.portrait.date) : ''} · ${esc(c.portrait.license || '')} · <a href="${esc(c.portrait.page || '#')}" target="_blank" rel="noopener">Wikimedia Commons</a>` : 'Yüklenen referans: bu kişi filmin tarzında yeniden çizilecek'}</span>` : '<span class="dim small">İsterseniz bir fotoğraf ya da çizim yükleyin; karakter ona benzetilerek çizilir.</span>'}
           <label class="small" style="cursor:pointer;text-decoration:underline">${c.src_ref_url ? 'Değiştir' : 'Referans yükle'}<input type="file" accept="image/jpeg,image/png,image/webp" data-cref="${esc(c.id)}" style="display:none"></label>${c.src_ref_url ? `<button class="small" type="button" data-crx="${esc(c.id)}">Kaldır</button>` : ''}</div><div data-portre="${esc(c.id)}"></div></div>`).join('')}</div></div>
+      <div class="card" style="margin-top:14px" id="mekanAjani"></div>
       <div class="card" style="margin-top:14px"><h3>Claude'a düzeltme yaptır</h3><textarea id="fb" rows="2" placeholder="Örnek: Zeybek sahnesini çıkar, karşılamaya Ankara'nın ileri gelenlerini ekle; daha az karakter olsun."></textarea>
       <div class="row tight" style="margin-top:8px"><button id="regen" ${working() ? 'disabled' : ''}>Düzeltmeyle yeniden yaz</button></div></div>
       ${bar(`<button id="save" ${working() ? 'disabled' : ''}>Değişiklikleri kaydet</button>`)}`;
@@ -264,6 +330,7 @@ const STAGE_VIEW = {
     el.querySelectorAll('[data-crx]').forEach(b => b.onclick = () => act({ action: 'charref', id: b.dataset.crx, path: null }, 'Referans kaldırıldı'));
     bindApprove(async () => { await api(`/projects/${p.id}/action`, { method: 'POST', body: collect() }); });
     portreAjani(p, el, collect);
+    mekanAjani(p, el, collect);
   },
 
   chars(p, el) {
@@ -286,7 +353,9 @@ const STAGE_VIEW = {
     const rec = !!(p.opts && p.opts.source_audio);
     const mmss = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
     el.innerHTML = `<p class="mute">${sc.length} sahne · ${rec ? `ses kaydı ${total} sn; her sahnenin süresi kayıttaki söze göre ayarlandı` : `yaklaşık ${total} sn ham görüntü`}. Her sahnede önce ilk kare fotoğraf olarak, sonra kısa video üretilir. Metinleri doğrudan düzenleyebilirsiniz.</p>
+    ${reviewBox(p)}<details class="card" style="margin-bottom:12px"><summary><b>Mekân ajanı</b> — dönem gravürü ya da tablosundan mekân ekle, sonra sahnelerde "Mekân"ı seç</summary><div id="mekanAjani"></div></details>
     <div class="stack">${sc.map((s, i) => `<div class="card sc" data-i="${i}"><div class="num">${s.n}</div><div>
+      ${s.period_note ? `<div class="dim small" style="margin-bottom:6px">🧵 Kostüm ajanı düzeltti: ${esc(s.period_note)}</div>` : ''}
       <div class="row"><div style="flex:3"><label>Ne oluyor</label><input data-k="what" value="${esc(s.what)}"></div>${rec ? `<div style="flex:1;min-width:110px"><label>Kayıtta</label><div class="small" style="padding:9px 0">${mmss(s.t0 || 0)}–${mmss((s.t0 || 0) + s.sec)} · ${s.sec.toFixed(1)} sn</div></div>` : `<div style="flex:1;min-width:110px"><label>Süre</label><select data-k="sec">${[...new Set([3, 4, 5, 6, 8, 10, 12, 15, +s.sec])].sort((a, b) => a - b).map(v => `<option value="${v}" ${s.sec == v ? 'selected' : ''}>${v} sn</option>`).join('')}</select></div>`}</div>
       ${rec ? `<div class="small" style="margin:6px 0;padding:8px 10px;border-left:3px solid var(--gold);background:rgba(255,255,255,.03)">🎙 “${esc(s.narration || '')}”</div>` : `<label class="switch" style="margin-top:6px"><input type="checkbox" data-k="card" ${s.card ? 'checked' : ''}> Siyah kart (görüntü yok, yalnızca ekran yazısı)</label>`}
       ${p.opts && p.opts.motion !== 'kamera' ? `<label class="switch"><input type="checkbox" data-k="still" ${s.still ? 'checked' : ''}> Durağan kare (video üretme, kamera kaydırması yeterli)</label>` : ''}
@@ -302,6 +371,8 @@ const STAGE_VIEW = {
     const collect = () => ({ action: 'save', scenes: sc.map((s, i) => { const box = el.querySelector(`[data-i="${i}"]`); const o = { n: s.n }; box.querySelectorAll('[data-k]').forEach(x => o[x.dataset.k] = x.type === 'checkbox' ? x.checked : x.dataset.k === 'sec' ? +x.value : x.value); o.chars = [...box.querySelectorAll('[data-ch]')].filter(x => x.checked).map(x => x.dataset.ch); return o; }) });
     $('#save').onclick = () => act(collect(), 'Kaydedildi');
     $('#regen').onclick = () => { const fb = $('#fb').value.trim(); if (!fb) return toast('Ne değişsin, yazın', true); act({ action: 'regenerate', feedback: fb }, 'Claude planı yeniden yazıyor…'); };
+    bindLex(p);
+    { const d = el.querySelector('#mekanAjani').closest('details'); d.addEventListener('toggle', () => { if (d.open && !d.dataset.done) { d.dataset.done = 1; mekanAjani(p, el, collect); } }); }
     bindApprove(async () => { await api(`/projects/${p.id}/action`, { method: 'POST', body: collect() }); });
   },
 
@@ -362,12 +433,15 @@ const STAGE_VIEW = {
       <button class="small" id="reedit">Kurguyu yeniden yap</button>
       ${!f.cleaned && (p.scenes || []).some(s => s.video && !s.still && !s.card && !s.lipsync && speaksUI(s)) ? '<button class="small" id="lipfix">Dudak senkronu uygula</button>' : ''}
       ${f.cleaned ? '' : '<button class="small" id="clean">Ara dosyaları sil (depolama aç)</button>'}</div>
+      ${subsBox(p)}
       <p class="dim small">Bir sahneyi değiştirmek için yukarıdaki aşama çizgisinden ilgili aşamaya dönün; onayladığınızda yalnızca değişen kısımlar yeniden üretilir.</p>
       ${f.cleaned ? '' : `<details class="card"><summary style="font-size:15px;color:var(--ink)"><b>Ekran yazılarını düzelt</b> <span class="dim">— yeni üretim yapmadan, yalnızca kurgu yeniden yapılır (ücretsiz)</span></summary>
         <div class="stack" style="margin-top:12px">${(p.scenes || []).map(s => `<div class="sc"><div class="num" style="font-size:18px">${s.n}</div><div><div class="dim small">${esc(s.what)}</div><textarea data-ov="${s.n}" rows="${Math.max(1, (s.overlay || '').split('\n').length)}" placeholder="(yazı yok)">${esc(s.overlay)}</textarea></div></div>`).join('')}</div>
         <div style="margin-top:12px"><button class="gold" id="ovsave">Kaydet ve kurguyu yeniden yap</button></div></details>`}</div>`
       : '<div class="card mute">Video bulunamadı.</div>';
     const lf = $('#lipfix'); if (lf) lf.onclick = () => act({ action: 'lipsync' }, 'Dudak senkronu başlatıldı — bitince “Onayla ve kurguya geç”e basın');
+    el.querySelectorAll('[data-sub]').forEach(b => b.onclick = () => act({ action: 'subtitles', lang: b.dataset.sub }, b.dataset.sub === 'tr' ? 'Türkçe altyazı hazırlanıyor…' : 'Altyazı çevriliyor (1–3 dk)…'));
+    if (Object.values((p.final && p.final.subs) || {}).some(x => x.working)) pollTimer = setTimeout(() => location.hash === '#/p/' + p.id && projectView(p.id, true), 5000);
     const re = $('#reedit'); if (re) re.onclick = async () => { await api(`/projects/${p.id}/action`, { method: 'POST', body: { action: 'goto', stage: 'videos' } }); act({ action: 'approve' }, 'Kurgu yeniden başlatıldı'); };
     const ov = $('#ovsave'); if (ov) ov.onclick = async () => {
       const scenes = (p.scenes || []).map(s => ({ n: s.n, overlay: el.querySelector(`[data-ov="${s.n}"]`).value }));

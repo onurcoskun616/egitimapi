@@ -239,7 +239,7 @@ async function main() {
   if (LOCAL_MANIFEST) return console.log('Yerel çıktı:', final);
   const up = await fetch(m.upload.url, { method: 'PUT', headers: { 'Content-Type': 'video/mp4' }, body: await readFile(final) });
   if (!up.ok) throw new Error('Yükleme başarısız: ' + up.status + ' ' + (await up.text()).slice(0, 200));
-  const done = await fetch(api('/result'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ results: [{ path: m.upload.path, sec: +total.toFixed(1), mb: +(size / 1048576).toFixed(1) }] }) });
+  const done = await fetch(api('/result'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ results: [{ path: m.upload.path, sec: +total.toFixed(1), mb: +(size / 1048576).toFixed(1), timeline: m.scenes.map((x, i) => ({ n: x.n, start: +starts[i].toFixed(3), dur: +parts[i].D.toFixed(3) })) }] }) });
   if (!done.ok) throw new Error('Sonuç bildirilemedi: ' + done.status);
   console.log('Yüklendi.');
 }
