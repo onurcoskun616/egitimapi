@@ -12,4 +12,7 @@ create table if not exists sinema_arastirma (
   created_at timestamptz default now(), updated_at timestamptz default now()
 );
 alter table sinema_arastirma add column if not exists meta jsonb;
+alter table sinema_arastirma add column if not exists package jsonb;
+alter table sinema_arastirma add column if not exists continuity jsonb;
+alter table sinema_arastirma add column if not exists lexicon jsonb;
 notify pgrst, 'reload schema';

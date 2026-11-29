@@ -407,6 +407,7 @@ require('./lib/ortak')({ series: SERIES, storage, on, db, q, send, readBody, isA
 const SINEMA = require('./lib/sinema')({ on, db, q, send, readBody, storage, ctxFor, logClaude, logUsage, dispatch, publicBase, now });
 // Sinema → Portre ajanı: ünlü tarihî kişiler için serbest lisanslı dönem portrelerini önerir (Wikidata + Wikimedia Commons)
 require('./lib/sinema-portre')({ on, db, q, send, readBody, storage });
+require('./lib/sinema-mekan')({ on, db, q, send, readBody, storage });
 // Sinema → Araştırma: kaynak ajanları → hakem → senarist → tarih editörü → film projeleri
 require('./lib/arastirma')({ on, db, q, send, readBody, ctxFor, logClaude, now, startFilm: SINEMA.start });
 require('./lib/shorts')({ on, db, q, send, readBody, storage, ctxFor, logClaude, dispatch, now });
