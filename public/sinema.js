@@ -241,7 +241,7 @@ async function mekanAjani(p, el, collect, extra) {
     try {
       toast('Mekân görseli alınıyor…');
       if (collect) await api(`/projects/${p.id}/action`, { method: 'POST', body: collect() });
-      await api(`/projects/${p.id}/mekan-ekle`, { method: 'POST', body: { url: c.full, name: it.name, desc: it.place ? it.place.label : '', meta: { title: c.title, artist: c.artist, date: c.date, license: c.license, page: c.page } } });
+      await api(`/projects/${p.id}/mekan-ekle`, { method: 'POST', body: { url: c.full, page: c.page, name: it.name, desc: it.place ? it.place.label : '', meta: { title: c.title, artist: c.artist, date: c.date, license: c.license, page: c.page } } });
       toast('Mekân eklendi; sahne planı bu mekânı kullanacak'); projectView(p.id, true);
     } catch (e) { toast(e.message, true); }
   });
@@ -282,7 +282,7 @@ async function portreAjani(p, el, collect) {
       try {
         toast('Portre alınıyor…');
         await api(`/projects/${p.id}/action`, { method: 'POST', body: collect() });
-        const g = await api('/portre-al', { method: 'POST', body: { url: c.full } });
+        const g = await api('/portre-al', { method: 'POST', body: { url: c.full, page: c.page } });
         await act({ action: 'charref', id: it.char_id, path: g.path, portrait: { title: c.title, artist: c.artist, date: c.date, license: c.license, page: c.page, person: it.person.label } }, 'Portre referans olarak eklendi; karakter görseli buna göre çizilecek');
       } catch (e) { toast(e.message, true); }
     });
