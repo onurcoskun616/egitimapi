@@ -68,3 +68,12 @@ Uzun bir dizi bölümünün tarihî olayları filme geçmeden önce kaynağa day
 - Tablo: `sinema_arastirma` — kendi sunucuda açılışta `deploy/arastirma.sql` ile otomatik kurulur.
 - Ajanlar `generate.yml`'de `web: true` istemlerle çalışır (yalnızca WebSearch/WebFetch; ajan başına en fazla 80 adım ve 75 dk). `generate.yml` zaman aşımı 100 dk.
 
+### Portre ajanı (Sinema → film → Senaryo ve karakterler)
+
+Filmdeki ünlü tarihî kişiler için doğruluğu kayıtlı, serbest lisanslı dönem portrelerini önerir ve "referans olarak kullanılsın mı?" diye sorar.
+
+- Kişi Wikidata'da aranır: insan olmalı, en az 5 dilde maddesi olmalı (ünlü), filmin yılında yaşıyor olmalı. Kurgusal karakterler ve ekranda görünmeyen anlatıcılar atlanır.
+- Portreler Wikidata ana görseli ve Wikimedia Commons kategorisinden gelir; yalnızca kamu malı / CC lisanslı JPG-PNG'ler, imza, arma, heykel, harita gibi görseller hariç; filmin yılına yakın olanlar önce.
+- Onaylanan portre `sinema/yuklenen/` altına indirilir ve karakterin referansı olur (karakter onu filmin tarzında yeniden çizer); kaynak, sanatçı, tarih ve lisans karakterde saklanır.
+- Kod: `lib/sinema-portre.js`; arayüz: `public/sinema.js` → `portreAjani`.
+
