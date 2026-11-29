@@ -108,10 +108,13 @@ function bindActProjects(r) {
   });
 }
 
+const LINK_TR = { dogrudan: 'doğrudan etki', dolayli: 'dolaylı etki', eszamanli: 'eş zamanlı' };
+
 const RVIEW = {
   research(r, el) {
-    const keys = r.agents || [];
     const reports = r.reports || {};
+    const keys = [...new Set([...(r.agents || []), ...Object.keys(reports)])];
+    const extra = Object.keys(r.agent_names || {}).filter(k => !keys.includes(k));
     el.innerHTML = `<p class="mute">Her ajan yalnızca kendi kaynak çevresinden ve açıp okuduğu sayfalara dayanarak rapor verir. Hatalı ya da zayıf raporu tek başına yeniden çalıştırabilirsiniz.</p>
     <div class="stack">${keys.map(k => { const rep = reports[k] || {}; const d = rep.data || {}; return `<div class="card"><div class="row"><div><h2 style="margin:0">${esc(r.agent_names[k] || k)}</h2>
       <div class="small ${rep.status === 'error' ? 'err' : 'mute'}">${rep.status === 'done' ? `${(d.events || []).length} olay` : rep.status === 'working' ? 'Araştırıyor…' : rep.status === 'error' ? 'Hata: ' + esc(rep.error) : 'Henüz çalışmadı'}</div></div>
@@ -121,6 +124,7 @@ const RVIEW = {
       ${d.notes ? `<div class="small mute" style="margin-top:6px"><b>Not:</b> ${esc(d.notes)}</div>` : ''}
       ${(d.events || []).length ? `<details style="margin-top:8px"><summary>Olaylar (${d.events.length})</summary><div class="stack" style="margin-top:8px">${d.events.map(ev => `<div class="small"><b>${esc(ev.date)}${ev.date_end ? '–' + esc(ev.date_end) : ''} · ${esc(ev.place)} · ${esc(ev.title)}</b> <span class="dim">(${esc(ev.confidence || '')})</span><div class="mute">${esc(ev.account)}</div>${(ev.numbers || []).length ? `<div class="dim">${nums(ev.numbers)}</div>` : ''}<ul style="margin:4px 0 0;padding-left:18px">${srcLinks(ev.sources)}</ul></div>`).join('')}</div></details>` : ''}
     </div>`; }).join('')}</div>
+    ${extra.length ? `<div class="card" style="margin-top:12px"><b>Bu dosyada çalışmamış ajanlar</b><div class="mute small">Ekleyip çalıştırabilirsiniz; diğer raporlar korunur. Sonra hakem kartları yeniden çıkarır, onayladığınız kartlar onaylı kalır.</div>${extra.map(k => `<div class="row" style="margin-top:8px"><div>${esc(r.agent_names[k])}</div><div style="flex:0 0 auto"><button class="small gold" data-agent="${esc(k)}" ${rworking() ? 'disabled' : ''}>Ekle ve çalıştır</button></div></div>`).join('')}</div>` : ''}
     ${rbar('', 'Hakeme gönder: olay kartlarını çıkar →')}`;
     el.querySelectorAll('[data-agent]').forEach(b => b.onclick = () => ract({ action: 'agent', agent: b.dataset.agent }, 'Ajan yeniden çalışıyor…'));
     bindRApprove(() => { const ok = keys.filter(k => reports[k] && reports[k].data).length; if (!ok) { toast('Hiçbir ajanın raporu yok', true); return false; } return ok === keys.length || confirm(`${keys.length} ajandan yalnızca ${ok} tanesinin raporu var. Yine de hakeme gönderilsin mi?`); });
@@ -132,12 +136,14 @@ const RVIEW = {
     const count = s => cards.filter(c => (c.status || 'bekliyor') === s).length;
     el.innerHTML = `${r.summary ? `<div class="card"><b>Hakem özeti:</b> <span class="mute">${esc(r.summary)}</span></div>` : ''}
     ${(r.gaps || []).length ? `<div class="warn" style="margin-top:10px"><b>Hiçbir ajanın bulamadığı olaylar:</b> ${r.gaps.map(esc).join(' · ')}</div>` : ''}
+    ${cards.some(c => c.kind === 'baglam') ? `<div class="card" style="margin-top:10px"><b>Bağlam kartları (${cards.filter(c => c.kind === 'baglam').length}):</b> <span class="mute small">Aynı yıllarda başka yerlerde olanlar. "Doğrudan etki" olanları senarist mutlaka işler; diğerlerini kısa geçişlerle ekler. İstemediğinizi "Çıkarıldı" yapın.</span></div>` : ''}
     <p class="mute" style="margin-top:12px">${cards.length} kart · ${count('onaylandi')} onaylı · ${count('bekliyor')} bekliyor · ${count('cikarildi')} çıkarıldı. Çıkarılanlar dışındaki tüm kartlar senariste gider. Kesinlik, anlatıcının kipini belirler: kesin → "-dı", rivayet ve tartışmalı → "-mış".</p>
     <div class="row tight" style="margin-bottom:10px"><button class="small" id="allok" ${rworking() ? 'disabled' : ''}>Bekleyenlerin hepsini onayla</button></div>
     <div class="stack">${cards.map((c, i) => `<div class="card sc" data-ci="${i}" style="${c.status === 'cikarildi' ? 'opacity:.55' : ''}"><div class="num">${esc(c.id)}</div><div>
       <div class="row"><div style="flex:3"><b>${esc(c.date_text || c.date)} · ${esc(c.place)}</b><div style="font-size:16px;margin-top:2px">${esc(c.title)}</div></div>
         <div style="flex:0 0 auto" class="row tight"><select data-k="certainty">${Object.entries(CERT_TR).map(([v, t]) => `<option value="${v}" ${c.certainty === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
         <select data-k="status">${Object.entries(CSTAT_TR).map(([v, t]) => `<option value="${v}" ${(c.status || 'bekliyor') === v ? 'selected' : ''}>${t}</option>`).join('')}</select></div></div>
+      ${c.kind === 'baglam' ? `<div class="small" style="margin-top:6px"><span class="badge ${c.link === 'dogrudan' ? 'cert-kesin' : 'cert-rivayet'}">Bağlam · ${esc(LINK_TR[c.link] || 'eş zamanlı')}</span> ${esc(c.why || '')}</div>${c.suggest ? `<div class="small" style="margin-top:4px;color:var(--gold)">Anlatıma öneri: ${esc(c.suggest)}</div>` : ''}` : ''}
       <div class="small" style="margin-top:6px">${esc(c.summary)}</div>
       ${c.certainty_why ? `<div class="dim small">${certBadge(c.certainty)} ${esc(c.certainty_why)}</div>` : ''}
       ${(c.numbers || []).length ? `<div class="small" style="margin-top:4px"><b>Sayılar:</b> ${nums(c.numbers)}</div>` : ''}

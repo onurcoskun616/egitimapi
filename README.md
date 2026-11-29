@@ -58,8 +58,8 @@ Uzun bir dizi bölümünün tarihî olayları filme geçmeden önce kaynağa day
 
 | # | Aşama | Kim yapar |
 | --- | --- | --- |
-| 1 | Kaynak araştırması | 4 ajan paralel, web araması açık: Osmanlı · Mısır/Arap · Avrupa · Levant/Balkan |
-| 2 | Olay kartları | Hakem: raporları birleştirir, kesinlik verir (kesin / rivayet / tartışmalı), kaynaksız iddiaları çıkarır |
+| 1 | Kaynak araştırması | 5 ajan paralel, web araması açık: Osmanlı · Mısır/Arap · Avrupa · Levant/Balkan · Dönemin dünyası (aynı yıllarda ilgili ülkelerdeki olaylar: doğrudan etki / dolaylı / eş zamanlı, anlatıma ekleme önerisiyle) |
+| 2 | Olay kartları | Hakem: raporları birleştirir, dönem olaylarını "bağlam kartı" yapar, kesinlik verir (kesin / rivayet / tartışmalı), kaynaksız iddiaları çıkarır |
 | 3 | Bölüm senaryosu | Senarist: yalnızca onaylı kartlarla, dizi kurallarına göre ("-dı" / "-mış") |
 | 4 | Tarih kontrolü | Bağımsız editör: kartsız iddia, kip, sayı, tarih, kronoloji, dönem hatası |
 | 5 | Film projeleri | Her perde tek tıkla Sinema filmi olur; senaryo ve sahne planı istemleri kaynak kartlarına bağlı kalır |
