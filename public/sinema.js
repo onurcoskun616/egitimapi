@@ -190,6 +190,37 @@ const working = () => P.status === 'working';
 function bar(extra = '', next = 'Onayla ve devam →') { return `<div class="bar">${extra}<button class="gold" id="approve" ${working() ? 'disabled' : ''}>${next}</button></div>`; }
 function bindApprove(beforeFn) { const b = $('#approve'); if (b) b.onclick = async () => { if (beforeFn && (await beforeFn()) === false) return; act({ action: 'approve' }); }; }
 
+// Portre ajanı: ünlü tarihî kişiler için Wikidata/Wikimedia Commons'ta doğruluğu kayıtlı, serbest lisanslı dönem portrelerini bulur
+// ve kullanıcıya "referans olarak kullanılsın mı?" diye sorar. Reddedilen öneriler bu oturumda yeniden sorulmaz.
+async function portreAjani(p, el, collect) {
+  const boxes = [...el.querySelectorAll('[data-portre]')];
+  if (!boxes.length || working()) return;
+  const noKey = `portre-hayir-${p.id}`;
+  let no = []; try { no = JSON.parse(sessionStorage.getItem(noKey) || '[]'); } catch (e) {}
+  const first = boxes[0]; first.innerHTML = '<div class="dim small" style="margin-top:8px">Portre ajanı ünlü kişiler için dönem portrelerini arıyor…</div>';
+  let r; try { r = await api(`/projects/${p.id}/portreler`); } catch (e) { first.innerHTML = ''; return; }
+  first.innerHTML = '';
+  for (const it of r.items || []) {
+    const box = el.querySelector(`[data-portre="${CSS.escape(it.char_id)}"]`); if (!box || no.includes(it.char_id)) continue;
+    const life = it.person.born ? ` (${it.person.born}–${it.person.died || ''})` : '';
+    box.innerHTML = `<div class="warn" style="margin-top:10px"><b>Portre ajanı:</b> Bu karakter <a href="${esc(it.person.url)}" target="_blank" rel="noopener">${esc(it.person.label)}</a>${esc(life)} olabilir${it.person.description ? ' — ' + esc(it.person.description) : ''}. Wikimedia Commons'ta serbest lisanslı dönem portreleri buldum. Birini referans olarak kullanalım mı? Karakter bu portreye benzetilerek filmin tarzında yeniden çizilir.
+      <div class="row tight" style="flex-wrap:wrap;gap:10px;margin-top:8px">${it.candidates.map((c, i) => `<div style="width:120px"><a href="${esc(c.page)}" target="_blank" rel="noopener"><img src="${esc(c.thumb)}" loading="lazy" style="width:120px;height:150px;object-fit:cover;border-radius:6px"></a>
+        <div class="dim" style="font-size:11.5px;line-height:1.3;margin:4px 0">${esc(c.artist || 'Sanatçı bilinmiyor')}${c.date ? ', ' + esc(c.date) : ''}<br>${esc(c.license)}</div>
+        <button class="small" type="button" data-pt="${i}">Bunu kullan</button></div>`).join('')}</div>
+      <div style="margin-top:8px"><button class="small" type="button" data-pno>Hayır, kullanma</button> <span class="dim small">Kişi yanlış eşleştiyse "Hayır" deyin.</span></div></div>`;
+    box.querySelectorAll('[data-pt]').forEach(b => b.onclick = async () => {
+      const c = it.candidates[+b.dataset.pt];
+      try {
+        toast('Portre alınıyor…');
+        await api(`/projects/${p.id}/action`, { method: 'POST', body: collect() });
+        const g = await api('/portre-al', { method: 'POST', body: { url: c.full } });
+        await act({ action: 'charref', id: it.char_id, path: g.path, portrait: { title: c.title, artist: c.artist, date: c.date, license: c.license, page: c.page, person: it.person.label } }, 'Portre referans olarak eklendi; karakter görseli buna göre çizilecek');
+      } catch (e) { toast(e.message, true); }
+    });
+    box.querySelector('[data-pno]').onclick = () => { no.push(it.char_id); try { sessionStorage.setItem(noKey, JSON.stringify(no)); } catch (e) {} box.innerHTML = ''; };
+  }
+}
+
 const STAGE_VIEW = {
   script(p, el) {
     const s = p.script;
@@ -211,8 +242,8 @@ const STAGE_VIEW = {
         <label>Görünüş (İngilizce, görsel üretimi için — gerçek ad yazılmaz)</label><textarea data-k="look_en" rows="3">${esc(c.look_en)}</textarea>
         <div class="row"><div><label>Ses türü</label><select data-k="voice">${VOICE_TYPES.map(([v, n]) => `<option value="${v}" ${c.voice === v ? 'selected' : ''}>${n}</option>`).join('')}</select></div></div>
         <label class="switch"><input type="checkbox" data-k="ref" ${c.ref ? 'checked' : ''}> Referans görseli üret (birden çok sahnede görünecekse)</label>
-        <div class="row tight" style="align-items:center;gap:8px;margin-top:6px">${c.src_ref_url ? `<img src="${esc(c.src_ref_url)}" style="width:54px;height:54px;object-fit:cover;border-radius:6px"><span class="dim small">Yüklenen referans: bu kişi filmin tarzında yeniden çizilecek</span>` : '<span class="dim small">İsterseniz bir fotoğraf ya da çizim yükleyin; karakter ona benzetilerek çizilir.</span>'}
-          <label class="small" style="cursor:pointer;text-decoration:underline">${c.src_ref_url ? 'Değiştir' : 'Referans yükle'}<input type="file" accept="image/jpeg,image/png,image/webp" data-cref="${esc(c.id)}" style="display:none"></label>${c.src_ref_url ? `<button class="small" type="button" data-crx="${esc(c.id)}">Kaldır</button>` : ''}</div></div>`).join('')}</div></div>
+        <div class="row tight" style="align-items:center;gap:8px;margin-top:6px">${c.src_ref_url ? `<img src="${esc(c.src_ref_url)}" style="width:54px;height:54px;object-fit:cover;border-radius:6px"><span class="dim small">${c.portrait ? `Dönem portresi: ${esc(c.portrait.artist || '')}${c.portrait.date ? ', ' + esc(c.portrait.date) : ''} · ${esc(c.portrait.license || '')} · <a href="${esc(c.portrait.page || '#')}" target="_blank" rel="noopener">Wikimedia Commons</a>` : 'Yüklenen referans: bu kişi filmin tarzında yeniden çizilecek'}</span>` : '<span class="dim small">İsterseniz bir fotoğraf ya da çizim yükleyin; karakter ona benzetilerek çizilir.</span>'}
+          <label class="small" style="cursor:pointer;text-decoration:underline">${c.src_ref_url ? 'Değiştir' : 'Referans yükle'}<input type="file" accept="image/jpeg,image/png,image/webp" data-cref="${esc(c.id)}" style="display:none"></label>${c.src_ref_url ? `<button class="small" type="button" data-crx="${esc(c.id)}">Kaldır</button>` : ''}</div><div data-portre="${esc(c.id)}"></div></div>`).join('')}</div></div>
       <div class="card" style="margin-top:14px"><h3>Claude'a düzeltme yaptır</h3><textarea id="fb" rows="2" placeholder="Örnek: Zeybek sahnesini çıkar, karşılamaya Ankara'nın ileri gelenlerini ekle; daha az karakter olsun."></textarea>
       <div class="row tight" style="margin-top:8px"><button id="regen" ${working() ? 'disabled' : ''}>Düzeltmeyle yeniden yaz</button></div></div>
       ${bar(`<button id="save" ${working() ? 'disabled' : ''}>Değişiklikleri kaydet</button>`)}`;
@@ -228,6 +259,7 @@ const STAGE_VIEW = {
       try { toast('Referans yükleniyor…'); const r = await api('/upload', { method: 'POST', body: f, headers: { 'Content-Type': f.type || 'image/jpeg' } }); await act({ action: 'charref', id: inp.dataset.cref, path: r.path }, 'Referans eklendi; karakter görseli bir sonraki adımda buna göre çizilecek'); } catch (e) { toast(e.message, true); } });
     el.querySelectorAll('[data-crx]').forEach(b => b.onclick = () => act({ action: 'charref', id: b.dataset.crx, path: null }, 'Referans kaldırıldı'));
     bindApprove(async () => { await api(`/projects/${p.id}/action`, { method: 'POST', body: collect() }); });
+    portreAjani(p, el, collect);
   },
 
   chars(p, el) {
