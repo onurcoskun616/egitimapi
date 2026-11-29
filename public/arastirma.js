@@ -94,10 +94,12 @@ function actProjects(r) {
   if (!acts.length) return '';
   const made = r.projects || [];
   return `<div class="card" style="margin-top:14px"><h3>Film projelerine aktar</h3><p class="mute small">Her perde ayrı bir Sinema filmi olur. Filmin senaryo ve sahne planı yalnızca bu perdenin onaylı kartlarına ve sahnelerine dayanır; sonra karakter, kare, ses, video ve kurgu aşamaları her zamanki gibi ilerler.</p>
-    <div class="stack">${acts.map((a, i) => { const sec = a.scenes.reduce((x, s) => x + (+s.sec || 0), 0); const done = made.filter(m => m.act === a.name); return `<div class="row tight"><div><b>${esc(a.name)}</b> <span class="dim small">${a.scenes.length} sahne · ≈ ${Math.round(sec / 60 * 10) / 10} dk</span>${done.map(m => ` · <a class="small" href="#/p/${esc(m.id)}">film</a>`).join('')}</div><button class="small" data-mkproj="${i}" ${rworking() ? 'disabled' : ''}>Film projesi oluştur</button></div>`; }).join('')}</div>
+    <div class="stack">${acts.map((a, i) => { const sec = a.scenes.reduce((x, s) => x + (+s.sec || 0), 0); const done = made.filter(m => m.act === a.name); return `<div class="row tight"><div><b>${esc(a.name)}</b> <span class="dim small">${a.scenes.length} sahne · ≈ ${Math.round(sec / 60 * 10) / 10} dk</span>${done.map(m => ` · <a class="small" href="#/p/${esc(m.id)}">film</a>`).join('')}</div><button class="small" data-mkproj="${i}" ${rworking() ? 'disabled' : ''}>Film projesi oluştur</button></div><div class="dim small" data-kadro="${i}" style="margin-top:-6px"></div>`; }).join('')}</div>
+    <div class="help">Kadro: Dizide birden çok sahnede görünen karakterler filme referans görseli açık gider. Bu diziden daha önce çizilmiş bir yüz varsa aynı görsel taşınır, böylece karakter bütün perdelerde aynı görünür. Bunun için perdeleri sırayla oluşturun ve bir sonrakini, öncekinin karakter görselleri onaylandıktan sonra açın.</div>
     <div class="help">Bir film en fazla 300 saniye; daha uzun perdeler senaryo aşamasında kısaltılır. Format 16:9, anlatımlı; filmin ayarlarını sonra değiştirebilirsiniz.</div></div>`;
 }
 function bindActProjects(r) {
+  if (document.querySelector('[data-kadro]')) api(`/arastirma/${r.id}/kadro`).then(k => k.forEach((list, i) => { const el = document.querySelector(`[data-kadro="${i}"]`); if (el) el.innerHTML = list.length ? 'Kadro: ' + list.map(m => `${esc(m.name)} <span style="${m.carried ? 'color:var(--green)' : ''}">(${m.carried ? 'yüz taşınır' : 'yeni yüz'})</span>`).join(' · ') : ''; })).catch(() => {});
   document.querySelectorAll('[data-mkproj]').forEach(b => b.onclick = async () => {
     const act = r.script.acts[+b.dataset.mkproj];
     if (!confirm(`"${act.name}" perdesinden film projesi oluşturulsun mu? Claude senaryo aşamasını hemen başlatır.`)) return;
