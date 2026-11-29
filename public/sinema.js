@@ -275,7 +275,7 @@ const STAGE_VIEW = {
     ${bar(itemErrors(p) ? `<button onclick="act({action:'retry'})">Eksikleri tamamla</button>` : '')}`;
     el.querySelectorAll('[data-fixgo]').forEach(b => b.onclick = () => { const t = el.querySelector(`[data-fix="${b.dataset.fixgo}"]`).value.trim(); if (!t) return alert('Önce ne değişeceğini yazın.'); act({ action: 'redo', kind: 'char', id: b.dataset.fixgo, fix: t }, 'Düzeltiliyor…'); });
     el.querySelectorAll('[data-redo]').forEach(b => b.onclick = () => act({ action: 'redo', kind: 'char', id: b.dataset.redo, look_en: el.querySelector(`[data-look="${b.dataset.redo}"]`).value }, 'Yeniden üretiliyor…'));
-    bindApprove();
+    bindApprove(() => { const miss = list.filter(c => c.ref && !c.image); return !miss.length || confirm(`${miss.length} karakterin görseli yok (${miss.map(c => c.name).join(', ')}). Sahneler bu yüzler olmadan çizilir ve sonra düzeltmek kredi harcar. Yine de devam edilsin mi?`); });
   },
 
   board(p, el) {
@@ -313,7 +313,7 @@ const STAGE_VIEW = {
     ${bar(itemErrors(p) ? `<button onclick="act({action:'retry'})">Eksikleri tamamla</button>` : '')}`;
     el.querySelectorAll('[data-fixgo]').forEach(b => b.onclick = () => { const t = el.querySelector(`[data-fix="${b.dataset.fixgo}"]`).value.trim(); if (!t) return alert('Önce ne değişeceğini yazın.'); act({ action: 'redo', kind: 'frame', id: +b.dataset.fixgo, fix: t }, 'Düzeltiliyor…'); });
     el.querySelectorAll('[data-redo]').forEach(b => b.onclick = () => act({ action: 'redo', kind: 'frame', id: +b.dataset.redo, prompt: el.querySelector(`[data-pr="${b.dataset.redo}"]`).value }, 'Yeniden üretiliyor…'));
-    bindApprove();
+    bindApprove(() => { const miss = (p.scenes || []).filter(s => !s.card && !s.image); return !miss.length || confirm(`${miss.length} sahnenin karesi yok (sahne ${miss.slice(0, 8).map(s => s.n).join(', ')}${miss.length > 8 ? '…' : ''}). Bu sahnelerin videosu üretilemez. Yine de devam edilsin mi?`); });
   },
 
   audio(p, el) {
