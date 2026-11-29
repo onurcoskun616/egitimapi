@@ -180,6 +180,7 @@ const RVIEW = {
     el.innerHTML = `<div class="card"><h2>${v.verdict === 'temiz' && !issues.length ? '✓ Sorun bulunmadı' : `${issues.length} sorun bulundu`}</h2><div class="mute">${esc(v.summary || '')}</div>
       ${(v.uncovered_cards || []).length ? `<div class="warn" style="margin-top:8px"><b>Senaryoda kullanılmayan kartlar:</b> ${v.uncovered_cards.map(esc).join(', ')}</div>` : ''}</div>
     ${issues.length ? `<div class="stack" style="margin-top:12px">${issues.map(x => `<div class="card sc"><div class="num">${esc(x.scene || '–')}</div><div><b>${esc(PROBLEM_TR[x.problem] || x.problem)}</b>${x.card ? ` <span class="dim small">· ${esc(x.card)}</span>` : ''}<div class="small">“${esc(x.text)}”</div><div class="small mute"><b>Öneri:</b> ${esc(x.fix)}</div></div></div>`).join('')}</div>` : ''}
+    <div style="margin-top:12px">${pdfBtn(r)}</div>
     ${continuityHtml(r)}${lexiconHtml(r)}${packageHtml(r)}
     <details class="card" style="margin-top:14px"><summary>Senaryoyu göster</summary>${scriptHtml(r, r.script)}</details>
     ${actProjects(r)}
@@ -193,7 +194,7 @@ const RVIEW = {
   },
 
   done(r, el) {
-    el.innerHTML = packageHtml(r) + lexiconHtml(r) + (r.script ? `<div class="card" style="margin-top:12px">${scriptHtml(r, r.script)}</div>` : '') + actProjects(r);
+    el.innerHTML = `<div style="margin-bottom:12px">${pdfBtn(r)}</div>` + packageHtml(r) + lexiconHtml(r) + (r.script ? `<div class="card" style="margin-top:12px">${scriptHtml(r, r.script)}</div>` : '') + actProjects(r);
     bindActProjects(r); bindLexicon(r);
     el.querySelectorAll('[data-copy]').forEach(b => b.onclick = async () => { try { await navigator.clipboard.writeText(el.querySelector(`[data-copyof="${b.dataset.copy}"]`).value); toast('Kopyalandı'); } catch (e) { toast('Kopyalanamadı', true); } });
   },
@@ -237,10 +238,12 @@ function packageHtml(r) {
     <label>Etiketler</label><textarea rows="2" data-copyof="tags">${esc((k.tags || []).join(', '))}</textarea><button class="small" data-copy="tags">Kopyala</button></details>`;
 }
 
+const pdfBtn = r => r.script ? `<a class="btn small" href="/api/sinema/arastirma/${esc(r.id)}/senaryo" target="_blank" rel="noopener">📄 Senaryoyu PDF olarak aç</a>` : '';
+
 function scriptHtml(r, s) {
   const total = (s.acts || []).reduce((a, x) => a + x.scenes.reduce((b, y) => b + (+y.sec || 0), 0), 0);
   const cardBy = Object.fromEntries((r.cards || []).map(c => [c.id, c]));
-  return `<div class="stack"><div><h2 style="margin:0">${esc(s.title)}</h2><div class="dim small">${esc(s.title_en || '')} · anlatıcı ${esc(s.narrator || r.narrator)} · ≈ ${Math.round(total / 60)} dk</div><p>${esc(s.logline)}</p>${s.cold_open ? `<div class="small"><b>Soğuk açılış:</b> ${esc(s.cold_open)}</div>` : ''}</div>
+  return `<div class="stack"><div><div style="float:right">${pdfBtn(r)}</div><h2 style="margin:0">${esc(s.title)}</h2><div class="dim small">${esc(s.title_en || '')} · anlatıcı ${esc(s.narrator || r.narrator)} · ≈ ${Math.round(total / 60)} dk</div><p>${esc(s.logline)}</p>${s.cold_open ? `<div class="small"><b>Soğuk açılış:</b> ${esc(s.cold_open)}</div>` : ''}</div>
     ${(s.acts || []).map(a => `<div><h3>${esc(a.name)}</h3><div class="stack">${a.scenes.map(sc => `<div class="card sc"><div class="num">${sc.n}</div><div>
       ${sc.card_overlay ? `<div class="small" style="font-family:monospace;white-space:pre-line">${esc(sc.card_overlay)}</div>` : ''}
       <div class="small"><b>${esc(sc.place || '')}</b> <span class="dim">· ${esc(MODE_TR[sc.mode] || sc.mode || '')} · ${esc(sc.sec || '')} sn</span> ${(sc.cards || []).map(id => cardBy[id] ? `<span class="badge cert-${esc(cardBy[id].certainty)}" title="${esc(cardBy[id].title)} · ${esc(CERT_TR[cardBy[id].certainty] || '')}">${esc(id)}</span>` : `<span class="badge error" title="Böyle bir kart yok">${esc(id)}?</span>`).join(' ')}</div>
