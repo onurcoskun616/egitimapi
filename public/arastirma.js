@@ -5,7 +5,7 @@ const RSTAGE_TR = { research: 'Kaynak araştırması', cards: 'Olay kartları', 
 const CERT_TR = { kesin: 'Kesin', rivayet: 'Rivayet', tartismali: 'Tartışmalı' };
 const CSTAT_TR = { bekliyor: 'Bekliyor', onaylandi: 'Onaylandı', cikarildi: 'Çıkarıldı' };
 const MODE_TR = { tanik: 'tanık (-dı)', duyum: 'duyum (-mış)', kurgu: 'kurgu', sozsuz: 'sözsüz' };
-const PROBLEM_TR = { kartsiz: 'Kartsız iddia', kip: 'Kip hatası', sayi: 'Sayı', tarih: 'Tarih', kronoloji: 'Kronoloji', kurgu: 'Kurgu beyanı', donem: 'Dönem hatası', denge: 'Denge', baglam: 'Bağlam abartısı' };
+const PROBLEM_TR = { kartsiz: 'Kartsız iddia', kip: 'Kip hatası', sayi: 'Sayı', tarih: 'Tarih', kronoloji: 'Kronoloji', kurgu: 'Kurgu beyanı', donem: 'Dönem hatası', denge: 'Denge', baglam: 'Bağlam abartısı', akis: 'Akış' };
 let R = null, rpoll = null;
 
 function rbadge(r) {
