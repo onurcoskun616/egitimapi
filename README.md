@@ -98,3 +98,5 @@ Filmdeki ünlü tarihî kişiler için doğruluğu kayıtlı, serbest lisanslı 
 - Tablo: `podcast_projects` — kendi sunucuda açılışta `deploy/podcast.sql` ile otomatik kurulur.
 - Ayarlar `settings` tablosunda `key='podcast'`: sunucu adları + ElevenLabs ses kimlikleri (boşsa hesaptaki aynı adlı ses otomatik bağlanır), model, hız, kararlılık, benzerlik, stil, boşluk. Anahtar ortak: `ELEVENLABS_API_KEY`.
 - Dosyalar `audio/podcast/<bölüm>/…` altında (R2 açıksa R2'de).
+- **Doğal sohbet:** satır zamanlaması `p`: `n` normal · `h` hemen cevap · `o` araya girer (kısa örtüşme) · `d` duraksar. Gülme/iç çekme sesleri İngilizce v3 etiketleriyle (`[laughs]`, `[chuckles]`…); yalnızca Eleven v3 okur. "✨ Doğallaştır" mevcut senaryoyu sohbete çevirir.
+- **Karışım:** sunucuda ffmpeg varsa satırlar kırpılıp zamanlamaya göre (örtüşmeler dahil) karıştırılır ve `loudnorm` (-16 LUFS) ile MP3'e kodlanır; yoksa sırayla birleştirilir. `deploy/update.sh` ffmpeg'i yoksa kendisi kurar.

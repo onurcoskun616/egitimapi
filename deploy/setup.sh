@@ -8,7 +8,7 @@ SITE=${SITE:-$(echo "$IP" | tr . -).sslip.io}
 say() { echo -e "\n\033[1;32m==> $*\033[0m"; }
 
 say "Gerekli paketler"
-apt-get install -y -q postgresql caddy git curl xz-utils >/dev/null
+apt-get install -y -q postgresql caddy git curl xz-utils ffmpeg >/dev/null
 id app >/dev/null 2>&1 || useradd -m -s /bin/bash app
 mkdir -p $APP/files $APP/backup && chown -R app:app $APP
 
