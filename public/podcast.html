@@ -10,10 +10,12 @@
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/sinema.css?v=2">
 <style>
-  .ln { display: grid; grid-template-columns: 30px 128px 1fr auto; gap: 10px; align-items: start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg2); margin-bottom: 8px; }
+  .ln { display: grid; grid-template-columns: 30px 150px 1fr auto; gap: 10px; align-items: start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg2); margin-bottom: 8px; }
   .ln.h1 { background: #1a1d22; border-color: #2f3a46; }
   .ln .no { font: 600 13px var(--sans); color: var(--dim); padding-top: 9px; text-align: right; }
   .ln select { padding: 8px; font-weight: 600; }
+  .ln .who { display: flex; flex-direction: column; gap: 6px; }
+  .ln select.pace { font-weight: 400; font-size: 12px; padding: 5px 6px; color: var(--mute) !important; }
   .ln.h0 select { color: var(--gold2); } .ln.h1 select { color: var(--blue); }
   .ln textarea { min-height: 44px; }
   .ln .acts { display: grid; grid-template-columns: repeat(2, 30px); gap: 4px; }
@@ -40,6 +42,6 @@
 </header>
 <main id="app"><div class="spin" style="margin:40px auto"></div></main>
 <div id="toast" class="toast" hidden></div>
-<script src="/podcast.js?v=1"></script>
+<script src="/podcast.js?v=2"></script>
 </body>
 </html>

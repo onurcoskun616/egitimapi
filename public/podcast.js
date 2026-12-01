@@ -15,6 +15,7 @@ function toast(msg, bad) { const t = $('#toast'); t.textContent = msg; t.classNa
 const dur = s => { s = Math.round(+s || 0); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 window.addEventListener('hashchange', render);
 
+const PACE = { n: 'Normal geçiş', h: '⚡ Hemen cevap', o: '↪ Araya girer (kısa örtüşme)', d: '… Duraksar' };
 const STEPS = [['script', 'Senaryo'], ['review', 'Senaryo onayı'], ['voice', 'Seslendirme'], ['done', 'Hazır']];
 
 async function render() {
@@ -66,14 +67,15 @@ async function newView() {
         <label>Notlar ve istekler (isteğe bağlı)</label>
         <textarea id="notes" rows="3" placeholder="Örn: Teknik kısmı otomotiv öğrencilerinin anlayacağı dille anlat; sonunda Togg sahiplerine 4 pratik öneri ver; kanıtsız suçlama olmasın."></textarea>
         <label class="switch"><input type="checkbox" id="web" checked> Güncel bilgileri web aramasıyla doğrula ve kaynak listesi ver (önerilen)</label>
-        <label class="switch"><input type="checkbox" id="tags"> Duygu etiketleri ekle ([heyecanlı], [gülerek]… yalnızca Eleven v3 modeli okur)</label>
+        <label class="switch"><input type="checkbox" id="tags" ${/v3/.test(S.settings.model) ? 'checked' : ''}> Gülme, kıkırdama, iç çekme gibi doğal sesler ekle ${/v3/.test(S.settings.model) ? '' : '<span class="dim">(Ayarlar\'da Eleven v3 modeli seçilmeli)</span>'}</label>
+        <p class="help">Konuşma her zaman doğal sohbet gibi yazılır: kısa tepkiler, hızlı atışmalar, ara sıra kısa araya girmeler ve hafif mizah.</p>
       </div>
       <div id="metin" hidden>
         <label>Bölüm başlığı</label>
         <input id="mtitle" placeholder="Örn: Togg'da OBC arızası">
         <label>Senaryo metni</label>
         <textarea id="mtext" rows="16" placeholder="${esc(hs[0].name).toUpperCase()}: Merhaba, podcast'imize hoş geldiniz!\n${esc(hs[1].name).toUpperCase()}: Ben de ${esc(hs[1].name)}…"></textarea>
-        <p class="help">Her konuşmanın başına sunucunun adını yazın (<code>${esc(hs[0].name).toUpperCase()}:</code> / <code>${esc(hs[1].name).toUpperCase()}:</code>; <code>SES 1:</code> / <code>SES 2:</code> da olur). Ad yoksa paragraflar sırayla iki sunucuya dağıtılır.</p>
+        <p class="help">Her konuşmanın başına sunucunun adını yazın (<code>${esc(hs[0].name).toUpperCase()}:</code> / <code>${esc(hs[1].name).toUpperCase()}:</code>; <code>SES 1:</code> / <code>SES 2:</code> da olur). Ad yoksa paragraflar sırayla iki sunucuya dağıtılır. Sonra bölüm sayfasındaki <b>✨ Doğallaştır</b> ile metni gerçek bir sohbete çevirebilirsiniz.</p>
       </div>
       <div class="bar"><button class="gold" id="go">Oluştur</button></div>
     </div>`;
@@ -97,6 +99,7 @@ async function settingsView() {
   const rng = (id, label, v, min, max, step, help) => `<label>${label}</label><input type="range" id="${id}" min="${min}" max="${max}" step="${step}" value="${v}"><div class="kv"><span>${help || ''}</span><b id="${id}_v">${v}</b></div>`;
   app.innerHTML = `
     <h1>Sunucular ve ayarlar</h1>
+    ${S.ffmpeg === false ? '<div class="warn" style="margin-bottom:8px">Sunucuda ffmpeg henüz yok; birkaç dakika içinde otomatik kurulur. O zamana kadar konuşmalar örtüşmeden, sırayla birleştirilir.</div>' : ''}
     ${!S.key ? '<div class="warn">Sunucuda ELEVENLABS_API_KEY tanımlı değil; sesler listelenemiyor.</div>' : S.voices_error ? `<div class="warn">${esc(S.voices_error)}</div>` : ''}
     <div class="two" style="margin-top:14px">
       ${[0, 1].map(i => `
@@ -157,7 +160,7 @@ async function projectView(id) {
       <div class="card final" style="margin-bottom:14px">
         <h2>🎧 Bölüm hazır</h2>
         <div class="player"><audio controls preload="metadata" src="${esc(p.audio.url)}"></audio><a class="btn gold" href="${esc(p.audio.url)}" download target="_blank">⬇ MP3 indir</a></div>
-        <p class="small mute" style="margin-top:8px">Süre ${dur(p.audio.sec)} · ${(p.audio.bytes / 1048576).toFixed(1)} MB · model ${esc(p.audio.model)}${p.audio.new_chars != null ? ` · son seslendirmede ${p.audio.new_chars.toLocaleString('tr')} karakter harcandı` : ''}</p>
+        <p class="small mute" style="margin-top:8px">Süre ${dur(p.audio.sec)} · ${(p.audio.bytes / 1048576).toFixed(1)} MB · model ${esc(p.audio.model)}${p.audio.new_chars != null ? ` · son seslendirmede ${p.audio.new_chars.toLocaleString('tr')} karakter harcandı` : ''}${p.audio.mixed ? ' · doğal geçişler ve kısa örtüşmeler uygulandı' : p.audio.mixed === false ? ' · <span style="color:var(--gold2)">sunucuda ffmpeg yok: konuşmalar sırayla eklendi, örtüşme yok</span>' : ''}</p>
         ${p.stage !== 'done' && !working ? '<p class="warn small">Senaryo değişti: yeni hâli için tekrar "Seslendir"e basın (değişmeyen satırlar yeniden ücretlendirilmez).</p>' : ''}
       </div>` : ''}
     ${sc ? `
@@ -173,6 +176,11 @@ async function projectView(id) {
         <textarea id="lex" rows="6" ${working ? 'disabled' : ''}>${esc(lexTxt)}</textarea></details>
       ${sc.sources && sc.sources.length ? `<details style="margin-top:10px"><summary>Kaynaklar (${sc.sources.length})</summary><ul class="src small">${sc.sources.map(s => `<li>${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title)}</a>` : esc(s.title)}</li>`).join('')}</ul></details>` : ''}
       ${working ? '' : `
+        <div class="card" style="margin-top:16px;border-color:#6b4e2a">
+          <h3 style="margin-bottom:4px">✨ Doğal sohbete çevir</h3>
+          <p class="small mute" style="margin:0 0 6px">Claude bilgileri değiştirmeden konuşmayı gerçek bir sohbete çevirir: kısa tepkiler ("Hı hı.", "Vay be."), ara sıra "yani / şey", hızlı atışmalar, kısa araya girmeler ve hafif mizah.</p>
+          <label class="switch" style="margin:6px 0"><input type="checkbox" id="ntags" ${p.v3 ? 'checked' : ''}> Gülme, kıkırdama, iç çekme sesleri ekle ${p.v3 ? '' : '<span class="dim">(Ayarlar\'da Eleven v3 modeli seçilmeli)</span>'}</label>
+          <div class="row tight"><button class="small gold" id="natural">✨ Doğallaştır</button></div></div>
         <div class="card" style="margin-top:16px"><label style="margin-top:0">Claude'dan değişiklik isteyin</label>
           <textarea id="fb" rows="2" placeholder="Örn: Girişi kısalt, Onur daha çok soru sorsun, sonuna dinleyiciye bir soru ekle."></textarea>
           <div class="row tight" style="margin-top:8px"><button class="small" id="rescript">Claude düzeltsin</button></div></div>
@@ -190,7 +198,8 @@ function lineRow(l, i, hosts, clip, working, stage) {
   const dis = working ? 'disabled' : '';
   return `<div class="ln h${l.h}" data-i="${i}">
     <div class="no">${i + 1}</div>
-    <select data-k="h" ${dis}>${hosts.map((h, k) => `<option value="${k}" ${k === l.h ? 'selected' : ''}>${esc(h.name)}</option>`).join('')}</select>
+    <div class="who"><select data-k="h" ${dis}>${hosts.map((h, k) => `<option value="${k}" ${k === l.h ? 'selected' : ''}>${esc(h.name)}</option>`).join('')}</select>
+      <select data-k="p" class="pace" title="Bu konuşma nasıl başlasın?" ${dis}>${Object.entries(PACE).map(([k, v]) => `<option value="${k}" ${k === (l.p || 'n') ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
     <textarea data-k="t" rows="${Math.min(6, Math.max(2, Math.ceil(l.t.length / 95)))}" ${dis}>${esc(l.t)}</textarea>
     <div class="acts">
       ${clip && clip.url ? `<button data-a="play" data-url="${esc(clip.url)}" title="Bu satırı dinle">▶</button>` : ''}
@@ -201,7 +210,7 @@ function lineRow(l, i, hosts, clip, working, stage) {
 }
 
 function collect() {
-  const lines = [...document.querySelectorAll('#lines .ln')].map(r => ({ h: +r.querySelector('[data-k=h]').value, t: r.querySelector('[data-k=t]').value.trim() })).filter(l => l.t);
+  const lines = [...document.querySelectorAll('#lines .ln')].map(r => ({ h: +r.querySelector('[data-k=h]').value, p: r.querySelector('[data-k=p]').value, t: r.querySelector('[data-k=t]').value.trim() })).filter(l => l.t);
   const lexicon = ($('#lex') ? $('#lex').value : '').split('\n').map(s => s.split('=')).filter(a => a.length >= 2 && a[0].trim() && a.slice(1).join('=').trim()).map(a => ({ w: a[0].trim(), say: a.slice(1).join('=').trim() }));
   return { title: $('#title') ? $('#title').value.trim() : '', summary: $('#summary') ? $('#summary').value.trim() : (CUR.script.summary || ''), lines, lexicon };
 }
@@ -216,6 +225,7 @@ function bindProject(p) {
     const hs = p.hosts.filter(h => !h.ready); if (hs.length) return toast(hs.map(h => h.name).join(' ve ') + ' için önce Ayarlar\'dan ses seçin', true);
     try { await act('save', { script: collect() }); await act('voice'); render(); } catch (e) { toast(e.message, true); }
   });
+  on('#natural', async () => { try { await act('save', { script: collect() }); await act('naturalize', { tags: $('#ntags').checked, extra: $('#fb') ? $('#fb').value.trim() : '' }); render(); } catch (e) { toast(e.message, true); } });
   on('#rescript', async () => { const fb = $('#fb').value.trim(); if (!fb) return toast('Ne değişsin, yazın', true); try { await act('save', { script: collect() }); await act('rescript', { feedback: fb }); render(); } catch (e) { toast(e.message, true); } });
   on('#txt', () => {
     const sc = collect(); const names = p.hosts.map(h => h.name.toLocaleUpperCase('tr'));
@@ -237,7 +247,7 @@ function bindProject(p) {
 function addLine(afterIdx) {
   const box = $('#lines'); const rows = [...box.children]; const prev = rows[afterIdx];
   const h = prev ? 1 - +prev.querySelector('[data-k=h]').value : 0;
-  const tmp = document.createElement('div'); tmp.innerHTML = lineRow({ h, t: '' }, 0, CUR.hosts, null, false, '');
+  const tmp = document.createElement('div'); tmp.innerHTML = lineRow({ h, p: 'h', t: '' }, 0, CUR.hosts, null, false, '');
   const el = tmp.firstElementChild; if (prev) prev.after(el); else box.appendChild(el);
   renumber(); el.querySelector('textarea').focus();
 }
