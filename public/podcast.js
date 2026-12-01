@@ -178,7 +178,7 @@ async function projectView(id) {
         <h2>🎧 Bölüm hazır</h2>
         <div class="player"><audio controls preload="metadata" src="${esc(p.audio.url)}"></audio><a class="btn gold" href="${esc(p.audio.url)}" download target="_blank">⬇ MP3 indir</a></div>
         <p class="small mute" style="margin-top:8px">Süre ${dur(p.audio.sec)} · ${(p.audio.bytes / 1048576).toFixed(1)} MB · model ${esc(p.audio.model)}${p.audio.new_chars != null ? ` · son seslendirmede ${p.audio.new_chars.toLocaleString('tr')} karakter harcandı` : ''}${p.audio.engine === 'diyalog' ? ' · diyalog yöntemi' : ''}${p.audio.mixed ? (p.audio.engine === 'diyalog' ? ' · ses seviyesi eşitlendi' : ' · doğal geçişler ve kısa örtüşmeler uygulandı') : p.audio.mixed === false ? ' · <span style="color:var(--gold2)">sunucuda ffmpeg yok: konuşmalar sırayla eklendi, örtüşme yok</span>' : ''}</p>
-        ${p.stage !== 'done' && !working ? '<p class="warn small">Senaryo değişti: yeni hâli için tekrar "Seslendir"e basın (değişmeyen satırlar yeniden ücretlendirilmez).</p>' : ''}
+        ${p.stage !== 'done' && p.stage !== 'video' && !working ? '<p class="warn small">Senaryo değişti: yeni hâli için tekrar "Seslendir"e basın (değişmeyen satırlar yeniden ücretlendirilmez).</p>' : ''}
       </div>` : ''}
     ${p.audio && p.audio.url ? videoCard(p, working) : ''}
     ${sc ? `

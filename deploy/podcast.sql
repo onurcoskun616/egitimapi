@@ -7,4 +7,5 @@ create table if not exists podcast_projects (
   script jsonb, audio jsonb,
   created_at timestamptz default now(), updated_at timestamptz default now()
 );
+alter table podcast_projects add column if not exists video jsonb;
 notify pgrst, 'reload schema';
