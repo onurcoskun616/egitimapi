@@ -115,6 +115,9 @@ async function settingsView() {
     <div class="card" style="margin-top:14px">
       <div class="row">
         <div><label>Podcast adı (varsayılan)</label><input id="show" value="${esc(s.show || '')}"></div>
+        <div><label>Seslendirme yöntemi</label><select id="engine">${Object.entries(S.engines || {}).map(([k, v]) => `<option value="${k}" ${k === (s.engine || 'diyalog') ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></div>
+      </div>
+      <div class="row">
         <div><label>Ses modeli</label><select id="model">${Object.entries(S.models).map(([k, v]) => `<option value="${k}" ${k === s.model ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></div>
       </div>
       <div class="row">
@@ -125,10 +128,12 @@ async function settingsView() {
         <div>${rng('similarity', 'Sese benzerlik', s.similarity, 0, 1, 0.05, 'klon sesler için yüksek tutun')}</div>
         <div>${rng('style', 'Stil abartısı', s.style, 0, 1, 0.05, 'yüksek değer kararsızlaştırabilir')}</div>
       </div>
+      <div class="row"><div><label>Sabit tohum (seed)</label><input id="seed" type="number" min="0" value="${+s.seed || 0}"><p class="help">Aynı sayı, aynı metinde benzer okuma verir; sesler beğenilmezse farklı bir sayı deneyin. 0 = varsayılan.</p></div><div></div></div>
+      <p class="help">Diyalog yönteminde yalnızca Kararlılık kullanılır (Eleven v3: düşük = yaratıcı, orta = doğal, yüksek = sağlam/tutarlı). Ton kayıyorsa Kararlılığı 0,8 üstüne çıkarın.</p>
       <div class="bar"><button class="gold" id="save">Kaydet</button></div>
     </div>`;
   document.querySelectorAll('input[type=range]').forEach(r => r.oninput = () => { $('#' + r.id + '_v').textContent = r.value; });
-  const body = () => ({ show: $('#show').value, model: $('#model').value, gap: +$('#gap').value, stability: +$('#stability').value, similarity: +$('#similarity').value, style: +$('#style').value, hosts: [0, 1].map(i => ({ name: $('#n' + i).value, voice_id: $('#v' + i).value, speed: +$('#sp' + i).value })) });
+  const body = () => ({ show: $('#show').value, engine: $('#engine').value, seed: +$('#seed').value || 0, model: $('#model').value, gap: +$('#gap').value, stability: +$('#stability').value, similarity: +$('#similarity').value, style: +$('#style').value, hosts: [0, 1].map(i => ({ name: $('#n' + i).value, voice_id: $('#v' + i).value, speed: +$('#sp' + i).value })) });
   $('#save').onclick = async () => { try { await api('/settings', { method: 'POST', body: body() }); toast('Kaydedildi'); } catch (e) { toast(e.message, true); } };
   document.querySelectorAll('[data-test]').forEach(b => b.onclick = async () => {
     const i = +b.dataset.test; b.disabled = true; b.textContent = '…';
@@ -160,7 +165,7 @@ async function projectView(id) {
       <div class="card final" style="margin-bottom:14px">
         <h2>🎧 Bölüm hazır</h2>
         <div class="player"><audio controls preload="metadata" src="${esc(p.audio.url)}"></audio><a class="btn gold" href="${esc(p.audio.url)}" download target="_blank">⬇ MP3 indir</a></div>
-        <p class="small mute" style="margin-top:8px">Süre ${dur(p.audio.sec)} · ${(p.audio.bytes / 1048576).toFixed(1)} MB · model ${esc(p.audio.model)}${p.audio.new_chars != null ? ` · son seslendirmede ${p.audio.new_chars.toLocaleString('tr')} karakter harcandı` : ''}${p.audio.mixed ? ' · doğal geçişler ve kısa örtüşmeler uygulandı' : p.audio.mixed === false ? ' · <span style="color:var(--gold2)">sunucuda ffmpeg yok: konuşmalar sırayla eklendi, örtüşme yok</span>' : ''}</p>
+        <p class="small mute" style="margin-top:8px">Süre ${dur(p.audio.sec)} · ${(p.audio.bytes / 1048576).toFixed(1)} MB · model ${esc(p.audio.model)}${p.audio.new_chars != null ? ` · son seslendirmede ${p.audio.new_chars.toLocaleString('tr')} karakter harcandı` : ''}${p.audio.engine === 'diyalog' ? ' · diyalog yöntemi' : ''}${p.audio.mixed ? (p.audio.engine === 'diyalog' ? ' · ses seviyesi eşitlendi' : ' · doğal geçişler ve kısa örtüşmeler uygulandı') : p.audio.mixed === false ? ' · <span style="color:var(--gold2)">sunucuda ffmpeg yok: konuşmalar sırayla eklendi, örtüşme yok</span>' : ''}</p>
         ${p.stage !== 'done' && !working ? '<p class="warn small">Senaryo değişti: yeni hâli için tekrar "Seslendir"e basın (değişmeyen satırlar yeniden ücretlendirilmez).</p>' : ''}
       </div>` : ''}
     ${sc ? `
@@ -203,7 +208,7 @@ function lineRow(l, i, hosts, clip, working, stage) {
     <textarea data-k="t" rows="${Math.min(6, Math.max(2, Math.ceil(l.t.length / 95)))}" ${dis}>${esc(l.t)}</textarea>
     <div class="acts">
       ${clip && clip.url ? `<button data-a="play" data-url="${esc(clip.url)}" title="Bu satırı dinle">▶</button>` : ''}
-      ${!working && clip && stage === 'done' ? `<button data-a="revoice" title="Bu satırı yeniden seslendir">↻</button>` : ''}
+      ${!working && stage === 'done' && (clip || (CUR && CUR.audio && CUR.audio.engine === 'diyalog')) ? `<button data-a="revoice" title="${clip ? 'Bu satırı' : 'Bu satırın bulunduğu bölümü'} yeniden seslendir">↻</button>` : ''}
       ${working ? '' : `<button data-a="add" title="Altına konuşma ekle">+</button><button data-a="rm" title="Sil" class="danger">×</button>`}
     </div>
   </div>`;
