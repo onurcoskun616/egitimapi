@@ -28,6 +28,9 @@
   .player { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
   .player audio { flex: 1; min-width: 260px; height: 44px; }
   input[type=range] { padding: 0; accent-color: var(--gold); border: 0; background: none; }
+  .vids { display: flex; gap: 14px; flex-wrap: wrap; align-items: flex-start; }
+  .vid.yatay { flex: 2 1 420px; } .vid.dikey { flex: 0 1 220px; }
+  .vid video { width: 100%; border-radius: 12px; background: #000; display: block; }
   .kv { display: flex; justify-content: space-between; font-size: 13px; color: var(--mute); }
 </style>
 </head>
@@ -43,6 +46,6 @@
 </header>
 <main id="app"><div class="spin" style="margin:40px auto"></div></main>
 <div id="toast" class="toast" hidden></div>
-<script src="/podcast.js?v=5"></script>
+<script src="/podcast.js?v=6"></script>
 </body>
 </html>

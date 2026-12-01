@@ -108,6 +108,11 @@ async function settingsView() {
           <label>Adı</label><input id="n${i}" value="${esc(s.hosts[i].name)}">
           <label>ElevenLabs sesi</label><select id="v${i}">${vopts(s.hosts[i].voice_id)}</select>
           <p class="help">Listede hesabınızdaki kendi (klon) sesleriniz önce gelir. Adı sunucu adıyla aynı olan ses otomatik seçilir.</p>
+          <label>Video kartı görseli ve rengi</label>
+          <div class="row tight" style="gap:10px"><div class="ph" style="width:64px;height:64px;border-radius:50%;background:${esc(s.hosts[i].color || (i ? '#7fa8d6' : '#e0a458'))} center/cover;${S.photos && S.photos[i] ? `background-image:url('${esc(S.photos[i])}')` : ''}"></div>
+            <input type="file" accept="image/*" id="ph${i}" hidden><button class="small" data-ph="${i}">Görsel yükle</button>${S.photos && S.photos[i] ? `<button class="small danger" data-phrm="${i}">Kaldır</button>` : ''}
+            <input type="color" id="c${i}" value="${esc(s.hosts[i].color || (i ? '#7fa8d6' : '#e0a458'))}" style="width:52px;height:38px;padding:2px"></div>
+          <p class="help">Fotoğraf ya da çizim (kare önerilir). Yüklenmezse renkli baş harf kullanılır.</p>
           ${rng('sp' + i, 'Konuşma hızı', s.hosts[i].speed, 0.7, 1.2, 0.05, 'Eleven v3 hız ayarını kullanmaz')}
           <div class="row tight" style="margin-top:10px"><button class="small" data-test="${i}">▶ Sesi dinle</button><audio id="a${i}" hidden controls></audio></div>
         </div>`).join('')}
@@ -135,8 +140,13 @@ async function settingsView() {
   document.querySelectorAll('input[type=range]').forEach(r => r.oninput = () => { $('#' + r.id + '_v').textContent = r.value; });
   const syncEngine = () => { const v3 = /v3|v4/.test($('#model').value); const o = $('#engine').querySelector('option[value=diyalog]'); if (o) o.disabled = !v3; if (!v3 && $('#engine').value === 'diyalog') $('#engine').value = 'satir'; $('#enghelp').textContent = v3 ? '' : 'Diyalog yöntemi yalnızca Eleven v3 ile çalışır; bu modelde satır satır üretilir.'; };
   $('#model').onchange = syncEngine; syncEngine();
-  const body = () => ({ show: $('#show').value, engine: $('#engine').value, seed: +$('#seed').value || 0, model: $('#model').value, gap: +$('#gap').value, stability: +$('#stability').value, similarity: +$('#similarity').value, style: +$('#style').value, hosts: [0, 1].map(i => ({ name: $('#n' + i).value, voice_id: $('#v' + i).value, speed: +$('#sp' + i).value })) });
+  const body = () => ({ show: $('#show').value, engine: $('#engine').value, seed: +$('#seed').value || 0, model: $('#model').value, gap: +$('#gap').value, stability: +$('#stability').value, similarity: +$('#similarity').value, style: +$('#style').value, hosts: [0, 1].map(i => ({ name: $('#n' + i).value, voice_id: $('#v' + i).value, speed: +$('#sp' + i).value, color: $('#c' + i).value })) });
   $('#save').onclick = async () => { try { await api('/settings', { method: 'POST', body: body() }); toast('Kaydedildi'); } catch (e) { toast(e.message, true); } };
+  document.querySelectorAll('[data-ph]').forEach(b => b.onclick = () => { const i = b.dataset.ph, inp = $('#ph' + i); inp.onchange = () => {
+    const f = inp.files[0]; if (!f) return; if (f.size > 6e6) return toast('Görsel en fazla 6 MB olmalı', true);
+    const rd = new FileReader(); rd.onload = async () => { try { await api('/settings', { method: 'POST', body: body() }); await api('/host-photo', { method: 'POST', body: { host: +i, data: rd.result } }); toast('Görsel yüklendi'); settingsView(); } catch (e) { toast(e.message, true); } }; rd.readAsDataURL(f);
+  }; inp.click(); });
+  document.querySelectorAll('[data-phrm]').forEach(b => b.onclick = async () => { try { await api('/host-photo', { method: 'POST', body: { host: +b.dataset.phrm, remove: true } }); settingsView(); } catch (e) { toast(e.message, true); } });
   document.querySelectorAll('[data-test]').forEach(b => b.onclick = async () => {
     const i = +b.dataset.test; b.disabled = true; b.textContent = '…';
     try {
@@ -153,7 +163,7 @@ async function settingsView() {
 async function projectView(id) {
   const p = await api('/projects/' + id); CUR = p;
   const working = p.status === 'working', sc = p.script, hosts = p.hosts;
-  const si = STEPS.findIndex(s => s[0] === p.stage);
+  const si = p.stage === 'video' ? 3 : STEPS.findIndex(s => s[0] === p.stage);
   const clips = (p.audio && p.audio.clips) || [];
   const lexTxt = sc ? (sc.lexicon || []).map(e => `${e.w} = ${e.say}`).join('\n') : '';
   app.innerHTML = `
@@ -170,6 +180,7 @@ async function projectView(id) {
         <p class="small mute" style="margin-top:8px">Süre ${dur(p.audio.sec)} · ${(p.audio.bytes / 1048576).toFixed(1)} MB · model ${esc(p.audio.model)}${p.audio.new_chars != null ? ` · son seslendirmede ${p.audio.new_chars.toLocaleString('tr')} karakter harcandı` : ''}${p.audio.engine === 'diyalog' ? ' · diyalog yöntemi' : ''}${p.audio.mixed ? (p.audio.engine === 'diyalog' ? ' · ses seviyesi eşitlendi' : ' · doğal geçişler ve kısa örtüşmeler uygulandı') : p.audio.mixed === false ? ' · <span style="color:var(--gold2)">sunucuda ffmpeg yok: konuşmalar sırayla eklendi, örtüşme yok</span>' : ''}</p>
         ${p.stage !== 'done' && !working ? '<p class="warn small">Senaryo değişti: yeni hâli için tekrar "Seslendir"e basın (değişmeyen satırlar yeniden ücretlendirilmez).</p>' : ''}
       </div>` : ''}
+    ${p.audio && p.audio.url ? videoCard(p, working) : ''}
     ${sc ? `
       ${sc.summary ? `<div class="card" style="margin-bottom:14px"><label style="margin-top:0">Bölüm açıklaması</label><textarea id="summary" rows="3">${esc(sc.summary)}</textarea></div>` : ''}
       ${sc.verified === false && p.opts.web !== false ? '<div class="warn" style="margin-bottom:10px">Web araması kullanılamadı; güncel bilgileri yayından önce kontrol edin.</div>' : ''}
@@ -201,6 +212,23 @@ async function projectView(id) {
     ` : ''}`;
   bindProject(p);
   if (working) pollTimer = setTimeout(render, 4000);
+}
+
+function videoCard(p, working) {
+  const v = p.video || {}; const files = v.files || {}; const fm = (p.opts.video && p.opts.video.formats) || ['yatay', 'dikey'];
+  const segs = v.segments || [];
+  return `<div class="card" style="margin-bottom:14px">
+    <h2>🎬 Video</h2>
+    ${!p.audio.timed ? '<p class="warn small">Bu bölümün konuşma zamanları kayıtlı değil. Videonun sesi takip etmesi için önce bir kez <b>Yeniden seslendir</b>\'e basın.</p>' : ''}
+    ${Object.keys(files).length ? `<div class="vids">${['yatay', 'dikey'].filter(f => files[f]).map(f => `<div class="vid ${f}"><video controls preload="metadata" poster="${esc(files[f].cover_url || '')}" src="${esc(files[f].video_url)}"></video>
+      <div class="row tight small" style="margin-top:6px"><a class="btn small gold" href="${esc(files[f].video_url)}" download target="_blank">⬇ ${f === 'yatay' ? '16:9 YouTube' : '9:16 Shorts/Reels'} (${files[f].mb} MB)</a><a class="btn small" href="${esc(files[f].cover_url)}" target="_blank">Kapak</a></div></div>`).join('')}</div>` : '<p class="small mute">Eray ve Onur\'un kartları, konuşan tarafta ses dalgası, kelime kelime akan altyazı ve konuya göre değişen ara görsellerle video üretilir. Render GitHub Actions\'ta yapılır (4 dakikalık bölüm ≈ 5–10 dk).</p>'}
+    ${segs.length ? `<details style="margin-top:10px"><summary>Ara görseller (${segs.length})</summary><ol class="small">${segs.map(x => `<li>${esc(x.title)} <span class="dim">· ${x.from + 1}. konuşmadan itibaren${x.has_img ? '' : x.err ? ' · görsel çizilemedi' : ' · başlık kartı'}</span></li>`).join('')}</ol></details>` : ''}
+    ${working ? '' : `<div class="row tight" style="margin-top:10px;gap:14px">
+      <label class="switch" style="margin:0"><input type="checkbox" id="vf_yatay" ${fm.includes('yatay') ? 'checked' : ''}> 16:9 yatay</label>
+      <label class="switch" style="margin:0"><input type="checkbox" id="vf_dikey" ${fm.includes('dikey') ? 'checked' : ''}> 9:16 dikey</label>
+      <label class="switch" style="margin:0"><input type="checkbox" id="vimg" ${p.fal && !(p.opts.video && p.opts.video.images === false) ? 'checked' : ''} ${p.fal ? '' : 'disabled'}> Ara görselleri çiz (fal.ai)${p.fal ? '' : ' <span class="dim">— fal.ai anahtarı yok, başlık kartları kullanılır</span>'}</label></div>
+      <div class="row tight" style="margin-top:10px"><button class="gold" id="mkvideo" ${p.audio.timed ? '' : 'disabled'}>🎬 ${Object.keys(files).length ? 'Videoyu yeniden oluştur' : 'Video oluştur'}</button>${segs.length ? '<button class="small" id="replan">Ara görselleri yeniden planla</button>' : ''}</div>`}
+  </div>`;
 }
 
 function lineRow(l, i, hosts, clip, working, stage, spoken) {
@@ -241,6 +269,11 @@ function bindProject(p) {
     const txt = (sc.title ? sc.title + '\n\n' : '') + sc.lines.map(l => `${names[l.h]}: ${l.t}`).join('\n\n') + '\n';
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'text/plain;charset=utf-8' })); a.download = (sc.title || 'podcast').replace(/[\\/:*?"<>|]+/g, '').slice(0, 60) + '.txt'; a.click();
   });
+  const mkv = replan => async () => {
+    const formats = ['yatay', 'dikey'].filter(f => $('#vf_' + f) && $('#vf_' + f).checked); if (!formats.length) return toast('En az bir format seçin', true);
+    try { await act('video', { formats, images: !!($('#vimg') && $('#vimg').checked), replan }); render(); } catch (e) { toast(e.message, true); }
+  };
+  on('#mkvideo', mkv(false)); on('#replan', mkv(true));
   on('#lexrun', async () => { try { await act('save', { script: collect() }); await act('telaffuz'); render(); } catch (e) { toast(e.message, true); } });
   on('#txtsay', async () => {
     try { await act('save', { script: collect() }); } catch (e) { return toast(e.message, true); }
