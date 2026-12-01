@@ -85,3 +85,16 @@ Filmdeki ünlü tarihî kişiler için doğruluğu kayıtlı, serbest lisanslı 
 - **Mekân ajanı** — filmdeki tarihî mekânlar için filmin yılına yakın (−80/+40 yıl), serbest lisanslı gravür, tablo ve haritaları Wikidata + Commons'tan önerir; onaylanan görsel filmin mekânı olur (`lib/sinema-mekan.js`).
 - **Çeviri ve altyazı ajanı** — bitmiş filmden Türkçe (ücretsiz), İngilizce ve Arapça (Claude çevirir) SRT; zamanlar kurgunun gerçek zaman çizelgesinden (`render/sinema.mjs` → `timeline`).
 - İstemler: `lib/ajan-prompts.js`.
+
+## Podcast Stüdyosu (yalnızca yönetici)
+
+`/podcast` sayfası (menüde **🎙️ Podcast**): iki sunuculu (varsayılan Eray ve Onur) sohbet podcast'i üretir.
+
+1. **Senaryo** — konu yazılır; Claude `generate.yml`'de (kind `podcast`, web araması açık) güncel bilgileri doğrulayarak iki sunuculu sohbeti, telaffuz sözlüğünü, kaynakları ve "yayından önce doğrula" listesini yazar. Ya da hazır metin yapıştırılır (`ERAY: …` / `ONUR: …`, `SES 1:` / `SES 2:` de olur).
+2. **Onay** — her konuşma satırı düzenlenir, sunucusu değiştirilir, satır eklenir/silinir; "Claude düzeltsin" ile serbest metinle değişiklik istenir; metin `.txt` olarak indirilebilir.
+3. **Seslendirme** — her satır kendi sunucusunun ElevenLabs sesiyle (önceki/sonraki satır bağlamıyla) seslendirilir, sayılar yazıyla okunur (`lib/tr-sayi.js`), MP3'ler sunucuda ffmpeg'siz birleştirilir (satır arası sessizlik ayarlanabilir). Değişmeyen satırlar yeniden seslendirilmez; tek satır ↻ ile yeniden okutulabilir.
+
+- Kod: `lib/podcast.js` (aşamalar, MP3 birleştirme, `/api/podcast/*`), `lib/podcast-prompts.js`, `public/podcast.{html,js}`.
+- Tablo: `podcast_projects` — kendi sunucuda açılışta `deploy/podcast.sql` ile otomatik kurulur.
+- Ayarlar `settings` tablosunda `key='podcast'`: sunucu adları + ElevenLabs ses kimlikleri (boşsa hesaptaki aynı adlı ses otomatik bağlanır), model, hız, kararlılık, benzerlik, stil, boşluk. Anahtar ortak: `ELEVENLABS_API_KEY`.
+- Dosyalar `audio/podcast/<bölüm>/…` altında (R2 açıksa R2'de).

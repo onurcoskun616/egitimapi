@@ -411,6 +411,7 @@ require('./lib/sinema-mekan')({ on, db, q, send, readBody, storage });
 // Sinema → Araştırma: kaynak ajanları → hakem → senarist → tarih editörü → film projeleri
 require('./lib/arastirma')({ on, db, q, send, readBody, ctxFor, logClaude, now, startFilm: SINEMA.start });
 require('./lib/shorts')({ on, db, q, send, readBody, storage, ctxFor, logClaude, dispatch, now });
+require('./lib/podcast')({ on, db, q, send, readBody, storage, ctxFor, logClaude, now });
 /* ---------- R2 taşıma: Supabase'deki videoları ve sesleri Cloudflare R2'ye kopyalar (asıllar silinmez) ---------- */
 const R2MIG = { running: false, done: 0, failed: 0, total: 0, bytes: 0, last: null, errors: [] };
 async function r2Migrate() {
@@ -1008,6 +1009,7 @@ http.createServer(async (req, res) => {
     else if (/^\/calisma\/[\w-]+\/?$/.test(url.pathname)) file = path.join(PUBLIC, 'calisma.html');
     else if (/^\/sinema\/?$/.test(url.pathname)) file = path.join(PUBLIC, 'sinema.html');
     else if (/^\/shorts\/?$/.test(url.pathname)) file = path.join(PUBLIC, 'shorts.html');
+    else if (/^\/podcast\/?$/.test(url.pathname)) file = path.join(PUBLIC, 'podcast.html');
     if (!file.startsWith(PUBLIC) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(PUBLIC, 'index.html');
     const hdr = { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' };
     if (file.endsWith('sw.js')) hdr['Service-Worker-Allowed'] = '/';

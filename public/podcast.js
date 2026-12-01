@@ -1,0 +1,246 @@
+// Podcast Stüdyosu arayüzü (yalnızca yönetici, bağımlılıksız)
+const $ = s => document.querySelector(s);
+const app = $('#app');
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+let pollTimer = null, ME_OK = false, CUR = null;
+
+async function api(path, opts = {}) {
+  const r = await fetch('/api/podcast' + path, { ...opts, headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) }, body: opts.body && typeof opts.body !== 'string' ? JSON.stringify(opts.body) : opts.body });
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 401 || r.status === 403) { location.href = '/#/giris'; throw new Error('Yönetici girişi gerekli'); }
+  if (!r.ok) throw new Error(j.error || 'Hata ' + r.status);
+  return j;
+}
+function toast(msg, bad) { const t = $('#toast'); t.textContent = msg; t.className = 'toast' + (bad ? ' bad' : ''); t.hidden = false; clearTimeout(t._t); t._t = setTimeout(() => t.hidden = true, bad ? 6000 : 2800); }
+const dur = s => { s = Math.round(+s || 0); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+window.addEventListener('hashchange', render);
+
+const STEPS = [['script', 'Senaryo'], ['review', 'Senaryo onayı'], ['voice', 'Seslendirme'], ['done', 'Hazır']];
+
+async function render() {
+  clearTimeout(pollTimer);
+  const h = location.hash || '#/';
+  if (!ME_OK) { const me = await fetch('/api/me').then(r => r.ok ? r.json() : {}).catch(() => ({})); if (!me.user || me.user.role !== 'admin') { location.href = '/#/giris'; return; } ME_OK = true; $('#top').hidden = false; }
+  document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('on', (a.dataset.nav === 'list' && h === '#/') || (a.dataset.nav === 'new' && h === '#/yeni') || (a.dataset.nav === 'set' && h === '#/ayarlar')));
+  try {
+    if (h === '#/yeni') return await newView();
+    if (h === '#/ayarlar') return await settingsView();
+    if (h.startsWith('#/p/')) return await projectView(h.slice(4));
+    return await listView();
+  } catch (e) { app.innerHTML = `<div class="card err">${esc(e.message)}</div>`; }
+}
+
+/* ---------- bölüm listesi ---------- */
+async function listView() {
+  const rows = await api('/projects');
+  const badge = r => r.status === 'working' ? `<span class="badge working">${esc(r.stage_name)}…</span>` : r.status === 'error' ? '<span class="badge error">Hata</span>' : r.stage === 'done' ? '<span class="badge done">Hazır</span>' : `<span class="badge">${esc(r.stage_name)}</span>`;
+  app.innerHTML = `
+    <div class="row" style="align-items:flex-end;margin-bottom:14px"><div><h1>Podcast bölümleri</h1><p class="mute">Konu verin, Claude iki sunuculu sohbeti yazsın, siz düzenleyin; her satır kendi sunucusunun ElevenLabs sesiyle seslendirilip tek MP3 olur.</p></div><div style="flex:0 0 auto"><a class="btn gold" href="#/yeni">+ Yeni bölüm</a></div></div>
+    ${rows.length ? `<div class="grid wide">${rows.map(r => `
+      <a class="card proj" href="#/p/${r.id}" style="padding:16px">
+        <div style="font-size:30px">🎙️</div>
+        <h3 style="margin-top:6px">${esc(r.title || r.topic)}</h3>
+        <div class="row tight small mute">${badge(r)}${r.audio ? `<span>⏱ ${dur(r.audio.sec)}</span>` : ''}<span>${new Date(r.created_at).toLocaleDateString('tr-TR')}</span></div>
+      </a>`).join('')}</div>` : `<div class="card empty"><div style="font-size:42px">🎙️</div><h2>Henüz bölüm yok</h2><p class="mute">Önce <a href="#/ayarlar">sunucuların seslerini</a> kontrol edin, sonra ilk bölümü oluşturun.</p><a class="btn gold" href="#/yeni">İlk bölümü oluştur</a></div>`}`;
+  if (rows.some(r => r.status === 'working')) pollTimer = setTimeout(render, 6000);
+}
+
+/* ---------- yeni bölüm ---------- */
+async function newView() {
+  const S = await api('/settings'); const hs = S.settings.hosts;
+  const missing = hs.filter(h => !h.voice_id);
+  let mode = 'konu';
+  app.innerHTML = `
+    <h1>Yeni podcast bölümü</h1>
+    ${missing.length ? `<div class="warn" style="margin:10px 0 16px">${missing.map(h => esc(h.name)).join(' ve ')} için ElevenLabs sesi seçilmemiş. Senaryoyu şimdi hazırlayabilirsiniz ama seslendirmeden önce <a href="#/ayarlar">Sunucular ve ayarlar</a>'dan sesleri seçin.</div>` : `<p class="mute">Sunucular: <b style="color:var(--gold2)">${esc(hs[0].name)}</b> ve <b style="color:var(--blue)">${esc(hs[1].name)}</b> · <a href="#/ayarlar">değiştir</a></p>`}
+    <div class="chips" id="mode"><span class="chip on" data-m="konu">✍️ Konu ver, Claude yazsın</span><span class="chip" data-m="metin">📋 Hazır metnim var</span></div>
+    <div class="card" style="margin-top:14px">
+      <div id="konu">
+        <label>Bölüm konusu</label>
+        <textarea id="topic" rows="3" placeholder="Örn: Togg'da son dönemde görülen OBC (araç içi şarj ünitesi) arızası: kullanıcı şikâyetleri, Togg'un çözümleri, arızanın olası nedenleri"></textarea>
+        <div class="row">
+          <div><label>Hedef süre</label><select id="minutes">${[3, 5, 8, 12, 15, 20, 30].map(m => `<option value="${m}" ${m === 8 ? 'selected' : ''}>${m} dakika</option>`).join('')}</select></div>
+          <div><label>Podcast adı (isteğe bağlı)</label><input id="show" value="${esc(S.settings.show || '')}" placeholder="Örn: Elektrikli Gündem"></div>
+          <div><label>Bölüm no (isteğe bağlı)</label><input id="episode" placeholder="Örn: 2"></div>
+        </div>
+        <label>Notlar ve istekler (isteğe bağlı)</label>
+        <textarea id="notes" rows="3" placeholder="Örn: Teknik kısmı otomotiv öğrencilerinin anlayacağı dille anlat; sonunda Togg sahiplerine 4 pratik öneri ver; kanıtsız suçlama olmasın."></textarea>
+        <label class="switch"><input type="checkbox" id="web" checked> Güncel bilgileri web aramasıyla doğrula ve kaynak listesi ver (önerilen)</label>
+        <label class="switch"><input type="checkbox" id="tags"> Duygu etiketleri ekle ([heyecanlı], [gülerek]… yalnızca Eleven v3 modeli okur)</label>
+      </div>
+      <div id="metin" hidden>
+        <label>Bölüm başlığı</label>
+        <input id="mtitle" placeholder="Örn: Togg'da OBC arızası">
+        <label>Senaryo metni</label>
+        <textarea id="mtext" rows="16" placeholder="${esc(hs[0].name).toUpperCase()}: Merhaba, podcast'imize hoş geldiniz!\n${esc(hs[1].name).toUpperCase()}: Ben de ${esc(hs[1].name)}…"></textarea>
+        <p class="help">Her konuşmanın başına sunucunun adını yazın (<code>${esc(hs[0].name).toUpperCase()}:</code> / <code>${esc(hs[1].name).toUpperCase()}:</code>; <code>SES 1:</code> / <code>SES 2:</code> da olur). Ad yoksa paragraflar sırayla iki sunucuya dağıtılır.</p>
+      </div>
+      <div class="bar"><button class="gold" id="go">Oluştur</button></div>
+    </div>`;
+  $('#mode').onclick = e => { const c = e.target.closest('.chip'); if (!c) return; mode = c.dataset.m; document.querySelectorAll('#mode .chip').forEach(x => x.classList.toggle('on', x === c)); $('#konu').hidden = mode !== 'konu'; $('#metin').hidden = mode !== 'metin'; $('#go').textContent = mode === 'konu' ? 'Claude senaryoyu yazsın' : 'Metni satırlara ayır'; };
+  $('#go').textContent = 'Claude senaryoyu yazsın';
+  $('#go').onclick = async () => {
+    const b = mode === 'konu'
+      ? { mode, topic: $('#topic').value, minutes: +$('#minutes').value, show: $('#show').value, episode: $('#episode').value, notes: $('#notes').value, web: $('#web').checked, tags: $('#tags').checked }
+      : { mode, topic: $('#mtitle').value, text: $('#mtext').value };
+    $('#go').disabled = true;
+    try { const r = await api('/projects', { method: 'POST', body: b }); location.hash = '#/p/' + r.id; }
+    catch (e) { toast(e.message, true); $('#go').disabled = false; }
+  };
+}
+
+/* ---------- sunucular ve ayarlar ---------- */
+async function settingsView() {
+  app.innerHTML = '<div class="row tight"><div class="spin"></div><span class="mute">ElevenLabs sesleri alınıyor…</span></div>';
+  const S = await api('/settings'); const s = S.settings; const voices = S.voices || [];
+  const vopts = cur => `<option value="">— ses seçin —</option>` + voices.map(v => `<option value="${esc(v.voice_id)}" ${v.voice_id === cur ? 'selected' : ''}>${esc(v.name)}${v.category && v.category !== 'premade' ? '' : ' (hazır ses)'}</option>`).join('') + (cur && !voices.some(v => v.voice_id === cur) ? `<option value="${esc(cur)}" selected>${esc(cur)}</option>` : '');
+  const rng = (id, label, v, min, max, step, help) => `<label>${label}</label><input type="range" id="${id}" min="${min}" max="${max}" step="${step}" value="${v}"><div class="kv"><span>${help || ''}</span><b id="${id}_v">${v}</b></div>`;
+  app.innerHTML = `
+    <h1>Sunucular ve ayarlar</h1>
+    ${!S.key ? '<div class="warn">Sunucuda ELEVENLABS_API_KEY tanımlı değil; sesler listelenemiyor.</div>' : S.voices_error ? `<div class="warn">${esc(S.voices_error)}</div>` : ''}
+    <div class="two" style="margin-top:14px">
+      ${[0, 1].map(i => `
+        <div class="host">
+          <h3 style="color:${i ? 'var(--blue)' : 'var(--gold2)'}">${i + 1}. sunucu</h3>
+          <label>Adı</label><input id="n${i}" value="${esc(s.hosts[i].name)}">
+          <label>ElevenLabs sesi</label><select id="v${i}">${vopts(s.hosts[i].voice_id)}</select>
+          <p class="help">Listede hesabınızdaki kendi (klon) sesleriniz önce gelir. Adı sunucu adıyla aynı olan ses otomatik seçilir.</p>
+          ${rng('sp' + i, 'Konuşma hızı', s.hosts[i].speed, 0.7, 1.2, 0.05, 'Eleven v3 hız ayarını kullanmaz')}
+          <div class="row tight" style="margin-top:10px"><button class="small" data-test="${i}">▶ Sesi dinle</button><audio id="a${i}" hidden controls></audio></div>
+        </div>`).join('')}
+    </div>
+    <div class="card" style="margin-top:14px">
+      <div class="row">
+        <div><label>Podcast adı (varsayılan)</label><input id="show" value="${esc(s.show || '')}"></div>
+        <div><label>Ses modeli</label><select id="model">${Object.entries(S.models).map(([k, v]) => `<option value="${k}" ${k === s.model ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></div>
+      </div>
+      <div class="row">
+        <div>${rng('gap', 'Konuşmalar arası boşluk (sn)', s.gap, 0, 1.5, 0.05)}</div>
+        <div>${rng('stability', 'Kararlılık', s.stability, 0, 1, 0.05, 'düşük: daha duygulu · yüksek: daha düz')}</div>
+      </div>
+      <div class="row">
+        <div>${rng('similarity', 'Sese benzerlik', s.similarity, 0, 1, 0.05, 'klon sesler için yüksek tutun')}</div>
+        <div>${rng('style', 'Stil abartısı', s.style, 0, 1, 0.05, 'yüksek değer kararsızlaştırabilir')}</div>
+      </div>
+      <div class="bar"><button class="gold" id="save">Kaydet</button></div>
+    </div>`;
+  document.querySelectorAll('input[type=range]').forEach(r => r.oninput = () => { $('#' + r.id + '_v').textContent = r.value; });
+  const body = () => ({ show: $('#show').value, model: $('#model').value, gap: +$('#gap').value, stability: +$('#stability').value, similarity: +$('#similarity').value, style: +$('#style').value, hosts: [0, 1].map(i => ({ name: $('#n' + i).value, voice_id: $('#v' + i).value, speed: +$('#sp' + i).value })) });
+  $('#save').onclick = async () => { try { await api('/settings', { method: 'POST', body: body() }); toast('Kaydedildi'); } catch (e) { toast(e.message, true); } };
+  document.querySelectorAll('[data-test]').forEach(b => b.onclick = async () => {
+    const i = +b.dataset.test; b.disabled = true; b.textContent = '…';
+    try {
+      await api('/settings', { method: 'POST', body: body() });
+      const r = await fetch('/api/podcast/test-voice', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ host: i, voice_id: $('#v' + i).value }) });
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Hata ' + r.status);
+      const a = $('#a' + i); a.src = URL.createObjectURL(await r.blob()); a.hidden = false; a.play();
+    } catch (e) { toast(e.message, true); }
+    b.disabled = false; b.textContent = '▶ Sesi dinle';
+  });
+}
+
+/* ---------- bölüm ---------- */
+async function projectView(id) {
+  const p = await api('/projects/' + id); CUR = p;
+  const working = p.status === 'working', sc = p.script, hosts = p.hosts;
+  const si = STEPS.findIndex(s => s[0] === p.stage);
+  const clips = (p.audio && p.audio.clips) || [];
+  const lexTxt = sc ? (sc.lexicon || []).map(e => `${e.w} = ${e.say}`).join('\n') : '';
+  app.innerHTML = `
+    <div class="row" style="align-items:flex-end"><div><h1>${esc(p.title || p.topic)}</h1><p class="mute small">${esc(p.topic)}</p></div>
+      <div style="flex:0 0 auto"><button class="small danger" id="del">Sil</button></div></div>
+    <div class="steps">${STEPS.map(([k, n], i) => `<div class="step ${i < si ? 'done' : i === si ? 'cur' : ''}"><b>${i + 1}</b>${n}</div>`).join('')}</div>
+    ${working ? `<div class="status"><div class="spin"></div><div>${esc(p.progress || 'Çalışıyor…')}</div></div>` : ''}
+    ${p.status === 'error' ? `<div class="status error"><div><b>Hata:</b> ${esc(p.error)}</div><button class="small" id="retry" style="margin-left:auto">Tekrar dene</button></div>` : ''}
+    ${!hosts.every(h => h.ready) ? `<div class="warn" style="margin-bottom:12px">${hosts.filter(h => !h.ready).map(h => esc(h.name)).join(' ve ')} için ses seçilmemiş → <a href="#/ayarlar">Sunucular ve ayarlar</a></div>` : ''}
+    ${p.audio && p.audio.url ? `
+      <div class="card final" style="margin-bottom:14px">
+        <h2>🎧 Bölüm hazır</h2>
+        <div class="player"><audio controls preload="metadata" src="${esc(p.audio.url)}"></audio><a class="btn gold" href="${esc(p.audio.url)}" download target="_blank">⬇ MP3 indir</a></div>
+        <p class="small mute" style="margin-top:8px">Süre ${dur(p.audio.sec)} · ${(p.audio.bytes / 1048576).toFixed(1)} MB · model ${esc(p.audio.model)}${p.audio.new_chars != null ? ` · son seslendirmede ${p.audio.new_chars.toLocaleString('tr')} karakter harcandı` : ''}</p>
+        ${p.stage !== 'done' && !working ? '<p class="warn small">Senaryo değişti: yeni hâli için tekrar "Seslendir"e basın (değişmeyen satırlar yeniden ücretlendirilmez).</p>' : ''}
+      </div>` : ''}
+    ${sc ? `
+      ${sc.summary ? `<div class="card" style="margin-bottom:14px"><label style="margin-top:0">Bölüm açıklaması</label><textarea id="summary" rows="3">${esc(sc.summary)}</textarea></div>` : ''}
+      ${sc.verified === false && p.opts.web !== false ? '<div class="warn" style="margin-bottom:10px">Web araması kullanılamadı; güncel bilgileri yayından önce kontrol edin.</div>' : ''}
+      ${sc.check && sc.check.length ? `<div class="warn" style="margin-bottom:10px"><b>Yayından önce doğrulayın:</b><ul style="margin:6px 0 0 18px;padding:0">${sc.check.map(c => `<li>${esc(c)}</li>`).join('')}</ul></div>` : ''}
+      <label>Bölüm başlığı</label><input id="title" value="${esc(sc.title || p.title || '')}" ${working ? 'disabled' : ''}>
+      <h2 style="margin-top:18px">Senaryo <span class="small mute">· ${sc.lines.length} konuşma · ≈ ${p.est_min} dk · ≈ ${p.est_chars.toLocaleString('tr')} karakter</span></h2>
+      <div id="lines">${sc.lines.map((l, i) => lineRow(l, i, hosts, clips[i], working, p.stage)).join('')}</div>
+      ${working ? '' : '<button class="small" id="addEnd">+ Konuşma ekle</button>'}
+      <details style="margin-top:16px" ${lexTxt ? '' : ''}><summary>Telaffuz sözlüğü (${(sc.lexicon || []).length})</summary>
+        <p class="help">Her satıra <code>Yazılış = Okunuş</code> yazın. Örn: <code>OBC = O-Be-Ce</code>, <code>T10X = Te on İks</code>, <code>kW = kilovat</code>. Metinde yazılış kalır, ses okunuşu söyler. Sayılar zaten yazıyla okunur.</p>
+        <textarea id="lex" rows="6" ${working ? 'disabled' : ''}>${esc(lexTxt)}</textarea></details>
+      ${sc.sources && sc.sources.length ? `<details style="margin-top:10px"><summary>Kaynaklar (${sc.sources.length})</summary><ul class="src small">${sc.sources.map(s => `<li>${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title)}</a>` : esc(s.title)}</li>`).join('')}</ul></details>` : ''}
+      ${working ? '' : `
+        <div class="card" style="margin-top:16px"><label style="margin-top:0">Claude'dan değişiklik isteyin</label>
+          <textarea id="fb" rows="2" placeholder="Örn: Girişi kısalt, Onur daha çok soru sorsun, sonuna dinleyiciye bir soru ekle."></textarea>
+          <div class="row tight" style="margin-top:8px"><button class="small" id="rescript">Claude düzeltsin</button></div></div>
+        <div class="bar">
+          <button id="txt">⬇ Metni indir (.txt)</button>
+          <button id="save">Kaydet</button>
+          <button class="gold" id="voice">🎙️ ${p.audio && p.audio.path ? 'Yeniden seslendir' : 'Seslendir'} (≈ ${p.est_chars.toLocaleString('tr')} karakter)</button>
+        </div>`}
+    ` : ''}`;
+  bindProject(p);
+  if (working) pollTimer = setTimeout(render, 4000);
+}
+
+function lineRow(l, i, hosts, clip, working, stage) {
+  const dis = working ? 'disabled' : '';
+  return `<div class="ln h${l.h}" data-i="${i}">
+    <div class="no">${i + 1}</div>
+    <select data-k="h" ${dis}>${hosts.map((h, k) => `<option value="${k}" ${k === l.h ? 'selected' : ''}>${esc(h.name)}</option>`).join('')}</select>
+    <textarea data-k="t" rows="${Math.min(6, Math.max(2, Math.ceil(l.t.length / 95)))}" ${dis}>${esc(l.t)}</textarea>
+    <div class="acts">
+      ${clip && clip.url ? `<button data-a="play" data-url="${esc(clip.url)}" title="Bu satırı dinle">▶</button>` : ''}
+      ${!working && clip && stage === 'done' ? `<button data-a="revoice" title="Bu satırı yeniden seslendir">↻</button>` : ''}
+      ${working ? '' : `<button data-a="add" title="Altına konuşma ekle">+</button><button data-a="rm" title="Sil" class="danger">×</button>`}
+    </div>
+  </div>`;
+}
+
+function collect() {
+  const lines = [...document.querySelectorAll('#lines .ln')].map(r => ({ h: +r.querySelector('[data-k=h]').value, t: r.querySelector('[data-k=t]').value.trim() })).filter(l => l.t);
+  const lexicon = ($('#lex') ? $('#lex').value : '').split('\n').map(s => s.split('=')).filter(a => a.length >= 2 && a[0].trim() && a.slice(1).join('=').trim()).map(a => ({ w: a[0].trim(), say: a.slice(1).join('=').trim() }));
+  return { title: $('#title') ? $('#title').value.trim() : '', summary: $('#summary') ? $('#summary').value.trim() : (CUR.script.summary || ''), lines, lexicon };
+}
+async function act(action, extra = {}) { return api(`/projects/${CUR.id}/action`, { method: 'POST', body: { action, ...extra } }); }
+
+function bindProject(p) {
+  const on = (sel, fn) => { const el = $(sel); if (el) el.onclick = fn; };
+  on('#del', async () => { if (!confirm('Bu bölüm ve tüm ses dosyaları silinsin mi?')) return; await act('delete'); location.hash = '#/'; });
+  on('#retry', async () => { try { await act('retry'); render(); } catch (e) { toast(e.message, true); } });
+  on('#save', async () => { try { await act('save', { script: collect() }); toast('Kaydedildi'); render(); } catch (e) { toast(e.message, true); } });
+  on('#voice', async () => {
+    const hs = p.hosts.filter(h => !h.ready); if (hs.length) return toast(hs.map(h => h.name).join(' ve ') + ' için önce Ayarlar\'dan ses seçin', true);
+    try { await act('save', { script: collect() }); await act('voice'); render(); } catch (e) { toast(e.message, true); }
+  });
+  on('#rescript', async () => { const fb = $('#fb').value.trim(); if (!fb) return toast('Ne değişsin, yazın', true); try { await act('save', { script: collect() }); await act('rescript', { feedback: fb }); render(); } catch (e) { toast(e.message, true); } });
+  on('#txt', () => {
+    const sc = collect(); const names = p.hosts.map(h => h.name.toLocaleUpperCase('tr'));
+    const txt = (sc.title ? sc.title + '\n\n' : '') + sc.lines.map(l => `${names[l.h]}: ${l.t}`).join('\n\n') + '\n';
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'text/plain;charset=utf-8' })); a.download = (sc.title || 'podcast').replace(/[\\/:*?"<>|]+/g, '').slice(0, 60) + '.txt'; a.click();
+  });
+  on('#addEnd', () => addLine(document.querySelectorAll('#lines .ln').length - 1));
+  const box = $('#lines'); if (!box) return;
+  box.addEventListener('change', e => { if (e.target.dataset.k === 'h') { const r = e.target.closest('.ln'); r.className = 'ln h' + e.target.value; } });
+  box.addEventListener('click', async e => {
+    const b = e.target.closest('button[data-a]'); if (!b) return;
+    const r = b.closest('.ln'), i = +r.dataset.i;
+    if (b.dataset.a === 'rm') { r.remove(); renumber(); }
+    if (b.dataset.a === 'add') addLine([...box.children].indexOf(r));
+    if (b.dataset.a === 'play') { const au = window._au || (window._au = new Audio()); if (!au.paused && au._u === b.dataset.url) { au.pause(); return; } au.src = b.dataset.url; au._u = b.dataset.url; au.play(); }
+    if (b.dataset.a === 'revoice') { try { await act('save', { script: collect() }); await act('line', { i }); render(); } catch (err) { toast(err.message, true); } }
+  });
+}
+function addLine(afterIdx) {
+  const box = $('#lines'); const rows = [...box.children]; const prev = rows[afterIdx];
+  const h = prev ? 1 - +prev.querySelector('[data-k=h]').value : 0;
+  const tmp = document.createElement('div'); tmp.innerHTML = lineRow({ h, t: '' }, 0, CUR.hosts, null, false, '');
+  const el = tmp.firstElementChild; if (prev) prev.after(el); else box.appendChild(el);
+  renumber(); el.querySelector('textarea').focus();
+}
+function renumber() { document.querySelectorAll('#lines .ln').forEach((r, k) => { r.dataset.i = k; r.querySelector('.no').textContent = k + 1; }); }
+
+render();
