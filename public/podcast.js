@@ -115,7 +115,7 @@ async function settingsView() {
     <div class="card" style="margin-top:14px">
       <div class="row">
         <div><label>Podcast adı (varsayılan)</label><input id="show" value="${esc(s.show || '')}"></div>
-        <div><label>Seslendirme yöntemi</label><select id="engine">${Object.entries(S.engines || {}).map(([k, v]) => `<option value="${k}" ${k === (s.engine || 'diyalog') ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></div>
+        <div><label>Seslendirme yöntemi</label><select id="engine">${Object.entries(S.engines || {}).map(([k, v]) => `<option value="${k}" ${k === (s.engine || 'diyalog') ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select><p class="help" id="enghelp"></p></div>
       </div>
       <div class="row">
         <div><label>Ses modeli</label><select id="model">${Object.entries(S.models).map(([k, v]) => `<option value="${k}" ${k === s.model ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></div>
@@ -133,6 +133,8 @@ async function settingsView() {
       <div class="bar"><button class="gold" id="save">Kaydet</button></div>
     </div>`;
   document.querySelectorAll('input[type=range]').forEach(r => r.oninput = () => { $('#' + r.id + '_v').textContent = r.value; });
+  const syncEngine = () => { const v3 = /v3|v4/.test($('#model').value); const o = $('#engine').querySelector('option[value=diyalog]'); if (o) o.disabled = !v3; if (!v3 && $('#engine').value === 'diyalog') $('#engine').value = 'satir'; $('#enghelp').textContent = v3 ? '' : 'Diyalog yöntemi yalnızca Eleven v3 ile çalışır; bu modelde satır satır üretilir.'; };
+  $('#model').onchange = syncEngine; syncEngine();
   const body = () => ({ show: $('#show').value, engine: $('#engine').value, seed: +$('#seed').value || 0, model: $('#model').value, gap: +$('#gap').value, stability: +$('#stability').value, similarity: +$('#similarity').value, style: +$('#style').value, hosts: [0, 1].map(i => ({ name: $('#n' + i).value, voice_id: $('#v' + i).value, speed: +$('#sp' + i).value })) });
   $('#save').onclick = async () => { try { await api('/settings', { method: 'POST', body: body() }); toast('Kaydedildi'); } catch (e) { toast(e.message, true); } };
   document.querySelectorAll('[data-test]').forEach(b => b.onclick = async () => {
