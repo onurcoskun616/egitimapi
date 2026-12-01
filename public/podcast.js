@@ -174,11 +174,12 @@ async function projectView(id) {
       ${sc.check && sc.check.length ? `<div class="warn" style="margin-bottom:10px"><b>Yayından önce doğrulayın:</b><ul style="margin:6px 0 0 18px;padding:0">${sc.check.map(c => `<li>${esc(c)}</li>`).join('')}</ul></div>` : ''}
       <label>Bölüm başlığı</label><input id="title" value="${esc(sc.title || p.title || '')}" ${working ? 'disabled' : ''}>
       <h2 style="margin-top:18px">Senaryo <span class="small mute">· ${sc.lines.length} konuşma · ≈ ${p.est_min} dk · ≈ ${p.est_chars.toLocaleString('tr')} karakter</span></h2>
-      <div id="lines">${sc.lines.map((l, i) => lineRow(l, i, hosts, clips[i], working, p.stage)).join('')}</div>
+      <div id="lines">${sc.lines.map((l, i) => lineRow(l, i, hosts, clips[i], working, p.stage, (p.spoken || [])[i])).join('')}</div>
       ${working ? '' : '<button class="small" id="addEnd">+ Konuşma ekle</button>'}
-      <details style="margin-top:16px" ${lexTxt ? '' : ''}><summary>Telaffuz sözlüğü (${(sc.lexicon || []).length})</summary>
+      <details style="margin-top:16px" open><summary>Telaffuz sözlüğü (${(sc.lexicon || []).length})</summary>
         <p class="help">Her satıra <code>Yazılış = Okunuş</code> yazın. Örn: <code>OBC = O-Be-Ce</code>, <code>T10X = Te on İks</code>, <code>kW = kilovat</code>. Metinde yazılış kalır, ses okunuşu söyler. Sayılar zaten yazıyla okunur.</p>
-        <textarea id="lex" rows="6" ${working ? 'disabled' : ''}>${esc(lexTxt)}</textarea></details>
+        <textarea id="lex" rows="6" ${working ? 'disabled' : ''}>${esc(lexTxt)}</textarea>
+        ${working ? '' : '<div class="row tight" style="margin-top:6px"><button class="small" id="lexrun">🔤 Telaffuzu Claude kontrol etsin</button><span class="help">Yabancı adları (Vlahovic → Vlahoviç) ve kısaltmaları bulup sözlüğe ekler. Seslendirmeden önce yeni ad varsa bu kontrol kendiliğinden yapılır.</span></div>'}</details>
       ${sc.sources && sc.sources.length ? `<details style="margin-top:10px"><summary>Kaynaklar (${sc.sources.length})</summary><ul class="src small">${sc.sources.map(s => `<li>${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title)}</a>` : esc(s.title)}</li>`).join('')}</ul></details>` : ''}
       ${working ? '' : `
         <div class="card" style="margin-top:16px;border-color:#6b4e2a">
@@ -191,6 +192,7 @@ async function projectView(id) {
           <div class="row tight" style="margin-top:8px"><button class="small" id="rescript">Claude düzeltsin</button></div></div>
         <div class="bar">
           <button id="txt">⬇ Metni indir (.txt)</button>
+          <button id="txtsay" title="Sesin okuyacağı hâli: kısaltmalar ve sayılar Türkçe okunuşuyla (ElevenLabs Studio'ya yapıştırmak için)">🔊 Seslendirme metni (.txt)</button>
           <button id="save">Kaydet</button>
           <button class="gold" id="voice">🎙️ ${p.audio && p.audio.path ? 'Yeniden seslendir' : 'Seslendir'} (≈ ${p.est_chars.toLocaleString('tr')} karakter)</button>
         </div>`}
@@ -199,13 +201,13 @@ async function projectView(id) {
   if (working) pollTimer = setTimeout(render, 4000);
 }
 
-function lineRow(l, i, hosts, clip, working, stage) {
+function lineRow(l, i, hosts, clip, working, stage, spoken) {
   const dis = working ? 'disabled' : '';
   return `<div class="ln h${l.h}" data-i="${i}">
     <div class="no">${i + 1}</div>
     <div class="who"><select data-k="h" ${dis}>${hosts.map((h, k) => `<option value="${k}" ${k === l.h ? 'selected' : ''}>${esc(h.name)}</option>`).join('')}</select>
       <select data-k="p" class="pace" title="Bu konuşma nasıl başlasın?" ${dis}>${Object.entries(PACE).map(([k, v]) => `<option value="${k}" ${k === (l.p || 'n') ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
-    <textarea data-k="t" rows="${Math.min(6, Math.max(2, Math.ceil(l.t.length / 95)))}" ${dis}>${esc(l.t)}</textarea>
+    <div><textarea data-k="t" rows="${Math.min(6, Math.max(2, Math.ceil(l.t.length / 95)))}" ${dis}>${esc(l.t)}</textarea>${spoken && spoken !== l.t ? `<div class="say" title="Sesin okuyacağı biçim">🔊 ${esc(spoken)}</div>` : ''}</div>
     <div class="acts">
       ${clip && clip.url ? `<button data-a="play" data-url="${esc(clip.url)}" title="Bu satırı dinle">▶</button>` : ''}
       ${!working && stage === 'done' && (clip || (CUR && CUR.audio && CUR.audio.engine === 'diyalog')) ? `<button data-a="revoice" title="${clip ? 'Bu satırı' : 'Bu satırın bulunduğu bölümü'} yeniden seslendir">↻</button>` : ''}
@@ -236,6 +238,13 @@ function bindProject(p) {
     const sc = collect(); const names = p.hosts.map(h => h.name.toLocaleUpperCase('tr'));
     const txt = (sc.title ? sc.title + '\n\n' : '') + sc.lines.map(l => `${names[l.h]}: ${l.t}`).join('\n\n') + '\n';
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'text/plain;charset=utf-8' })); a.download = (sc.title || 'podcast').replace(/[\\/:*?"<>|]+/g, '').slice(0, 60) + '.txt'; a.click();
+  });
+  on('#lexrun', async () => { try { await act('save', { script: collect() }); await act('telaffuz'); render(); } catch (e) { toast(e.message, true); } });
+  on('#txtsay', async () => {
+    try { await act('save', { script: collect() }); } catch (e) { return toast(e.message, true); }
+    const q = await api('/projects/' + p.id); const names = q.hosts.map(h => h.name.toLocaleUpperCase('tr'));
+    const txt = q.script.lines.map((l, i) => `${names[l.h]}: ${q.spoken[i] || l.t}`).join('\n\n') + '\n';
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'text/plain;charset=utf-8' })); a.download = (q.script.title || 'podcast').replace(/[\\/:*?"<>|]+/g, '').slice(0, 60) + ' · seslendirme.txt'; a.click();
   });
   on('#addEnd', () => addLine(document.querySelectorAll('#lines .ln').length - 1));
   const box = $('#lines'); if (!box) return;
