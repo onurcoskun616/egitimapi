@@ -117,7 +117,7 @@ async function newView() {
 async function settingsView() {
   app.innerHTML = '<div class="row tight"><div class="spin"></div><span class="mute">ElevenLabs sesleri alınıyor…</span></div>';
   const S = await api('/settings'); const s = S.settings; const voices = S.voices || [];
-  const vopts = cur => `<option value="">— ses seçin —</option>` + voices.map(v => `<option value="${esc(v.voice_id)}" ${v.voice_id === cur ? 'selected' : ''}>${esc(v.name)}${v.category && v.category !== 'premade' ? '' : ' (hazır ses)'}</option>`).join('') + (cur && !voices.some(v => v.voice_id === cur) ? `<option value="${esc(cur)}" selected>${esc(cur)}</option>` : '');
+  const vopts = cur => `<option value="">— ses seçin —</option>` + voices.map(v => `<option value="${esc(v.voice_id)}" ${v.voice_id === cur ? 'selected' : ''}>${esc(v.name)}${v.category && v.category !== 'premade' ? '' : ' (hazır ses)'}</option>`).join('') + (cur && !voices.some(v => v.voice_id === cur) ? `<option value="${esc(cur)}" selected>${esc(((S.vinfo || []).find(x => x && x.id === cur) || {}).name || cur)} (listede yok)</option>` : '');
   const rng = (id, label, v, min, max, step, help) => `<label>${label}</label><input type="range" id="${id}" min="${min}" max="${max}" step="${step}" value="${v}"><div class="kv"><span>${help || ''}</span><b id="${id}_v">${v}</b></div>`;
   app.innerHTML = `
     <h1>Sunucular ve ayarlar</h1>
@@ -167,10 +167,13 @@ async function settingsView() {
   const syncEngine = () => { const v3 = /v3|v4/.test($('#model').value); const o = $('#engine').querySelector('option[value=diyalog]'); if (o) o.disabled = !v3; if (!v3 && $('#engine').value === 'diyalog') $('#engine').value = 'satir'; $('#enghelp').textContent = v3 ? '' : 'Diyalog yöntemi yalnızca Eleven v3 ile çalışır; bu modelde satır satır üretilir.'; };
   const MN = { eleven_multilingual_v2: 'Multilingual v2', eleven_v3: 'Eleven v3', eleven_turbo_v2_5: 'Turbo v2.5', eleven_flash_v2_5: 'Flash v2.5', eleven_multilingual_v1: 'Multilingual v1', eleven_turbo_v2: 'Turbo v2', eleven_flash_v2: 'Flash v2', eleven_monolingual_v1: 'English v1' };
   const vinfo = () => s.hosts.forEach((_, i) => {
-    const el = $('#vm' + i); if (!el) return; const v = voices.find(x => x.voice_id === $('#v' + i).value);
-    if (!v) { el.textContent = 'Listede hesabınızdaki kendi (klon) sesleriniz önce gelir.'; return; }
+    const el = $('#vm' + i); if (!el) return;
+    const vi = (S.vinfo || [])[i]; const cur = $('#v' + i).value;
+    const info = vi && vi.id === cur ? (vi.error ? `<span style="color:#e86a5a">⚠ Bu ses kimliğine API anahtarıyla erişilemiyor: ${esc(vi.error)}</span>` : `ElevenLabs'teki adı: <b>${esc(vi.name)}</b> · tür: ${esc(vi.category || '?')}${vi.owner === 'başka hesap' ? ' · <span style="color:#e8a25a">başka hesaba ait (kütüphane sesi)</span>' : ''}${vi.fine_tuning ? ' · eğitim: ' + esc(vi.fine_tuning) : ''}<br>`) : '';
+    const v = voices.find(x => x.voice_id === cur) || (vi && vi.id === cur && !vi.error ? { category: vi.category, models: vi.models } : null);
+    if (!v) { el.innerHTML = info || 'Listede hesabınızdaki kendi (klon) sesleriniz önce gelir.'; return; }
     const ms = v.models || [], mdl = $('#model').value;
-    el.innerHTML = `Tür: ${esc(v.category || '?')}` + (ms.length ? ` · bu ses şu modeller için eğitilmiş: <b>${ms.map(m => esc(MN[m] || m)).join(', ')}</b>` + (ms.includes(mdl) ? '' : ` <span style="color:#e8a25a">⚠ seçili model (${esc(MN[mdl] || mdl)}) bunlardan değil; ses sitedekinden farklı çıkabilir</span>`) : '');
+    el.innerHTML = info + `Tür: ${esc(v.category || '?')}` + (ms.length ? ` · bu ses şu modeller için eğitilmiş: <b>${ms.map(m => esc(MN[m] || m)).join(', ')}</b>` + (ms.includes(mdl) ? '' : ` <span style="color:#e8a25a">⚠ seçili model (${esc(MN[mdl] || mdl)}) bunlardan değil; ses sitedekinden farklı çıkabilir</span>`) : '');
   });
   $('#model').onchange = () => { syncEngine(); vinfo(); }; syncEngine(); vinfo();
   s.hosts.forEach((_, i) => { const sel = $('#v' + i); if (sel) sel.addEventListener('change', vinfo); });
