@@ -81,15 +81,18 @@ def fmt_num(v, like='', dec=None):
     if dec is None:
         dec = 0; m = __import__('re').search(r',(\d+)', like)
         if m: dec = len(m.group(1))
-    s = f'{abs(v):,.{dec}f}'.replace(',', 'X').replace('.', ',').replace('X', '.')
+    if dec == 0 and '.' not in like and float(v).is_integer() and 1000 <= abs(v) <= 2999 and __import__('re').fullmatch(r'\s*%?\d{4}\s*', like or ''):
+        s = str(int(abs(v)))   # yıl: 1462 (1.462 değil)
+    else:
+        s = f'{abs(v):,.{dec}f}'.replace(',', 'X').replace('.', ',').replace('X', '.')
     if v < 0: s = '-' + s
     if '%' in like: s = '%' + s
     return s
 
 class Graphic:
     """Ara ekran grafiği: maddeler konuşmada söylendikleri anda (t) gelir."""
-    def __init__(self, g, pw, ph, colors, ink=None, mute=None, fontfn=None, accent=None, y0=150):
-        self.g = g; self.pw, self.ph = pw, ph; self.sc = pw / 1180; self.colors = colors
+    def __init__(self, g, pw, ph, colors, ink=None, mute=None, fontfn=None, accent=None, y0=150, base=1180):
+        self.g = g; self.pw, self.ph = pw, ph; self.sc = pw / base; self.colors = colors
         self.ink = ink or INK; self.mute = mute or MUTE; self.fontfn = fontfn or font; self.accent = accent or GOLD
         self.x0 = int(60 * self.sc); self.y0 = int(y0 * self.sc); self.w = pw - 2 * self.x0; self.h = ph - self.y0 - int(44 * self.sc)
         self.final = None; self.tend = self._tend()
@@ -163,8 +166,8 @@ class Graphic:
             vs = fmt_num(it['value'] * p, '', dv) + (' ' + self.g['unit'] if self.g.get('unit') else '')
             d.text((bx + L + int(16 * self.sc), cy - vf.size * 0.62), vs, font=vf, fill=self.ink + (a,))
     def d_compare(self, d, ov, t):
-        g = self.g; gap = int(80 * self.sc); cw = (self.w - gap) // 2; tf = self.f(40); f = self.f(34)
-        nmax = max(len(g['left']['items']), len(g['right']['items']), 1); rh0 = int(90 * self.sc); ch = min(self.h, int(110 * self.sc) + nmax * rh0 + int(30 * self.sc)); cy0 = self.y0 + (self.h - ch) // 2
+        g = self.g; gap = int(80 * self.sc); cw = (self.w - gap) // 2; tf = self.f(38); f = self.f(29)
+        nmax = max(len(g['left']['items']), len(g['right']['items']), 1); rh0 = int(130 * self.sc); ch = min(self.h, int(110 * self.sc) + nmax * rh0 + int(30 * self.sc)); cy0 = self.y0 + (self.h - ch) // 2
         for side, (k, x) in zip(('left', 'right'), ((0, self.x0), (1, self.x0 + cw + gap))):
             S = g[side]; p = ease((t - S['t']) / 0.5); a = int(255 * p)
             if a <= 0: continue
@@ -177,7 +180,8 @@ class Graphic:
                 if b <= 0: continue
                 yy = cy0 + int(100 * self.sc) + i * rh
                 d.ellipse((x + int(28 * self.sc), yy + rh // 2 - int(8 * self.sc), x + int(44 * self.sc), yy + rh // 2 + int(8 * self.sc)), fill=col + (b,))
-                ln = self.wraptext(it['text'], f, cw - int(90 * self.sc), 1)[0]; d.text((x + int(62 * self.sc), yy + rh // 2 - f.size * 0.62), ln, font=f, fill=self.ink + (b,))
+                lns = self.wraptext(it['text'], f, cw - int(80 * self.sc), 3); lh_ = int(f.size * 1.12)
+                for q_, ln in enumerate(lns): d.text((x + int(62 * self.sc), yy + rh // 2 - lh_ * len(lns) / 2 + q_ * lh_ - f.size * 0.08), ln, font=f, fill=self.ink + (b,))
         if t >= g['right']['t']:
             vf = self.f(34); d.text((self.x0 + cw + gap / 2 - d.textlength('vs', font=vf) / 2, cy0 + ch / 2 - vf.size * 0.7), 'vs', font=vf, fill=self.mute + (255,))
     def d_quote(self, d, ov, t):
@@ -419,6 +423,12 @@ class FullScene:
         for k, sg in enumerate(self.segs):
             im = assets.get('seg%d' % k)
             self.imgs.append(cover_fit(im, int(W * 1.1), int(H * 1.1)) if im is not None else None)
+        # görseli çizilemeyen sahne: en yakın önceki (yoksa sonraki) sahnenin görseli kullanılır — boş zemin kalmasın
+        if any(x is not None for x in self.imgs):
+            for j in range(len(self.imgs)):
+                if self.imgs[j] is None:
+                    pj = next((self.imgs[q] for q in range(j - 1, -1, -1) if self.imgs[q] is not None), None) or next((self.imgs[q] for q in range(j + 1, len(self.imgs)) if self.imgs[q] is not None), None)
+                    self.imgs[j] = pj
         # üst/alt karartma
         sh = np.zeros((H, 1), np.float32)
         top = int(H * (0.26 if fmt == 'dikey' else 0.3)); sh[:top, 0] = np.linspace(0.78, 0, top)
@@ -454,9 +464,10 @@ class FullScene:
         for k, sg in enumerate(self.segs):
             if sg.get('graphic'):
                 g = sg['graphic']; n = len(g.get('items') or []) or max(len(g['left']['items']), len(g['right']['items'])) if g['type'] != 'stat' and g['type'] != 'quote' else 0
-                ch = int(min(ch0, (430 if g['type'] in ('stat', 'quote') else 300 if g['type'] == 'steps' else 210 + n * 118 if g['type'] == 'compare' else 170 + n * 112) * cw / 1000))
+                k_ = cw / (860 if fmt == 'dikey' else 1000)
+                ch = int(min(ch0, (430 if g['type'] in ('stat', 'quote') else 330 if g['type'] == 'steps' else 240 + n * 160 if g['type'] == 'compare' else 170 + n * 112) * k_))
                 self.cardsz[k] = (cw, ch)
-                gr = Graphic(sg['graphic'], cw, ch, T['cols'], ink=T['ink'], mute=T['mute'], fontfn=self.F, accent=T['accent'], y0=120); gr.box = tuple(max(0, c - 8) for c in T['card']) if not T['serif'] else (240, 228, 205)
+                gr = Graphic(sg['graphic'], cw, ch, T['cols'], ink=T['ink'], mute=T['mute'], fontfn=self.F, accent=T['accent'], y0=120, base=(860 if fmt == 'dikey' else 1000)); gr.box = tuple(max(0, c - 8) for c in T['card']) if not T['serif'] else (240, 228, 205)
                 self.graphics.append(gr)
             else: self.graphics.append(None)
         self.cards = {}
