@@ -17,10 +17,23 @@ def _ffmpeg():
     return imageio_ffmpeg.get_ffmpeg_exe()
 FFMPEG = _ffmpeg()
 
+_FC = {}
 def font(size, bold=True):
+    k = ('p', size, bold)
+    if k in _FC: return _FC[k]
     f = os.path.join(FONTS, 'Poppins-Bold.ttf' if bold else 'Poppins-Medium.ttf')
-    try: return ImageFont.truetype(f, size)
-    except Exception: return ImageFont.load_default()
+    try: r = ImageFont.truetype(f, size)
+    except Exception: r = ImageFont.load_default()
+    _FC[k] = r; return r
+def serif(size, bold=True):
+    k = ('s', size, bold)
+    if k in _FC: return _FC[k]
+    try:
+        r = ImageFont.truetype(os.path.join(HERE, 'fonts', 'Lora.ttf'), size)
+        try: r.set_variation_by_name('Bold' if bold else 'Medium')
+        except Exception: pass
+    except Exception: r = font(size, bold)
+    _FC[k] = r; return r
 
 def tr_upper(s): return (s or '').replace('i', 'İ').replace('ı', 'I').upper()
 
@@ -63,10 +76,11 @@ def cover_fit(img, w, h):
 
 GOLD = (224, 164, 88)
 def ease(x): x = max(0.0, min(1.0, x)); return 1 - (1 - x) ** 3
-def fmt_num(v, like=''):
-    like = str(like or ''); dec = 0
-    m = __import__('re').search(r',(\d+)', like)
-    if m: dec = len(m.group(1))
+def fmt_num(v, like='', dec=None):
+    like = str(like or '')
+    if dec is None:
+        dec = 0; m = __import__('re').search(r',(\d+)', like)
+        if m: dec = len(m.group(1))
     s = f'{abs(v):,.{dec}f}'.replace(',', 'X').replace('.', ',').replace('X', '.')
     if v < 0: s = '-' + s
     if '%' in like: s = '%' + s
@@ -74,9 +88,10 @@ def fmt_num(v, like=''):
 
 class Graphic:
     """Ara ekran grafiği: maddeler konuşmada söylendikleri anda (t) gelir."""
-    def __init__(self, g, pw, ph, colors):
+    def __init__(self, g, pw, ph, colors, ink=None, mute=None, fontfn=None, accent=None, y0=150):
         self.g = g; self.pw, self.ph = pw, ph; self.sc = pw / 1180; self.colors = colors
-        self.x0 = int(60 * self.sc); self.y0 = int(150 * self.sc); self.w = pw - 2 * self.x0; self.h = ph - self.y0 - int(44 * self.sc)
+        self.ink = ink or INK; self.mute = mute or MUTE; self.fontfn = fontfn or font; self.accent = accent or GOLD
+        self.x0 = int(60 * self.sc); self.y0 = int(y0 * self.sc); self.w = pw - 2 * self.x0; self.h = ph - self.y0 - int(44 * self.sc)
         self.final = None; self.tend = self._tend()
         self._d = ImageDraw.Draw(Image.new('RGB', (4, 4)))
     def _tend(self):
@@ -85,7 +100,8 @@ class Graphic:
         elif g.get('items'): ts = [x.get('t', 0) for x in g['items']]
         else: ts = [g.get('t', 0)]
         return (max(ts) if ts else 0) + 1.6
-    def f(self, size): return font(max(12, int(size * self.sc)))
+    def boxfill(self, a): return (getattr(self, 'box', (30, 26, 23)) + (a,))
+    def f(self, size): return self.fontfn(max(12, int(size * self.sc)))
     def draw(self, t):
         if t >= self.tend and self.final is not None: return self.final
         ov = Image.new('RGBA', (self.pw, self.ph), (0, 0, 0, 0)); d = ImageDraw.Draw(ov)
@@ -104,7 +120,7 @@ class Graphic:
             d.ellipse((x, cy - r, x + 2 * r, cy + r), fill=col + (a,))
             nf = self.f(30); num = str(k + 1); tw = d.textlength(num, font=nf); d.text((x + r - tw / 2, cy - nf.size * 0.62), num, font=nf, fill=(26, 19, 11, a))
             lines = self.wraptext(it['text'], f, self.w - 3 * r, 2); lh = int(f.size * 1.15)
-            for i, ln in enumerate(lines): d.text((x + 2 * r + int(24 * self.sc), cy - lh * len(lines) / 2 + i * lh - f.size * 0.1), ln, font=f, fill=INK + (a,))
+            for i, ln in enumerate(lines): d.text((x + 2 * r + int(24 * self.sc), cy - lh * len(lines) / 2 + i * lh - f.size * 0.1), ln, font=f, fill=self.ink + (a,))
     def d_steps(self, d, ov, t):
         items = self.g['items']; n = len(items); gap = int(46 * self.sc); bw = (self.w - gap * (n - 1)) // n; bh = min(int(300 * self.sc), self.h - int(40 * self.sc))
         y = self.y0 + (self.h - bh) // 2; f = self.f(40 if n <= 3 else 32 if n == 4 else 28)
@@ -112,15 +128,15 @@ class Graphic:
             p = ease((t - it['t']) / 0.5); a = int(255 * p)
             if a <= 0: continue
             x = self.x0 + k * (bw + gap); col = self.colors[k % 2]; dy = int((1 - p) * 30 * self.sc)
-            d.rounded_rectangle((x, y + dy, x + bw, y + bh + dy), int(22 * self.sc), fill=(30, 26, 23, int(225 * p)), outline=col + (a,), width=max(2, int(4 * self.sc)))
+            d.rounded_rectangle((x, y + dy, x + bw, y + bh + dy), int(22 * self.sc), fill=self.boxfill(int(225 * p)), outline=col + (a,), width=max(2, int(4 * self.sc)))
             nf = self.f(28); d.text((x + int(20 * self.sc), y + dy + int(16 * self.sc)), f'{k + 1}', font=nf, fill=col + (a,))
             lines = self.wraptext(it['text'], f, bw - int(36 * self.sc), 4); lh = int(f.size * 1.18); th = lh * len(lines)
             for i, ln in enumerate(lines):
-                tw = d.textlength(ln, font=f); d.text((x + (bw - tw) / 2, y + dy + (bh - th) / 2 + i * lh + int(10 * self.sc)), ln, font=f, fill=INK + (a,))
+                tw = d.textlength(ln, font=f); d.text((x + (bw - tw) / 2, y + dy + (bh - th) / 2 + i * lh + int(10 * self.sc)), ln, font=f, fill=self.ink + (a,))
             if k < n - 1 and p >= 1:
                 ax = x + bw + int(8 * self.sc); ay = y + bh // 2; aw = gap - int(16 * self.sc)
-                d.line((ax, ay, ax + aw, ay), fill=GOLD + (230,), width=max(3, int(5 * self.sc)))
-                d.polygon([(ax + aw, ay), (ax + aw - int(14 * self.sc), ay - int(10 * self.sc)), (ax + aw - int(14 * self.sc), ay + int(10 * self.sc))], fill=GOLD + (230,))
+                d.line((ax, ay, ax + aw, ay), fill=self.accent + (230,), width=max(3, int(5 * self.sc)))
+                d.polygon([(ax + aw, ay), (ax + aw - int(14 * self.sc), ay - int(10 * self.sc)), (ax + aw - int(14 * self.sc), ay + int(10 * self.sc))], fill=self.accent + (230,))
     def d_stat(self, d, ov, t):
         g = self.g; p = ease((t - g['t']) / 1.2); a = int(255 * min(1, (t - g['t']) / 0.3)) if t >= g['t'] else 0
         if a <= 0: return
@@ -128,10 +144,10 @@ class Graphic:
         bf = self.f(170); uf = self.f(56); lf = self.f(46)
         vw = d.textlength(val, font=bf); uw = d.textlength(' ' + g.get('unit', ''), font=uf) if g.get('unit') else 0
         x = self.x0 + (self.w - vw - uw) / 2; cy = self.y0 + self.h * 0.42
-        d.text((x, cy - bf.size * 0.7), val, font=bf, fill=GOLD + (a,))
-        if uw: d.text((x + vw, cy - uf.size * 0.05), ' ' + g['unit'], font=uf, fill=INK + (a,))
+        d.text((x, cy - bf.size * 0.7), val, font=bf, fill=self.accent + (a,))
+        if uw: d.text((x + vw, cy - uf.size * 0.05), ' ' + g['unit'], font=uf, fill=self.ink + (a,))
         for i, ln in enumerate(self.wraptext(g.get('label', ''), lf, self.w, 2)):
-            tw = d.textlength(ln, font=lf); d.text((self.x0 + (self.w - tw) / 2, cy + bf.size * 0.55 + i * lf.size * 1.2), ln, font=lf, fill=MUTE + (a,))
+            tw = d.textlength(ln, font=lf); d.text((self.x0 + (self.w - tw) / 2, cy + bf.size * 0.55 + i * lf.size * 1.2), ln, font=lf, fill=self.mute + (a,))
     def d_bars(self, d, ov, t):
         items = self.g['items']; n = len(items); mx = max(x['value'] for x in items) or 1
         rh = min(int(110 * self.sc), self.h // n); bh = int(rh * 0.56); lw = int(250 * self.sc); f = self.f(36); vf = self.f(34)
@@ -140,11 +156,12 @@ class Graphic:
             p = ease((t - it['t']) / 0.9); a = int(255 * min(1, max(0, (t - it['t']) / 0.25)))
             if a <= 0: continue
             cy = y + k * rh + rh // 2; col = self.colors[k % 2]
-            lb = self.wraptext(it['label'], f, lw - int(20 * self.sc), 1)[0]; d.text((self.x0, cy - f.size * 0.62), lb, font=f, fill=INK + (a,))
+            lb = self.wraptext(it['label'], f, lw - int(20 * self.sc), 1)[0]; d.text((self.x0, cy - f.size * 0.62), lb, font=f, fill=self.ink + (a,))
             bx = self.x0 + lw; L = max(int(8 * self.sc), int(area * it['value'] / mx * p))
             d.rounded_rectangle((bx, cy - bh // 2, bx + L, cy + bh // 2), int(10 * self.sc), fill=col + (a,))
-            vs = fmt_num(it['value'] * p, str(it['value'])) + (' ' + self.g['unit'] if self.g.get('unit') else '')
-            d.text((bx + L + int(16 * self.sc), cy - vf.size * 0.62), vs, font=vf, fill=INK + (a,))
+            dv = 0 if float(it['value']).is_integer() else min(2, len(('%g' % it['value']).split('.')[-1]))
+            vs = fmt_num(it['value'] * p, '', dv) + (' ' + self.g['unit'] if self.g.get('unit') else '')
+            d.text((bx + L + int(16 * self.sc), cy - vf.size * 0.62), vs, font=vf, fill=self.ink + (a,))
     def d_compare(self, d, ov, t):
         g = self.g; gap = int(80 * self.sc); cw = (self.w - gap) // 2; tf = self.f(40); f = self.f(34)
         nmax = max(len(g['left']['items']), len(g['right']['items']), 1); rh0 = int(90 * self.sc); ch = min(self.h, int(110 * self.sc) + nmax * rh0 + int(30 * self.sc)); cy0 = self.y0 + (self.h - ch) // 2
@@ -152,7 +169,7 @@ class Graphic:
             S = g[side]; p = ease((t - S['t']) / 0.5); a = int(255 * p)
             if a <= 0: continue
             col = self.colors[k]
-            d.rounded_rectangle((x, cy0, x + cw, cy0 + ch), int(22 * self.sc), fill=(30, 26, 23, int(220 * p)), outline=col + (a,), width=max(2, int(4 * self.sc)))
+            d.rounded_rectangle((x, cy0, x + cw, cy0 + ch), int(22 * self.sc), fill=self.boxfill(int(220 * p)), outline=col + (a,), width=max(2, int(4 * self.sc)))
             tw = d.textlength(S['title'], font=tf); d.text((x + (cw - tw) / 2, cy0 + int(22 * self.sc)), S['title'], font=tf, fill=col + (a,))
             rh = rh0
             for i, it in enumerate(S['items']):
@@ -160,16 +177,16 @@ class Graphic:
                 if b <= 0: continue
                 yy = cy0 + int(100 * self.sc) + i * rh
                 d.ellipse((x + int(28 * self.sc), yy + rh // 2 - int(8 * self.sc), x + int(44 * self.sc), yy + rh // 2 + int(8 * self.sc)), fill=col + (b,))
-                ln = self.wraptext(it['text'], f, cw - int(90 * self.sc), 1)[0]; d.text((x + int(62 * self.sc), yy + rh // 2 - f.size * 0.62), ln, font=f, fill=INK + (b,))
+                ln = self.wraptext(it['text'], f, cw - int(90 * self.sc), 1)[0]; d.text((x + int(62 * self.sc), yy + rh // 2 - f.size * 0.62), ln, font=f, fill=self.ink + (b,))
         if t >= g['right']['t']:
-            vf = self.f(34); d.text((self.x0 + cw + gap / 2 - d.textlength('vs', font=vf) / 2, cy0 + ch / 2 - vf.size * 0.7), 'vs', font=vf, fill=MUTE + (255,))
+            vf = self.f(34); d.text((self.x0 + cw + gap / 2 - d.textlength('vs', font=vf) / 2, cy0 + ch / 2 - vf.size * 0.7), 'vs', font=vf, fill=self.mute + (255,))
     def d_quote(self, d, ov, t):
         g = self.g; p = ease((t - g['t']) / 0.6); a = int(255 * p)
         if a <= 0: return
         qf = self.f(160); f = self.f(54)
-        d.text((self.x0, self.y0 - int(30 * self.sc)), '“', font=qf, fill=GOLD + (a,))
+        d.text((self.x0, self.y0 - int(30 * self.sc)), '“', font=qf, fill=self.accent + (a,))
         lines = self.wraptext(g['text'], f, self.w - int(120 * self.sc), 4); lh = int(f.size * 1.25); th = lh * len(lines)
-        for i, ln in enumerate(lines): d.text((self.x0 + int(90 * self.sc), self.y0 + (self.h - th) / 2 + i * lh + int((1 - p) * 20 * self.sc)), ln, font=f, fill=INK + (a,))
+        for i, ln in enumerate(lines): d.text((self.x0 + int(90 * self.sc), self.y0 + (self.h - th) / 2 + i * lh + int((1 - p) * 20 * self.sc)), ln, font=f, fill=self.ink + (a,))
 
 class Scene:
     """Bir formatın tüm sabit katmanları ve kare çizimi."""
@@ -354,6 +371,205 @@ class Scene:
         d.rounded_rectangle((gx, gy, gx + max(gh, int(gw * min(1, t / max(1e-3, self.sec)))), gy + gh), gh // 2, fill=hexrgb('#e0a458'))
         return img
 
+
+# ---------------- Tam ekran tarzlar (izometrik · çizgi · arayüz) ----------------
+THEMES = {
+    'izometrik': dict(bg=((10, 22, 40), (24, 40, 66)), accent=(255, 200, 61), cols=[(255, 140, 66), (46, 196, 182)], ink=(255, 255, 255), mute=(170, 186, 208),
+                      card=(14, 28, 52), cardline=(255, 140, 66), cap_ink=(255, 255, 255), cap_hi=(255, 200, 61), stroke=(10, 14, 24), serif=False, shade=True),
+    'cizgi': dict(bg=((246, 230, 198), (233, 205, 160)), accent=(192, 57, 43), cols=[(192, 57, 43), (52, 101, 164)], ink=(43, 33, 24), mute=(115, 95, 72),
+                  card=(251, 244, 230), cardline=(70, 52, 38), cap_ink=(255, 255, 255), cap_hi=(255, 214, 92), stroke=(40, 30, 22), serif=True, shade=False),
+    'arayuz': dict(bg=((4, 14, 17), (7, 28, 32)), accent=(45, 226, 194), cols=[(45, 226, 194), (122, 162, 255)], ink=(240, 250, 250), mute=(140, 172, 172),
+                   card=(10, 32, 36), cardline=(45, 226, 194), cap_ink=(255, 255, 255), cap_hi=(45, 226, 194), stroke=(2, 10, 12), serif=False, shade=True),
+}
+FULL = {
+    'dikey': dict(W=1080, H=1920, hook=(60, 92), hook_size=78, card=(60, 360, 960, 720), cap_y=1395, cap_size=80, pill_y=1290, badge=(60, 1110, 960, 120), prog=(60, 1858, 960, 8)),
+    'yatay': dict(W=1920, H=1080, hook=(70, 54), hook_size=62, card=(1000, 200, 850, 560), cap_y=890, cap_size=68, pill_y=800, badge=(70, 640, 800, 110), prog=(70, 1046, 1780, 6)),
+}
+
+class FullScene:
+    def __init__(self, m, fmt, assets):
+        self.m = m; self.fmt = fmt; L = self.L = FULL[fmt]; T = self.T = THEMES.get(m.get('theme'), THEMES['izometrik'])
+        W, H = L['W'], L['H']; self.W, self.H = W, H
+        self.F = (lambda n: serif(n)) if T['serif'] else (lambda n: font(n))
+        self.hosts = m['hosts']; self.lines = m['timeline']; self.sec = float(m['sec'])
+        self.segs = sorted(m.get('segments') or [{'t0': 0, 'title': m.get('title', '')}], key=lambda x: x['t0'])
+        g = np.linspace(0, 1, H)[:, None, None]
+        bg = Image.fromarray((np.array(T['bg'][0]) * (1 - g) + np.array(T['bg'][1]) * g).astype(np.uint8).repeat(W, axis=1), 'RGB')
+        if m.get('theme') == 'arayuz':   # yumuşak turkuaz parıltılar + ağ çizgileri
+            gl = Image.new('L', (W, H), 0); gd = ImageDraw.Draw(gl)
+            gd.ellipse((-W * .3, H * .15, W * .6, H * .6), fill=60); gd.ellipse((W * .5, H * .5, W * 1.3, H * 1.1), fill=50)
+            bg.paste(Image.new('RGB', (W, H), (20, 120, 110)), (0, 0), gl.filter(ImageFilter.GaussianBlur(180)))
+            bd = ImageDraw.Draw(bg)
+            for (x1, y1, x2, y2) in [(0.1, 0.12, 0.1, 0.95), (0.9, 0.05, 0.9, 0.7), (0.1, 0.6, 0.9, 0.6)]:
+                X1, Y1, X2, Y2 = x1 * W, y1 * H, x2 * W, y2 * H; n = int(max(abs(X2 - X1), abs(Y2 - Y1)) / 18)
+                for i in range(0, n, 2): bd.line((X1 + (X2 - X1) * i / n, Y1 + (Y2 - Y1) * i / n, X1 + (X2 - X1) * (i + 1) / n, Y1 + (Y2 - Y1) * (i + 1) / n), fill=(30, 110, 100), width=3)
+        self.bg = bg
+        # sahne görselleri (biraz büyük: yavaş yakınlaşma/kaydırma için)
+        self.imgs = []
+        for k, sg in enumerate(self.segs):
+            im = assets.get('seg%d' % k)
+            self.imgs.append(cover_fit(im, int(W * 1.1), int(H * 1.1)) if im is not None else None)
+        # üst/alt karartma
+        sh = np.zeros((H, 1), np.float32)
+        top = int(H * (0.26 if fmt == 'dikey' else 0.3)); sh[:top, 0] = np.linspace(0.78, 0, top)
+        bot = int(H * 0.42); sh[H - bot:, 0] = np.linspace(0, 0.82, bot)
+        self.shade = Image.fromarray((sh.repeat(W, axis=1) * 255).astype(np.uint8), 'L') if T['shade'] else None
+        self.black = Image.new('RGB', (W, H), (0, 0, 0))
+        # sabit başlık katmanı
+        top_l = Image.new('RGBA', (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(top_l)
+        hx, hy = L['hook']; hook = [x for x in (m.get('hook') or []) if x] or [tr_upper(m.get('title', ''))]
+        hf = self.F(L['hook_size']); show = m.get('show') or ''
+        if show: sf = self.F(int(L['hook_size'] * 0.36)); tw = d.textlength(show, font=sf); d.text(((W - tw) / 2 if fmt == 'dikey' else hx, hy - int(L['hook_size'] * 0.62)), show, font=sf, fill=T['mute'] if not T['serif'] else T['ink'])
+        if T['serif']:   # kâğıt başlık kartı
+            ws = [d.textlength(x, font=hf) for x in hook[:2]]; cw = max(ws) + 80; chh = len(hook[:2]) * int(hf.size * 1.15) + 50
+            cx = (W - cw) / 2 if fmt == 'dikey' else hx
+            sd = Image.new('RGBA', (W, H), (0, 0, 0, 0)); ImageDraw.Draw(sd).rectangle((cx + 10, hy + 10, cx + cw + 10, hy + chh + 10), fill=(0, 0, 0, 70))
+            top_l.alpha_composite(sd.filter(ImageFilter.GaussianBlur(8))); d = ImageDraw.Draw(top_l)
+            d.rectangle((cx, hy, cx + cw, hy + chh), fill=T['card'] + (255,))
+            for i, ln in enumerate(hook[:2]):
+                tw = d.textlength(ln, font=hf); d.text((cx + (cw - tw) / 2, hy + 22 + i * int(hf.size * 1.15)), ln, font=hf, fill=T['ink'] if i == 0 else T['accent'])
+        else:
+            for i, ln in enumerate(hook[:2]):
+                tw = d.textlength(ln, font=hf); x = (W - tw) / 2 if fmt == 'dikey' else hx
+                d.text((x, hy + i * int(hf.size * 1.12)), ln, font=hf, fill=T['ink'] if i == 0 else T['accent'], stroke_width=5, stroke_fill=T['stroke'])
+        self.top = top_l
+        cx, cy, cw, ch0 = L['card']; self.cardsz = {}
+        self.graphics = []
+        for k, sg in enumerate(self.segs):
+            if sg.get('graphic'):
+                g = sg['graphic']; n = len(g.get('items') or []) or max(len(g['left']['items']), len(g['right']['items'])) if g['type'] != 'stat' and g['type'] != 'quote' else 0
+                ch = int(min(ch0, (430 if g['type'] in ('stat', 'quote') else 300 if g['type'] == 'steps' else 210 + n * 118 if g['type'] == 'compare' else 170 + n * 112) * cw / 1000))
+                self.cardsz[k] = (cw, ch)
+                gr = Graphic(sg['graphic'], cw, ch, T['cols'], ink=T['ink'], mute=T['mute'], fontfn=self.F, accent=T['accent'], y0=120); gr.box = tuple(max(0, c - 8) for c in T['card']) if not T['serif'] else (240, 228, 205)
+                self.graphics.append(gr)
+            else: self.graphics.append(None)
+        self.cards = {}
+        self.chunks = [self.chunk(ln) for ln in self.lines]
+        self.cap_cache = {}
+
+    def chunk(self, ln):   # altyazı grupları: en fazla 3 kelime / ~18 karakter
+        out = []; cur = []; n = 0
+        for k, w in enumerate(ln['w']):
+            if cur and (len(cur) >= 3 or n + len(w[0]) > 18 or (k and ln['w'][k - 1][0][-1:] in '.!?,:;')): out.append(cur); cur = []; n = 0
+            cur.append(k); n += len(w[0]) + 1
+        if cur: out.append(cur)
+        return out
+
+    def card_bg(self, k):
+        if k in self.cards: return self.cards[k]
+        T = self.T; cw, ch = self.cardsz[k]; im = Image.new('RGBA', (cw + 40, ch + 40), (0, 0, 0, 0)); d = ImageDraw.Draw(im)
+        if T['serif']:
+            d.rectangle((26, 30, cw + 26, ch + 30), fill=(0, 0, 0, 80)); im = im.filter(ImageFilter.GaussianBlur(8)); d = ImageDraw.Draw(im)
+            d.rectangle((20, 20, cw + 20, ch + 20), fill=T['card'] + (255,), outline=T['cardline'] + (255,), width=3)
+        else:
+            gl = Image.new('RGBA', im.size, (0, 0, 0, 0)); ImageDraw.Draw(gl).rounded_rectangle((16, 16, cw + 24, ch + 24), 30, outline=T['cardline'] + (170,), width=10)
+            im.alpha_composite(gl.filter(ImageFilter.GaussianBlur(9))); d = ImageDraw.Draw(im)
+            d.rounded_rectangle((20, 20, cw + 20, ch + 20), 26, fill=T['card'] + (238,), outline=T['cardline'] + (255,), width=3)
+        sg = self.segs[k]; title = tr_upper(sg.get('title') or '')
+        if title:
+            f = self.F(int(36 * cw / 1000)); ln = wrap(d, title, f, cw - 80, 1)[0]; tw = d.textlength(ln, font=f)
+            d.text((20 + (cw - tw) / 2, 20 + int(40 * cw / 1000)), ln, font=f, fill=T['accent'])
+        self.cards[k] = im; return im
+
+    def caption(self, li, ci, wi):
+        key = (li, ci, wi)
+        if key in self.cap_cache: return self.cap_cache[key]
+        if len(self.cap_cache) > 60: self.cap_cache.clear()
+        T = self.T; ln = self.lines[li]; ws = self.chunks[li][ci]; f = self.F(self.L['cap_size'])
+        d0 = ImageDraw.Draw(Image.new('RGB', (4, 4))); sp = d0.textlength(' ', font=f)
+        parts = [(k, d0.textlength(ln['w'][k][0], font=f)) for k in ws]; tw = sum(w for _, w in parts) + sp * (len(parts) - 1)
+        if tw > self.W - 80:   # çok uzunsa küçült
+            f = self.F(int(self.L['cap_size'] * (self.W - 80) / tw)); sp = d0.textlength(' ', font=f); parts = [(k, d0.textlength(ln['w'][k][0], font=f)) for k in ws]; tw = sum(w for _, w in parts) + sp * (len(parts) - 1)
+        img = Image.new('RGBA', (int(tw) + 40, int(f.size * 1.5)), (0, 0, 0, 0)); d = ImageDraw.Draw(img); x = 20
+        for k, w in parts:
+            d.text((x, 6), ln['w'][k][0], font=f, fill=T['cap_hi'] if k == wi else T['cap_ink'], stroke_width=max(4, f.size // 12), stroke_fill=T['stroke'])
+            x += w + sp
+        self.cap_cache[key] = img; return img
+
+    def frame(self, t, env):
+        L = self.L; T = self.T; W, H = self.W, self.H
+        k = 0
+        for i, s in enumerate(self.segs):
+            if t >= s['t0']: k = i
+        s0 = self.segs[k]['t0']; s1 = self.segs[k + 1]['t0'] if k + 1 < len(self.segs) else self.sec
+        def scene_img(j, tt):
+            im = self.imgs[j]
+            if im is None: return None
+            a0 = self.segs[j]['t0']; a1 = self.segs[j + 1]['t0'] if j + 1 < len(self.segs) else self.sec
+            p = max(0.0, min(1.0, (tt - a0) / max(1.0, a1 - a0)))
+            z = 1.0 + 0.07 * p if j % 2 == 0 else 1.07 - 0.07 * p   # yakınlaş / uzaklaş
+            iw, ih = im.size; bw, bh = iw / 1.1 / z * 1.0, ih / 1.1 / z
+            ox = (iw - bw) * (0.5 + (0.18 * (p - 0.5) if j % 3 == 1 else 0)); oy = (ih - bh) * 0.5
+            return im.resize((W, H), Image.BILINEAR, box=(ox, oy, ox + bw, oy + bh))
+        img = scene_img(k, t)
+        if img is None: img = self.bg.copy()
+        if k > 0 and t - s0 < 0.45:   # sahne geçişi
+            prev = scene_img(k - 1, t) or self.bg
+            img = Image.blend(prev, img, max(0.0, (t - s0) / 0.45))
+        if self.shade is not None: img = Image.composite(self.black, img, self.shade)
+        img = img.convert('RGBA')
+        # görselsiz sahnede büyük başlık kartı
+        sg = self.segs[k]
+        if self.imgs[k] is None and not self.graphics[k] and sg.get('title'):
+            cw = W - 160; f = self.F(64 if self.fmt == 'dikey' else 58); d = ImageDraw.Draw(img)
+            lines = wrap(d, sg['title'], f, cw - 100, 3); chh = len(lines) * int(f.size * 1.25) + 80; cy = (H - chh) // 2 - (120 if self.fmt == 'dikey' else 60)
+            pa = min(1.0, (t - s0) / 0.4)
+            box = Image.new('RGBA', (W, H), (0, 0, 0, 0)); bd = ImageDraw.Draw(box)
+            if T['serif']: bd.rectangle((80, cy, 80 + cw, cy + chh), fill=T['card'] + (int(250 * pa),), outline=T['cardline'] + (int(255 * pa),), width=3)
+            else: bd.rounded_rectangle((80, cy, 80 + cw, cy + chh), 28, fill=T['card'] + (int(235 * pa),), outline=T['cardline'] + (int(255 * pa),), width=3)
+            for i, ln in enumerate(lines):
+                tw = bd.textlength(ln, font=f); bd.text(((W - tw) / 2, cy + 40 + i * int(f.size * 1.25)), ln, font=f, fill=T['ink'] + (int(255 * pa),))
+            img.alpha_composite(box)
+        # bilgi kartı (grafik)
+        gr = self.graphics[k]
+        if gr is not None:
+            g = gr.g; ts = [x.get('t', s0) for x in (g['left']['items'] + g['right']['items'] if g['type'] == 'compare' else g.get('items') or [g])]
+            ta = max(s0 + 0.1, min(ts) - 0.45) if ts else s0 + 0.2
+            pa = ease((t - ta) / 0.35) * (1 - ease((t - (s1 - 0.35)) / 0.3))
+            if pa > 0.01:
+                cx, cy, cw, ch0 = L['card']; ch = self.cardsz[k][1]; cy = cy + (ch0 - ch) // 3; bgc = self.card_bg(k)
+                layer = bgc.copy(); ov = gr.draw(t); layer.alpha_composite(ov, (20, 20))
+                if pa < 1:
+                    a = layer.getchannel('A').point(lambda v: int(v * pa)); layer.putalpha(a)
+                img.alpha_composite(layer, (cx - 20, cy - 20 + int((1 - pa) * 40)))
+        # rozet (aşama etiketi)
+        b = sg.get('badge')
+        if b:
+            pa = ease((t - s0 - 0.3) / 0.35) * (1 - ease((t - (s1 - 0.3)) / 0.3))
+            if pa > 0.01:
+                bx, by, bw, bh = L['badge']; lay = Image.new('RGBA', (bw, bh), (0, 0, 0, 0)); d = ImageDraw.Draw(lay)
+                if T['serif']: d.rectangle((0, 0, bw - 1, bh - 1), fill=T['card'] + (250,), outline=T['cardline'] + (255,), width=3)
+                else: d.rounded_rectangle((0, 0, bw - 1, bh - 1), 22, fill=T['card'] + (238,), outline=T['cardline'] + (255,), width=3)
+                f1 = self.F(int(bh * 0.2)); f2 = self.F(int(bh * 0.32))
+                if b.get('top'): d.text((28, bh * 0.14), tr_upper(b['top']), font=f1, fill=T['mute'])
+                d.text((28, bh * (0.42 if b.get('top') else 0.3)), tr_upper(b.get('text', '')), font=f2, fill=T['ink'])
+                if b.get('value'): vw = d.textlength(b['value'], font=f2); d.text((bw - 28 - vw, bh * (0.42 if b.get('top') else 0.3)), b['value'], font=f2, fill=T['accent'])
+                if pa < 1: lay.putalpha(lay.getchannel('A').point(lambda v: int(v * pa)))
+                img.alpha_composite(lay, (bx if self.fmt == 'yatay' else (W - bw) // 2, by))
+        img.alpha_composite(self.top)
+        # konuşan + altyazı
+        li = None
+        for j, ln in enumerate(self.lines):
+            if ln['t0'] - 0.05 <= t <= ln['t1'] + 0.15 and (li is None or ln['t0'] > self.lines[li]['t0']): li = j
+        if li is not None:
+            ln = self.lines[li]; wi = 0
+            for k2, w in enumerate(ln['w']):
+                if t >= w[1] - 0.03: wi = k2
+            ci = next((c for c, ws in enumerate(self.chunks[li]) if wi in ws), 0)
+            cap = self.caption(li, ci, wi); img.alpha_composite(cap, ((W - cap.size[0]) // 2, L['cap_y'] - cap.size[1] // 2))
+            # konuşan etiketi
+            h = ln['h']; col = T['cols'][h % 2]; nm = tr_upper(self.hosts[h].get('name') or '')
+            pf = self.F(30 if self.fmt == 'dikey' else 26); d = ImageDraw.Draw(img); tw = d.textlength(nm, font=pf); pw_ = int(tw + 76); ph_ = 50
+            px = (W - pw_) // 2; py = L['pill_y']
+            d.rounded_rectangle((px, py, px + pw_, py + ph_), 25, fill=(0, 0, 0, 150) if not T['serif'] else T['card'] + (235,), outline=col + (255,), width=3)
+            lv = env[max(0, min(len(env) - 1, int(t * FPS)))]
+            r = 9 + int(5 * lv); d.ellipse((px + 30 - r, py + 25 - r, px + 30 + r, py + 25 + r), fill=col + (255,))
+            d.text((px + 52, py + 25 - pf.size * 0.62), nm, font=pf, fill=T['cap_ink'] if not T['serif'] else T['ink'])
+        gx, gy, gw, gh = L['prog']; d = ImageDraw.Draw(img)
+        d.rounded_rectangle((gx, gy, gx + gw, gy + gh), gh // 2, fill=(255, 255, 255, 50))
+        d.rounded_rectangle((gx, gy, gx + max(gh, int(gw * min(1, t / max(1e-3, self.sec)))), gy + gh), gh // 2, fill=T['accent'] + (255,))
+        return img.convert('RGB')
+
 # ---------------- işçi ----------------
 SC = None; ENV = None
 def _init(m, fmt, assets_dir, env):
@@ -362,14 +578,14 @@ def _init(m, fmt, assets_dir, env):
     for f in os.listdir(assets_dir):
         try: assets[f.rsplit('.', 1)[0]] = Image.open(os.path.join(assets_dir, f)).convert('RGB')
         except Exception: pass
-    SC = Scene(m, fmt, assets); ENV = env
+    SC = (FullScene if m.get('theme') in THEMES else Scene)(m, fmt, assets); ENV = env
 
 def _chunk(args):
     a, b, out = args
     W, H = SC.L['W'], SC.L['H']
     p = subprocess.Popen([FFMPEG, '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', str(FPS), '-i', 'pipe:0',
                           '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '21', '-pix_fmt', 'yuv420p', out], stdin=subprocess.PIPE)
-    for fi in range(a, b): p.stdin.write(SC.frame(fi / FPS, ENV).tobytes())
+    for fi in range(a, b): p.stdin.write(SC.frame(fi / FPS, ENV).convert('RGB').tobytes())
     p.stdin.close(); p.wait()
     if p.returncode != 0: raise RuntimeError('ffmpeg parça hatası')
     return b - a
@@ -395,7 +611,7 @@ def render(m, work, fmt, progress=None):
             if progress: progress(done, total)
     lst = os.path.join(outdir, 'liste.txt')
     with open(lst, 'w') as f:
-        for _, _, o in jobs: f.write(f"file '{o}'\n")
+        for _, _, o in jobs: f.write(f"file '{os.path.abspath(o)}'\n")
     final = os.path.join(work, f'podcast-{fmt}.mp4')
     subprocess.run([FFMPEG, '-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', lst, '-i', audio, '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '160k', '-shortest', '-movflags', '+faststart', final], check=True)
     # kapak: ilk konuşmanın ortası + büyük başlık
