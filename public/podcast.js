@@ -130,7 +130,7 @@ async function settingsView() {
           <label>Adı</label><input id="n${i}" value="${esc(s.hosts[i].name)}">
           <label>Rolü (isteğe bağlı)</label><input id="r${i}" value="${esc(s.hosts[i].role || '')}" placeholder="${i === 0 ? 'Örn: sunucu / moderatör' : i === 1 ? 'Örn: yardımcı sunucu' : 'Örn: konuk uzman, otomotiv mühendisi'}">
           <label>ElevenLabs sesi</label><select id="v${i}">${vopts(s.hosts[i].voice_id)}</select>
-          <p class="help">Listede hesabınızdaki kendi (klon) sesleriniz önce gelir. Adı sunucu adıyla aynı olan ses otomatik seçilir.</p>
+          <p class="help" id="vm${i}"></p>
           <label>Video kartı görseli ve rengi</label>
           <div class="row tight" style="gap:10px"><div class="ph" style="width:64px;height:64px;border-radius:50%;background:${esc(s.hosts[i].color || '#e0a458')} center/cover;${S.photos && S.photos[i] ? `background-image:url('${esc(S.photos[i])}')` : ''}"></div>
             <input type="file" accept="image/*" id="ph${i}" hidden><button class="small" data-ph="${i}">Görsel yükle</button>${S.photos && S.photos[i] ? `<button class="small danger" data-phrm="${i}">Kaldır</button>` : ''}
@@ -144,6 +144,8 @@ async function settingsView() {
     <div class="card" style="margin-top:14px">
       <div class="row">
         <div><label>Podcast adı (varsayılan)</label><input id="show" value="${esc(s.show || '')}"></div>
+        <div><label>Ses ayarları</label><select id="vssrc"><option value="elevenlabs" ${(s.vs_source || 'elevenlabs') === 'elevenlabs' ? 'selected' : ''}>ElevenLabs'teki sesin kendi ayarları (önerilen — sitedeki gibi çıkar)</option><option value="panel" ${s.vs_source === 'panel' ? 'selected' : ''}>Bu paneldeki ayarlar (kararlılık, benzerlik, stil)</option></select>
+          <p class="help">ElevenLabs sitesinde ses iyi ama burada farklıysa: ayar "kendi ayarları" olsun ve model, sitede kullandığınız modelle aynı olsun.</p></div>
         <div><label>Seslendirme yöntemi</label><select id="engine">${Object.entries(S.engines || {}).map(([k, v]) => `<option value="${k}" ${k === (s.engine || 'diyalog') ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select><p class="help" id="enghelp"></p></div>
       </div>
       <div class="row">
@@ -163,8 +165,16 @@ async function settingsView() {
     </div>`;
   document.querySelectorAll('input[type=range]').forEach(r => r.oninput = () => { $('#' + r.id + '_v').textContent = r.value; });
   const syncEngine = () => { const v3 = /v3|v4/.test($('#model').value); const o = $('#engine').querySelector('option[value=diyalog]'); if (o) o.disabled = !v3; if (!v3 && $('#engine').value === 'diyalog') $('#engine').value = 'satir'; $('#enghelp').textContent = v3 ? '' : 'Diyalog yöntemi yalnızca Eleven v3 ile çalışır; bu modelde satır satır üretilir.'; };
-  $('#model').onchange = syncEngine; syncEngine();
-  const body = () => ({ show: $('#show').value, engine: $('#engine').value, seed: +$('#seed').value || 0, model: $('#model').value, gap: +$('#gap').value, stability: +$('#stability').value, similarity: +$('#similarity').value, style: +$('#style').value, hosts: s.hosts.map((_, i) => ({ name: $('#n' + i).value, role: $('#r' + i).value, voice_id: $('#v' + i).value, speed: +$('#sp' + i).value, color: $('#c' + i).value })) });
+  const MN = { eleven_multilingual_v2: 'Multilingual v2', eleven_v3: 'Eleven v3', eleven_turbo_v2_5: 'Turbo v2.5', eleven_flash_v2_5: 'Flash v2.5', eleven_multilingual_v1: 'Multilingual v1', eleven_turbo_v2: 'Turbo v2', eleven_flash_v2: 'Flash v2', eleven_monolingual_v1: 'English v1' };
+  const vinfo = () => s.hosts.forEach((_, i) => {
+    const el = $('#vm' + i); if (!el) return; const v = voices.find(x => x.voice_id === $('#v' + i).value);
+    if (!v) { el.textContent = 'Listede hesabınızdaki kendi (klon) sesleriniz önce gelir.'; return; }
+    const ms = v.models || [], mdl = $('#model').value;
+    el.innerHTML = `Tür: ${esc(v.category || '?')}` + (ms.length ? ` · bu ses şu modeller için eğitilmiş: <b>${ms.map(m => esc(MN[m] || m)).join(', ')}</b>` + (ms.includes(mdl) ? '' : ` <span style="color:#e8a25a">⚠ seçili model (${esc(MN[mdl] || mdl)}) bunlardan değil; ses sitedekinden farklı çıkabilir</span>`) : '');
+  });
+  $('#model').onchange = () => { syncEngine(); vinfo(); }; syncEngine(); vinfo();
+  s.hosts.forEach((_, i) => { const sel = $('#v' + i); if (sel) sel.addEventListener('change', vinfo); });
+  const body = () => ({ show: $('#show').value, vs_source: $('#vssrc').value, engine: $('#engine').value, seed: +$('#seed').value || 0, model: $('#model').value, gap: +$('#gap').value, stability: +$('#stability').value, similarity: +$('#similarity').value, style: +$('#style').value, hosts: s.hosts.map((_, i) => ({ name: $('#n' + i).value, role: $('#r' + i).value, voice_id: $('#v' + i).value, speed: +$('#sp' + i).value, color: $('#c' + i).value })) });
   $('#save').onclick = async () => { try { await api('/settings', { method: 'POST', body: body() }); toast('Kaydedildi'); } catch (e) { toast(e.message, true); } };
   const HC = ['#e0a458', '#7fa8d6', '#8fc28a', '#d98bb5', '#c9a0f0', '#e6d36b'];
   const hadd = $('#hadd'); if (hadd) hadd.onclick = async () => { const b = body(); const n = b.hosts.length; b.hosts.push({ name: `Konuşmacı ${n + 1}`, role: '', voice_id: '', speed: 1, color: HC[n % HC.length] }); try { await api('/settings', { method: 'POST', body: b }); settingsView(); } catch (e) { toast(e.message, true); } };
