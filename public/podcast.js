@@ -67,7 +67,7 @@ function collectCast() {
 
 /* ---------- yeni bölüm ---------- */
 async function newView() {
-  const S = await api('/settings'); const hs = S.settings.hosts;
+  const [S, eps] = await Promise.all([api('/settings'), api('/projects').catch(() => [])]); const hs = S.settings.hosts;
   const missing = hs.filter(h => !h.voice_id);
   let mode = 'konu';
   app.innerHTML = `
@@ -82,6 +82,15 @@ async function newView() {
     ${castEditor(hs, [0, 1], {}, S.role_list || {})}
     </div>
     <p class="help">Rol, Claude'un o kişiyi nasıl konuşturacağını belirler: yönetici sohbeti yönetir, uzman bilgi ve rakam verir, teknik anlatıcı nasıl çalıştığını anlatır, eleştirmen itiraz eder ve kanıt ister… Ek notla kişiliği netleştirebilirsiniz.${hs.length < 40 ? ' <a href="#/ayarlar">+ Konuşmacı / karakter ekle</a>' : ''}</p>
+    <div class="card" style="margin-top:12px">
+      <div class="row">
+        <div style="flex:0 0 240px"><label style="margin-top:0">Anlatıcı payı</label><select id="narr"><option value="0.2">Az — %20 (karakterler konuşsun)</option><option value="0.25" selected>Dengeli — %25 (önerilen)</option><option value="0.35">Orta — %35</option><option value="0.5">Çok — %50</option></select></div>
+        <div><label style="margin-top:0">Önceki bölüm (dizinin devamıysa)</label><select id="prev"><option value="">— yok, ilk bölüm —</option>${eps.filter(e => e.stage !== 'script').map(e => `<option value="${e.id}">${esc(e.title || e.topic)}</option>`).join('')}</select></div>
+      </div>
+      <label>Sonraki bölümde ne anlatılacak? (kapanış kancası buna bağlanır, isteğe bağlı)</label>
+      <input id="nexttopic" placeholder="Örn: 1476 — Vlad'ın üçüncü kez tahta çıkışı ve ölümü">
+      <p class="help">Her bölüm doğrudan bir karakter sahnesiyle (soğuk açılış) başlar ve bir sonraki bölüme merak bırakan kancayla biter. Önceki bölüm seçilirse "Geçen bölümde…" hatırlatması yapılır ve önceki kanca bu bölümde sürdürülür.</p>
+    </div>
     <div class="chips" id="mode" style="margin-top:12px"><span class="chip on" data-m="konu">✍️ Konu ver, Claude yazsın</span><span class="chip" data-m="metin">📋 Hazır metnim var</span></div>
     <div class="card" style="margin-top:14px">
       <div id="konu">
@@ -117,8 +126,8 @@ async function newView() {
   $('#go').onclick = async () => {
     const { cast, roles } = collectCast(); if (cast.length < 2) return toast('En az iki konuşmacı seçin', true);
     const b = mode === 'konu'
-      ? { cast, roles, format: FORMAT, audience: $('#aud').value, mode, topic: $('#topic').value, minutes: +$('#minutes').value, show: $('#show').value, episode: $('#episode').value, notes: $('#notes').value, web: $('#web').checked, tags: $('#tags').checked }
-      : { cast, roles, format: FORMAT, audience: $('#aud').value, mode, topic: $('#mtitle').value, text: $('#mtext').value };
+      ? { cast, roles, format: FORMAT, audience: $('#aud').value, narr: +$('#narr').value, prev_id: $('#prev').value || null, next_topic: $('#nexttopic').value, mode, topic: $('#topic').value, minutes: +$('#minutes').value, show: $('#show').value, episode: $('#episode').value, notes: $('#notes').value, web: $('#web').checked, tags: $('#tags').checked }
+      : { cast, roles, format: FORMAT, audience: $('#aud').value, narr: +$('#narr').value, prev_id: $('#prev').value || null, next_topic: $('#nexttopic').value, mode, topic: $('#mtitle').value, text: $('#mtext').value };
     $('#go').disabled = true;
     try { const r = await api('/projects', { method: 'POST', body: b }); location.hash = '#/p/' + r.id; }
     catch (e) { toast(e.message, true); $('#go').disabled = false; }
@@ -240,7 +249,10 @@ async function projectView(id) {
       <div class="row tight" style="margin-top:10px"><button class="small" id="rsave">Rolleri kaydet</button><button class="small gold" id="rrewrite">Kaydet ve Claude senaryoyu yeni rollere göre yeniden yazsın</button></div></details>` : ''}
     ${p.audio && p.audio.url ? videoCard(p, working) : ''}
     ${sc ? `
-      ${sc.summary ? `<div class="card" style="margin-bottom:14px"><label style="margin-top:0">Bölüm açıklaması</label><textarea id="summary" rows="3">${esc(sc.summary)}</textarea></div>` : ''}
+      ${sc.summary ? `<div class="card" style="margin-bottom:14px"><label style="margin-top:0">Bölüm açıklaması</label><textarea id="summary" rows="3">${esc(sc.summary)}</textarea>
+        ${sc.next_hook ? `<p class="small" style="margin:8px 0 0">🪝 <b>Sonraki bölüm kancası:</b> ${esc(sc.next_hook)}</p>` : ''}
+        ${p.opts.prev ? `<p class="small mute" style="margin:6px 0 0">↩ Önceki bölümün devamı: ${esc(p.opts.prev.title)}</p>` : ''}
+        ${sc.narr_share != null ? `<p class="small mute" style="margin:6px 0 0">Anlatıcı payı: %${Math.round(sc.narr_share * 100)}${p.opts.narr ? ' (hedef %' + Math.round(p.opts.narr * 100) + ')' : ''}</p>` : ''}</div>` : ''}
       ${sc.verified === false && p.opts.web !== false ? '<div class="warn" style="margin-bottom:10px">Web araması kullanılamadı; güncel bilgileri yayından önce kontrol edin.</div>' : ''}
       ${sc.check && sc.check.length ? `<div class="warn" style="margin-bottom:10px"><b>Yayından önce doğrulayın:</b><ul style="margin:6px 0 0 18px;padding:0">${sc.check.map(c => `<li>${esc(c)}</li>`).join('')}</ul></div>` : ''}
       <label>Bölüm başlığı</label><input id="title" value="${esc(sc.title || p.title || '')}" ${working ? 'disabled' : ''}>
