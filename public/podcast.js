@@ -36,7 +36,7 @@ async function listView() {
   const rows = await api('/projects');
   const badge = r => r.status === 'working' ? `<span class="badge working">${esc(r.stage_name)}…</span>` : r.status === 'error' ? '<span class="badge error">Hata</span>' : r.stage === 'done' ? '<span class="badge done">Hazır</span>' : `<span class="badge">${esc(r.stage_name)}</span>`;
   app.innerHTML = `
-    <div class="row" style="align-items:flex-end;margin-bottom:14px"><div><h1>Podcast bölümleri</h1><p class="mute">Konu verin, Claude iki sunuculu sohbeti yazsın, siz düzenleyin; her satır kendi sunucusunun ElevenLabs sesiyle seslendirilip tek MP3 olur.</p></div><div style="flex:0 0 auto"><a class="btn gold" href="#/yeni">+ Yeni bölüm</a></div></div>
+    <div class="row" style="align-items:flex-end;margin-bottom:14px"><div><h1>Podcast bölümleri</h1><p class="mute">Konu verin, Claude konuşmacıların sohbetini yazsın, siz düzenleyin; her satır kendi sunucusunun ElevenLabs sesiyle seslendirilip tek MP3 olur.</p></div><div style="flex:0 0 auto"><a class="btn gold" href="#/yeni">+ Yeni bölüm</a></div></div>
     ${rows.length ? `<div class="grid wide">${rows.map(r => `
       <a class="card proj" href="#/p/${r.id}" style="padding:16px">
         <div style="font-size:30px">🎙️</div>
@@ -53,8 +53,10 @@ async function newView() {
   let mode = 'konu';
   app.innerHTML = `
     <h1>Yeni podcast bölümü</h1>
-    ${missing.length ? `<div class="warn" style="margin:10px 0 16px">${missing.map(h => esc(h.name)).join(' ve ')} için ElevenLabs sesi seçilmemiş. Senaryoyu şimdi hazırlayabilirsiniz ama seslendirmeden önce <a href="#/ayarlar">Sunucular ve ayarlar</a>'dan sesleri seçin.</div>` : `<p class="mute">Sunucular: <b style="color:var(--gold2)">${esc(hs[0].name)}</b> ve <b style="color:var(--blue)">${esc(hs[1].name)}</b> · <a href="#/ayarlar">değiştir</a></p>`}
-    <div class="chips" id="mode"><span class="chip on" data-m="konu">✍️ Konu ver, Claude yazsın</span><span class="chip" data-m="metin">📋 Hazır metnim var</span></div>
+    ${missing.length ? `<div class="warn" style="margin:10px 0 16px">${missing.map(h => esc(h.name)).join(', ')} için ElevenLabs sesi seçilmemiş. Senaryoyu hazırlayabilirsiniz; seslendirmeden önce <a href="#/ayarlar">Ayarlar</a>'dan sesleri seçin.</div>` : ''}
+    <label>Bu bölümde konuşacaklar</label>
+    <div class="chips" id="cast">${hs.map((h, i) => `<label class="chip ${i < 2 ? 'on' : ''}" style="border-color:${esc(h.color || '#e0a458')}"><input type="checkbox" value="${i}" ${i < 2 ? 'checked' : ''} hidden> ${esc(h.name)}${h.role ? ' <span class="dim">· ' + esc(h.role) + '</span>' : ''}${h.voice_id ? '' : ' <span class="dim">(ses yok)</span>'}</label>`).join('')}${hs.length < 6 ? ' <a class="chip" href="#/ayarlar" style="text-decoration:none">+ Konuşmacı ekle</a>' : ''}</div>
+    <div class="chips" id="mode" style="margin-top:12px"><span class="chip on" data-m="konu">✍️ Konu ver, Claude yazsın</span><span class="chip" data-m="metin">📋 Hazır metnim var</span></div>
     <div class="card" style="margin-top:14px">
       <div id="konu">
         <label>Bölüm konusu</label>
@@ -75,16 +77,18 @@ async function newView() {
         <input id="mtitle" placeholder="Örn: Togg'da OBC arızası">
         <label>Senaryo metni</label>
         <textarea id="mtext" rows="16" placeholder="${esc(hs[0].name).toUpperCase()}: Merhaba, podcast'imize hoş geldiniz!\n${esc(hs[1].name).toUpperCase()}: Ben de ${esc(hs[1].name)}…"></textarea>
-        <p class="help">Her konuşmanın başına sunucunun adını yazın (<code>${esc(hs[0].name).toUpperCase()}:</code> / <code>${esc(hs[1].name).toUpperCase()}:</code>; <code>SES 1:</code> / <code>SES 2:</code> da olur). Ad yoksa paragraflar sırayla iki sunucuya dağıtılır. Sonra bölüm sayfasındaki <b>✨ Doğallaştır</b> ile metni gerçek bir sohbete çevirebilirsiniz.</p>
+        <p class="help">Her konuşmanın başına konuşmacının adını yazın (${hs.map(h => `<code>${esc(h.name).toLocaleUpperCase('tr')}:</code>`).join(' / ')}; <code>SES 1:</code>, <code>SES 2:</code>, <code>SES 3:</code>… da olur). Ad yoksa paragraflar sırayla iki sunucuya dağıtılır. Sonra bölüm sayfasındaki <b>✨ Doğallaştır</b> ile metni gerçek bir sohbete çevirebilirsiniz.</p>
       </div>
       <div class="bar"><button class="gold" id="go">Oluştur</button></div>
     </div>`;
   $('#mode').onclick = e => { const c = e.target.closest('.chip'); if (!c) return; mode = c.dataset.m; document.querySelectorAll('#mode .chip').forEach(x => x.classList.toggle('on', x === c)); $('#konu').hidden = mode !== 'konu'; $('#metin').hidden = mode !== 'metin'; $('#go').textContent = mode === 'konu' ? 'Claude senaryoyu yazsın' : 'Metni satırlara ayır'; };
   $('#go').textContent = 'Claude senaryoyu yazsın';
+  document.querySelectorAll('#cast input').forEach(c => c.onchange = () => c.parentElement.classList.toggle('on', c.checked));
   $('#go').onclick = async () => {
+    const cast = [...document.querySelectorAll('#cast input:checked')].map(c => +c.value); if (cast.length < 2) return toast('En az iki konuşmacı seçin', true);
     const b = mode === 'konu'
-      ? { mode, topic: $('#topic').value, minutes: +$('#minutes').value, show: $('#show').value, episode: $('#episode').value, notes: $('#notes').value, web: $('#web').checked, tags: $('#tags').checked }
-      : { mode, topic: $('#mtitle').value, text: $('#mtext').value };
+      ? { cast, mode, topic: $('#topic').value, minutes: +$('#minutes').value, show: $('#show').value, episode: $('#episode').value, notes: $('#notes').value, web: $('#web').checked, tags: $('#tags').checked }
+      : { cast, mode, topic: $('#mtitle').value, text: $('#mtext').value };
     $('#go').disabled = true;
     try { const r = await api('/projects', { method: 'POST', body: b }); location.hash = '#/p/' + r.id; }
     catch (e) { toast(e.message, true); $('#go').disabled = false; }
@@ -102,21 +106,23 @@ async function settingsView() {
     ${S.ffmpeg === false ? '<div class="warn" style="margin-bottom:8px">Sunucuda ffmpeg henüz yok; birkaç dakika içinde otomatik kurulur. O zamana kadar konuşmalar örtüşmeden, sırayla birleştirilir.</div>' : ''}
     ${!S.key ? '<div class="warn">Sunucuda ELEVENLABS_API_KEY tanımlı değil; sesler listelenemiyor.</div>' : S.voices_error ? `<div class="warn">${esc(S.voices_error)}</div>` : ''}
     <div class="two" style="margin-top:14px">
-      ${[0, 1].map(i => `
+      ${s.hosts.map((_, i) => `
         <div class="host">
-          <h3 style="color:${i ? 'var(--blue)' : 'var(--gold2)'}">${i + 1}. sunucu</h3>
+          <div class="row tight" style="justify-content:space-between"><h3 style="color:${esc(s.hosts[i].color || '#e0a458')}">${i + 1}. konuşmacı</h3>${i >= 2 && i === s.hosts.length - 1 ? '<button class="small danger" id="hdel">Bu konuşmacıyı sil</button>' : ''}</div>
           <label>Adı</label><input id="n${i}" value="${esc(s.hosts[i].name)}">
+          <label>Rolü (isteğe bağlı)</label><input id="r${i}" value="${esc(s.hosts[i].role || '')}" placeholder="${i === 0 ? 'Örn: sunucu / moderatör' : i === 1 ? 'Örn: yardımcı sunucu' : 'Örn: konuk uzman, otomotiv mühendisi'}">
           <label>ElevenLabs sesi</label><select id="v${i}">${vopts(s.hosts[i].voice_id)}</select>
           <p class="help">Listede hesabınızdaki kendi (klon) sesleriniz önce gelir. Adı sunucu adıyla aynı olan ses otomatik seçilir.</p>
           <label>Video kartı görseli ve rengi</label>
-          <div class="row tight" style="gap:10px"><div class="ph" style="width:64px;height:64px;border-radius:50%;background:${esc(s.hosts[i].color || (i ? '#7fa8d6' : '#e0a458'))} center/cover;${S.photos && S.photos[i] ? `background-image:url('${esc(S.photos[i])}')` : ''}"></div>
+          <div class="row tight" style="gap:10px"><div class="ph" style="width:64px;height:64px;border-radius:50%;background:${esc(s.hosts[i].color || '#e0a458')} center/cover;${S.photos && S.photos[i] ? `background-image:url('${esc(S.photos[i])}')` : ''}"></div>
             <input type="file" accept="image/*" id="ph${i}" hidden><button class="small" data-ph="${i}">Görsel yükle</button>${S.photos && S.photos[i] ? `<button class="small danger" data-phrm="${i}">Kaldır</button>` : ''}
-            <input type="color" id="c${i}" value="${esc(s.hosts[i].color || (i ? '#7fa8d6' : '#e0a458'))}" style="width:52px;height:38px;padding:2px"></div>
+            <input type="color" id="c${i}" value="${esc(s.hosts[i].color || '#e0a458')}" style="width:52px;height:38px;padding:2px"></div>
           <p class="help">Fotoğraf ya da çizim (kare önerilir). Yüklenmezse renkli baş harf kullanılır.</p>
           ${rng('sp' + i, 'Konuşma hızı', s.hosts[i].speed, 0.7, 1.2, 0.05, 'Eleven v3 hız ayarını kullanmaz')}
           <div class="row tight" style="margin-top:10px"><button class="small" data-test="${i}">▶ Sesi dinle</button><audio id="a${i}" hidden controls></audio></div>
         </div>`).join('')}
     </div>
+    ${s.hosts.length < 6 ? '<div class="row tight" style="margin-top:12px"><button id="hadd">+ Konuşmacı ekle</button><span class="help">En fazla 6 konuşmacı. Her bölümde hangilerinin konuşacağını yeni bölüm ekranında seçersiniz.</span></div>' : ''}
     <div class="card" style="margin-top:14px">
       <div class="row">
         <div><label>Podcast adı (varsayılan)</label><input id="show" value="${esc(s.show || '')}"></div>
@@ -140,8 +146,11 @@ async function settingsView() {
   document.querySelectorAll('input[type=range]').forEach(r => r.oninput = () => { $('#' + r.id + '_v').textContent = r.value; });
   const syncEngine = () => { const v3 = /v3|v4/.test($('#model').value); const o = $('#engine').querySelector('option[value=diyalog]'); if (o) o.disabled = !v3; if (!v3 && $('#engine').value === 'diyalog') $('#engine').value = 'satir'; $('#enghelp').textContent = v3 ? '' : 'Diyalog yöntemi yalnızca Eleven v3 ile çalışır; bu modelde satır satır üretilir.'; };
   $('#model').onchange = syncEngine; syncEngine();
-  const body = () => ({ show: $('#show').value, engine: $('#engine').value, seed: +$('#seed').value || 0, model: $('#model').value, gap: +$('#gap').value, stability: +$('#stability').value, similarity: +$('#similarity').value, style: +$('#style').value, hosts: [0, 1].map(i => ({ name: $('#n' + i).value, voice_id: $('#v' + i).value, speed: +$('#sp' + i).value, color: $('#c' + i).value })) });
+  const body = () => ({ show: $('#show').value, engine: $('#engine').value, seed: +$('#seed').value || 0, model: $('#model').value, gap: +$('#gap').value, stability: +$('#stability').value, similarity: +$('#similarity').value, style: +$('#style').value, hosts: s.hosts.map((_, i) => ({ name: $('#n' + i).value, role: $('#r' + i).value, voice_id: $('#v' + i).value, speed: +$('#sp' + i).value, color: $('#c' + i).value })) });
   $('#save').onclick = async () => { try { await api('/settings', { method: 'POST', body: body() }); toast('Kaydedildi'); } catch (e) { toast(e.message, true); } };
+  const HC = ['#e0a458', '#7fa8d6', '#8fc28a', '#d98bb5', '#c9a0f0', '#e6d36b'];
+  const hadd = $('#hadd'); if (hadd) hadd.onclick = async () => { const b = body(); const n = b.hosts.length; b.hosts.push({ name: `Konuşmacı ${n + 1}`, role: '', voice_id: '', speed: 1, color: HC[n % HC.length] }); try { await api('/settings', { method: 'POST', body: b }); settingsView(); } catch (e) { toast(e.message, true); } };
+  const hdel = $('#hdel'); if (hdel) hdel.onclick = async () => { if (!confirm('Son konuşmacı silinsin mi? Bu konuşmacının geçtiği eski bölümler yeniden seslendirilemez.')) return; const b = body(); b.hosts.pop(); try { await api('/settings', { method: 'POST', body: b }); settingsView(); } catch (e) { toast(e.message, true); } };
   document.querySelectorAll('[data-ph]').forEach(b => b.onclick = () => { const i = b.dataset.ph, inp = $('#ph' + i); inp.onchange = () => {
     const f = inp.files[0]; if (!f) return; if (f.size > 6e6) return toast('Görsel en fazla 6 MB olmalı', true);
     const rd = new FileReader(); rd.onload = async () => { try { await api('/settings', { method: 'POST', body: body() }); await api('/host-photo', { method: 'POST', body: { host: +i, data: rd.result } }); toast('Görsel yüklendi'); settingsView(); } catch (e) { toast(e.message, true); } }; rd.readAsDataURL(f);
@@ -242,7 +251,7 @@ function videoCard(p, working) {
 
 function lineRow(l, i, hosts, clip, working, stage, spoken) {
   const dis = working ? 'disabled' : '';
-  return `<div class="ln h${l.h}" data-i="${i}">
+  return `<div class="ln" data-i="${i}" style="border-left:4px solid ${esc((hosts[l.h] && hosts[l.h].color) || '#e0a458')}">
     <div class="no">${i + 1}</div>
     <div class="who"><select data-k="h" ${dis}>${hosts.map((h, k) => `<option value="${k}" ${k === l.h ? 'selected' : ''}>${esc(h.name)}</option>`).join('')}</select>
       <select data-k="p" class="pace" title="Bu konuşma nasıl başlasın?" ${dis}>${Object.entries(PACE).map(([k, v]) => `<option value="${k}" ${k === (l.p || 'n') ? 'selected' : ''}>${v}</option>`).join('')}</select></div>
@@ -302,7 +311,7 @@ function bindProject(p) {
   });
   on('#addEnd', () => addLine(document.querySelectorAll('#lines .ln').length - 1));
   const box = $('#lines'); if (!box) return;
-  box.addEventListener('change', e => { if (e.target.dataset.k === 'h') { const r = e.target.closest('.ln'); r.className = 'ln h' + e.target.value; } });
+  box.addEventListener('change', e => { if (e.target.dataset.k === 'h') { const r = e.target.closest('.ln'); const h = p.hosts[+e.target.value]; r.style.borderLeftColor = (h && h.color) || '#e0a458'; } });
   box.addEventListener('click', async e => {
     const b = e.target.closest('button[data-a]'); if (!b) return;
     const r = b.closest('.ln'), i = +r.dataset.i;
@@ -314,7 +323,8 @@ function bindProject(p) {
 }
 function addLine(afterIdx) {
   const box = $('#lines'); const rows = [...box.children]; const prev = rows[afterIdx];
-  const h = prev ? 1 - +prev.querySelector('[data-k=h]').value : 0;
+  const cast = CUR.cast && CUR.cast.length ? CUR.cast : [0, 1]; const ph = prev ? +prev.querySelector('[data-k=h]').value : cast[cast.length - 1];
+  const h = cast[(cast.indexOf(ph) + 1) % cast.length];
   const tmp = document.createElement('div'); tmp.innerHTML = lineRow({ h, p: 'h', t: '' }, 0, CUR.hosts, null, false, '');
   const el = tmp.firstElementChild; if (prev) prev.after(el); else box.appendChild(el);
   renumber(); el.querySelector('textarea').focus();

@@ -193,7 +193,16 @@ class Scene:
     def __init__(self, m, fmt, assets):
         L = self.L = LAYOUT[fmt]; self.m = m; self.fmt = fmt
         W, H = L['W'], L['H']
-        self.hosts = m['hosts']; self.colors = [hexrgb(h.get('color') or ('#e0a458' if i == 0 else '#7fa8d6')) for i, h in enumerate(self.hosts)]
+        self.hosts = m['hosts']; HC = ['#e0a458', '#7fa8d6', '#8fc28a', '#d98bb5', '#c9a0f0', '#e6d36b']
+        self.colors = [hexrgb(h.get('color') or HC[i % len(HC)]) for i, h in enumerate(self.hosts)]
+        # konuşmacı sayısına göre kart yerleşimi (2–6 kişi)
+        n = max(1, len(self.hosts)); gap = 20
+        if fmt == 'yatay':
+            ch = int((664 - gap * (n - 1)) / n); self.crects = [(1290, 140 + i * (ch + gap), 570, ch) for i in range(n)]
+            self.avatar = max(56, min(150, ch - 150)); self.namesz = 40 if n <= 2 else 32 if n <= 3 else 26
+        else:
+            cw = int((1000 - gap * (n - 1)) / n); self.crects = [(40 + i * (cw + gap), 852, cw, 360) for i in range(n)]
+            self.avatar = max(70, min(160, cw - 70)); self.namesz = 42 if n <= 2 else 34 if n <= 3 else 28
         self.lines = m['timeline']; self.sec = float(m['sec'])
         self.segs = sorted(m.get('segments') or [{'t0': 0, 'title': m.get('title', '')}], key=lambda s: s['t0'])
         # arka plan
@@ -247,7 +256,7 @@ class Scene:
         self.graphics = [Graphic(sg['graphic'], pw, ph, self.colors) if sg.get('graphic') else None for sg in self.segs]
         # sunucu kartları: pasif ve aktif hâller
         self.cards = []
-        for i, (cx, cy, cw, ch) in enumerate(L['cards']):
+        for i, (cx, cy, cw, ch) in enumerate(self.crects):
             states = []
             for active in (False, True):
                 card = Image.new('RGBA', (cw, ch), (0, 0, 0, 0)); cd = ImageDraw.Draw(card)
@@ -256,7 +265,7 @@ class Scene:
                     gl = Image.new('RGBA', (cw, ch), (0, 0, 0, 0)); ImageDraw.Draw(gl).rounded_rectangle((6, 6, cw - 7, ch - 7), 26, outline=col + (200,), width=10)
                     card.alpha_composite(gl.filter(ImageFilter.GaussianBlur(8)))
                 cd.rounded_rectangle((8, 8, cw - 9, ch - 9), 24, fill=(36, 30, 26, 255) if active else (30, 26, 23, 255), outline=col + (255,) if active else (74, 64, 56, 255), width=4 if active else 2)
-                A = L['avatar']; ax = (cw - A) // 2; ay = 30
+                A = self.avatar; ax = (cw - A) // 2; ay = 24
                 av = assets.get('host%d' % i)
                 if av is not None:
                     a = cover_fit(av, A, A).convert('RGBA'); mk = Image.new('L', (A, A), 0); ImageDraw.Draw(mk).ellipse((0, 0, A - 1, A - 1), fill=255)
@@ -266,13 +275,14 @@ class Scene:
                     f = font(int(A * 0.5)); ini = (self.hosts[i].get('name') or '?')[:1].upper(); tw = cd.textlength(ini, font=f)
                     cd.text((ax + (A - tw) / 2, ay + A * 0.18), ini, font=f, fill=(26, 19, 11))
                 cd.ellipse((ax - 4, ay - 4, ax + A + 4, ay + A + 4), outline=col + (255,) if active else (74, 64, 56, 255), width=5 if active else 3)
-                nf = font(40 if self.fmt == 'yatay' else 42); nm = self.hosts[i].get('name') or ''
+                nf = font(self.namesz); nm = self.hosts[i].get('name') or ''
+                while cd.textlength(nm, font=nf) > cw - 24 and nf.size > 16: nf = font(nf.size - 2)
                 tw = cd.textlength(nm, font=nf); cd.text(((cw - tw) / 2, ay + A + 14), nm, font=nf, fill=INK if active else MUTE)
                 if not active:
                     dim = Image.new('RGBA', (cw, ch), (20, 17, 15, 70)); card.alpha_composite(dim)
                 states.append(card)
             self.cards.append(states)
-        self.bars_y = [int((cy + 30 + L['avatar'] + 14 + 56 + cy + ch - 12) / 2) for (cx, cy, cw, ch) in L['cards']]
+        self.bars_y = [int((cy + 24 + self.avatar + 14 + self.namesz * 1.3 + cy + ch - 12) / 2) for (cx, cy, cw, ch) in self.crects]
         self.cap_font = font(L['cap_size']); self.name_font = font(int(L['cap_size'] * 0.55))
         self.cap_cache = {}
         self._dd = ImageDraw.Draw(Image.new('RGB', (10, 10)))
@@ -336,20 +346,20 @@ class Scene:
             pim = Image.blend(prev, pim, max(0.0, dt / 0.6))
         img.paste(pim, (px, py), self.pmask)
         # etkin konuşmacı(lar)
-        act = [False, False]; li = None
+        act = [False] * len(self.hosts); li = None
         for j, ln in enumerate(self.lines):
             if ln['t0'] - 0.05 <= t <= ln['t1'] + 0.12:
-                act[ln['h']] = True
+                if 0 <= ln['h'] < len(act): act[ln['h']] = True
                 if li is None or self.lines[j]['t0'] > self.lines[li]['t0']: li = j
         if li is None:   # konuşma arası: son konuşmanın altyazısı kısa süre kalır
             prev = [j for j, ln in enumerate(self.lines) if ln['t1'] < t]
             if prev and t - self.lines[prev[-1]]['t1'] < 0.8: li = prev[-1]
-        for i, (cx, cy, cw, ch) in enumerate(L['cards']):
+        for i, (cx, cy, cw, ch) in enumerate(self.crects):
             img.paste(self.cards[i][1 if act[i] else 0], (cx, cy), self.cards[i][1 if act[i] else 0])
         d = ImageDraw.Draw(img)
         # ses dalgası çubukları (yalnızca konuşan kartta)
-        for i, (cx, cy, cw, ch) in enumerate(L['cards']):
-            n = 17; bw = 10; gap = 8; tot = n * bw + (n - 1) * gap; x0 = cx + (cw - tot) // 2; yb = self.bars_y[i]
+        for i, (cx, cy, cw, ch) in enumerate(self.crects):
+            bw = 10; gap = 8; n = max(5, min(17, (cw - 40) // (bw + gap))); tot = n * bw + (n - 1) * gap; x0 = cx + (cw - tot) // 2; yb = self.bars_y[i]
             for b in range(n):
                 if act[i]:
                     fi = int(t * FPS) - abs(b - n // 2)
@@ -418,7 +428,13 @@ class FullScene:
         # sabit başlık katmanı
         top_l = Image.new('RGBA', (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(top_l)
         hx, hy = L['hook']; hook = [x for x in (m.get('hook') or []) if x] or [tr_upper(m.get('title', ''))]
-        hf = self.F(L['hook_size']); show = m.get('show') or ''
+        if len(hook) == 1 and len(hook[0]) > 22:   # tek uzun satır → iki satıra böl
+            ws_ = hook[0].split(); half = len(' '.join(ws_)) / 2; a_ = []; 
+            while ws_ and len(' '.join(a_ + [ws_[0]])) <= half + 4: a_.append(ws_.pop(0))
+            hook = [' '.join(a_), ' '.join(ws_)] if a_ and ws_ else hook
+        hsz = L['hook_size']; maxw = W - 120 if fmt == 'dikey' else int(W * 0.5)
+        while hsz > 30 and max(d.textlength(x, font=self.F(hsz)) for x in hook[:2]) > maxw: hsz -= 2
+        hf = self.F(hsz); show = m.get('show') or ''
         if show: sf = self.F(int(L['hook_size'] * 0.36)); tw = d.textlength(show, font=sf); d.text(((W - tw) / 2 if fmt == 'dikey' else hx, hy - int(L['hook_size'] * 0.62)), show, font=sf, fill=T['mute'] if not T['serif'] else T['ink'])
         if T['serif']:   # kâğıt başlık kartı
             ws = [d.textlength(x, font=hf) for x in hook[:2]]; cw = max(ws) + 80; chh = len(hook[:2]) * int(hf.size * 1.15) + 50
@@ -558,7 +574,7 @@ class FullScene:
             ci = next((c for c, ws in enumerate(self.chunks[li]) if wi in ws), 0)
             cap = self.caption(li, ci, wi); img.alpha_composite(cap, ((W - cap.size[0]) // 2, L['cap_y'] - cap.size[1] // 2))
             # konuşan etiketi
-            h = ln['h']; col = T['cols'][h % 2]; nm = tr_upper(self.hosts[h].get('name') or '')
+            h = ln['h'] if ln['h'] < len(self.hosts) else 0; col = T['cols'][h] if h < 2 else hexrgb(self.hosts[h].get('color') or '#8fc28a'); nm = tr_upper(self.hosts[h].get('name') or '')
             pf = self.F(30 if self.fmt == 'dikey' else 26); d = ImageDraw.Draw(img); tw = d.textlength(nm, font=pf); pw_ = int(tw + 76); ph_ = 50
             px = (W - pw_) // 2; py = L['pill_y']
             d.rounded_rectangle((px, py, px + pw_, py + ph_), 25, fill=(0, 0, 0, 150) if not T['serif'] else T['card'] + (235,), outline=col + (255,), width=3)
