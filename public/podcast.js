@@ -46,6 +46,23 @@ async function listView() {
   if (rows.some(r => r.status === 'working')) pollTimer = setTimeout(render, 6000);
 }
 
+/* ---------- konuşmacı + rol düzenleyici (yeni bölüm ve bölüm sayfası) ---------- */
+const DEFROLE = i => i === 0 ? 'moderator' : i === 1 ? 'teknik' : 'konuk';
+function castEditor(hosts, cast, roles, list) {
+  return `<div class="castbox">${hosts.map((h, i) => { const on = cast.includes(i); const r = roles[i] || { key: DEFROLE(i), note: h.role || '' };
+    return `<div class="crow ${on ? 'on' : ''}" data-i="${i}" style="border-left:4px solid ${esc(h.color || '#e0a458')}">
+      <label class="switch" style="margin:0;min-width:150px"><input type="checkbox" class="cin" ${on ? 'checked' : ''}> <b>${esc(h.name)}</b>${h.voice_id === '' || h.ready === false ? ' <span class="dim small">(ses yok)</span>' : ''}</label>
+      <select class="crole">${['', ...Object.keys(list)].map(k => `<option value="${k}" ${k === (r.key || '') ? 'selected' : ''}>${k ? esc(list[k]) : '— rol yok / yalnız not —'}</option>`).join('')}</select>
+      <input class="cnote" value="${esc(r.note || '')}" placeholder="Ek not (isteğe bağlı): ör. Togg sahibi, 20 yıllık usta, şüpheci">
+    </div>`; }).join('')}</div>`;
+}
+function bindCast() { document.querySelectorAll('.crow .cin').forEach(c => c.onchange = () => c.closest('.crow').classList.toggle('on', c.checked)); }
+function collectCast() {
+  const cast = [], roles = {};
+  document.querySelectorAll('.crow').forEach(r => { const i = +r.dataset.i; if (!r.querySelector('.cin').checked) return; cast.push(i); roles[i] = { key: r.querySelector('.crole').value, note: r.querySelector('.cnote').value.trim() }; });
+  return { cast, roles };
+}
+
 /* ---------- yeni bölüm ---------- */
 async function newView() {
   const S = await api('/settings'); const hs = S.settings.hosts;
@@ -54,8 +71,9 @@ async function newView() {
   app.innerHTML = `
     <h1>Yeni podcast bölümü</h1>
     ${missing.length ? `<div class="warn" style="margin:10px 0 16px">${missing.map(h => esc(h.name)).join(', ')} için ElevenLabs sesi seçilmemiş. Senaryoyu hazırlayabilirsiniz; seslendirmeden önce <a href="#/ayarlar">Ayarlar</a>'dan sesleri seçin.</div>` : ''}
-    <label>Bu bölümde konuşacaklar</label>
-    <div class="chips" id="cast">${hs.map((h, i) => `<label class="chip ${i < 2 ? 'on' : ''}" style="border-color:${esc(h.color || '#e0a458')}"><input type="checkbox" value="${i}" ${i < 2 ? 'checked' : ''} hidden> ${esc(h.name)}${h.role ? ' <span class="dim">· ' + esc(h.role) + '</span>' : ''}${h.voice_id ? '' : ' <span class="dim">(ses yok)</span>'}</label>`).join('')}${hs.length < 6 ? ' <a class="chip" href="#/ayarlar" style="text-decoration:none">+ Konuşmacı ekle</a>' : ''}</div>
+    <label>Bu bölümde konuşacaklar ve rolleri</label>
+    ${castEditor(hs, [0, 1], {}, S.role_list || {})}
+    <p class="help">Rol, Claude'un o kişiyi nasıl konuşturacağını belirler: yönetici sohbeti yönetir, uzman bilgi ve rakam verir, teknik anlatıcı nasıl çalıştığını anlatır, eleştirmen itiraz eder ve kanıt ister… Ek notla kişiliği netleştirebilirsiniz.${hs.length < 6 ? ' <a href="#/ayarlar">+ Konuşmacı ekle</a>' : ''}</p>
     <div class="chips" id="mode" style="margin-top:12px"><span class="chip on" data-m="konu">✍️ Konu ver, Claude yazsın</span><span class="chip" data-m="metin">📋 Hazır metnim var</span></div>
     <div class="card" style="margin-top:14px">
       <div id="konu">
@@ -83,12 +101,12 @@ async function newView() {
     </div>`;
   $('#mode').onclick = e => { const c = e.target.closest('.chip'); if (!c) return; mode = c.dataset.m; document.querySelectorAll('#mode .chip').forEach(x => x.classList.toggle('on', x === c)); $('#konu').hidden = mode !== 'konu'; $('#metin').hidden = mode !== 'metin'; $('#go').textContent = mode === 'konu' ? 'Claude senaryoyu yazsın' : 'Metni satırlara ayır'; };
   $('#go').textContent = 'Claude senaryoyu yazsın';
-  document.querySelectorAll('#cast input').forEach(c => c.onchange = () => c.parentElement.classList.toggle('on', c.checked));
+  bindCast();
   $('#go').onclick = async () => {
-    const cast = [...document.querySelectorAll('#cast input:checked')].map(c => +c.value); if (cast.length < 2) return toast('En az iki konuşmacı seçin', true);
+    const { cast, roles } = collectCast(); if (cast.length < 2) return toast('En az iki konuşmacı seçin', true);
     const b = mode === 'konu'
-      ? { cast, mode, topic: $('#topic').value, minutes: +$('#minutes').value, show: $('#show').value, episode: $('#episode').value, notes: $('#notes').value, web: $('#web').checked, tags: $('#tags').checked }
-      : { cast, mode, topic: $('#mtitle').value, text: $('#mtext').value };
+      ? { cast, roles, mode, topic: $('#topic').value, minutes: +$('#minutes').value, show: $('#show').value, episode: $('#episode').value, notes: $('#notes').value, web: $('#web').checked, tags: $('#tags').checked }
+      : { cast, roles, mode, topic: $('#mtitle').value, text: $('#mtext').value };
     $('#go').disabled = true;
     try { const r = await api('/projects', { method: 'POST', body: b }); location.hash = '#/p/' + r.id; }
     catch (e) { toast(e.message, true); $('#go').disabled = false; }
@@ -189,6 +207,9 @@ async function projectView(id) {
         <p class="small mute" style="margin-top:8px">Süre ${dur(p.audio.sec)} · ${(p.audio.bytes / 1048576).toFixed(1)} MB · model ${esc(p.audio.model)}${p.audio.new_chars != null ? ` · son seslendirmede ${p.audio.new_chars.toLocaleString('tr')} karakter harcandı` : ''}${p.audio.engine === 'diyalog' ? ' · diyalog yöntemi' : ''}${p.audio.mixed ? (p.audio.engine === 'diyalog' ? ' · ses seviyesi eşitlendi' : ' · doğal geçişler ve kısa örtüşmeler uygulandı') : p.audio.mixed === false ? ' · <span style="color:var(--gold2)">sunucuda ffmpeg yok: konuşmalar sırayla eklendi, örtüşme yok</span>' : ''}</p>
         ${p.stage !== 'done' && p.stage !== 'video' && !working ? '<p class="warn small">Senaryo değişti: yeni hâli için tekrar "Seslendir"e basın (değişmeyen satırlar yeniden ücretlendirilmez).</p>' : ''}
       </div>` : ''}
+    ${sc && !working ? `<details class="card" style="margin-bottom:14px"><summary><b>👥 Konuşmacılar ve roller</b> <span class="dim small">· ${(p.cast || []).map(i => esc((p.hosts[i] || {}).name || '?') + ((p.roles || {})[i] && (p.roles[i].key || p.roles[i].note) ? ' (' + esc(p.roles[i].key ? (p.role_list || {})[p.roles[i].key] : p.roles[i].note) + ')' : '')).join(', ')}</span></summary>
+      ${castEditor(p.hosts, p.cast || [0, 1], p.roles || {}, p.role_list || {})}
+      <div class="row tight" style="margin-top:10px"><button class="small" id="rsave">Rolleri kaydet</button><button class="small gold" id="rrewrite">Kaydet ve Claude senaryoyu yeni rollere göre yeniden yazsın</button></div></details>` : ''}
     ${p.audio && p.audio.url ? videoCard(p, working) : ''}
     ${sc ? `
       ${sc.summary ? `<div class="card" style="margin-bottom:14px"><label style="margin-top:0">Bölüm açıklaması</label><textarea id="summary" rows="3">${esc(sc.summary)}</textarea></div>` : ''}
@@ -302,6 +323,9 @@ function bindProject(p) {
   on('#mkfree', mkv('ucretsiz', false)); on('#mkpaid', mkv('ucretli', false)); on('#replan', mkv((p.opts.video && p.opts.video.mode) || 'ucretsiz', true));
   const TH = { studyo: 'Sunucu kartları + grafik paneli; konuşan sunucu öne çıkar.', izometrik: 'Örnekteki apartman videosu gibi: tam ekran 3D izometrik maket sahneleri (aynı nesne aşama aşama değişir), üstte sabit iki satır başlık, lacivert bilgi kartları, ortada sarı vurgulu kısa altyazı.', cizgi: 'Örnekteki uçak videosu gibi: kâğıt kesik çizgi film sahneleri, krem kâğıt başlık kartı ve bilgi kartları, tırnaklı yazı.', arayuz: 'Örnekteki ev yatırımı videosu gibi: koyu turkuaz arayüz zemini, parlayan çerçeveli bilgi kartları, rakam ve akışlarla anlatım. Görselsiz de güzel durur (fotoğrafı kapatabilirsiniz).' };
   const vt = $('#vtheme'); if (vt) { const up = () => { $('#vthelp').textContent = TH[vt.value] || ''; upCost(); }; vt.onchange = up; up(); }
+  bindCast();
+  const saveRoles = rewrite => async () => { const { cast, roles } = collectCast(); if (cast.length < 2) return toast('En az iki konuşmacı seçin', true); try { if (rewrite) await act('save', { script: collect() }); await act('roles', { cast, roles, rewrite }); toast(rewrite ? 'Claude yeniden yazıyor' : 'Roller kaydedildi'); render(); } catch (e) { toast(e.message, true); } };
+  on('#rsave', saveRoles(false)); on('#rrewrite', saveRoles(true));
   on('#lexrun', async () => { try { await act('save', { script: collect() }); await act('telaffuz'); render(); } catch (e) { toast(e.message, true); } });
   on('#txtsay', async () => {
     try { await act('save', { script: collect() }); } catch (e) { return toast(e.message, true); }
