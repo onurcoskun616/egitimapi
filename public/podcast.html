@@ -31,6 +31,11 @@
   .vids { display: flex; gap: 14px; flex-wrap: wrap; align-items: flex-start; }
   .vid.yatay { flex: 2 1 420px; } .vid.dikey { flex: 0 1 220px; }
   .vid video { width: 100%; border-radius: 12px; background: #000; display: block; }
+  .modes { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+  .mode { border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; gap: 8px; background: var(--bg2); }
+  .mode span { font-size: 13px; color: var(--mute); } .mode.free { border-color: #4f6b3a; } .mode.paid { border-color: #6b4e2a; }
+  .mode button { align-self: flex-start; }
+  @media (max-width: 700px) { .modes { grid-template-columns: 1fr; } }
   .kv { display: flex; justify-content: space-between; font-size: 13px; color: var(--mute); }
 </style>
 </head>
@@ -46,6 +51,6 @@
 </header>
 <main id="app"><div class="spin" style="margin:40px auto"></div></main>
 <div id="toast" class="toast" hidden></div>
-<script src="/podcast.js?v=9"></script>
+<script src="/podcast.js?v=10"></script>
 </body>
 </html>

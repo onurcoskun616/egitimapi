@@ -630,8 +630,22 @@ def http(url, data=None, method=None, headers=None):
             if k == 3: raise
             time.sleep(3 * (k + 1))
 
+def svg_to_png(svg, out, size=1600):
+    """Ücretsiz mod: Claude'un çizdiği SVG sahneyi PNG'ye çevirir (cairosvg, yoksa rsvg-convert)."""
+    try:
+        import cairosvg
+        cairosvg.svg2png(bytestring=svg.encode('utf-8'), write_to=out, output_width=size, output_height=size); return True
+    except Exception as e:
+        rs = shutil.which('rsvg-convert')
+        if rs:
+            r = subprocess.run([rs, '-w', str(size), '-h', str(size), '-o', out], input=svg.encode('utf-8'), capture_output=True)
+            if r.returncode == 0: return True
+        print('SVG çevrilemedi:', e); return False
+
 def fetch_assets(m, work):
     ad = os.path.join(work, 'assets'); os.makedirs(ad, exist_ok=True)
+    for k, s in enumerate(m.get('segments') or []):
+        if s.get('svg') and not s.get('img_url'): svg_to_png(s['svg'], os.path.join(ad, f'seg{k}.png'))
     _, b = http(m['audio_url']); open(os.path.join(work, 'ses.mp3'), 'wb').write(b)
     for k, s in enumerate(m.get('segments') or []):
         if s.get('img_url'):
@@ -671,6 +685,10 @@ if __name__ == '__main__':
     if len(sys.argv) >= 3:
         m = json.load(open(sys.argv[1], encoding='utf-8')); work = sys.argv[2]; os.makedirs(work, exist_ok=True)
         if not os.path.exists(os.path.join(work, 'ses.mp3')): fetch_assets(m, work)
+        else:
+            ad = os.path.join(work, 'assets'); os.makedirs(ad, exist_ok=True)
+            for k, sg in enumerate(m.get('segments') or []):
+                if sg.get('svg'): svg_to_png(sg['svg'], os.path.join(ad, f'seg{k}.png'))
         for fmt in (m.get('formats') or ['yatay']):
             t0 = time.time(); print(render(m, work, fmt, None), round(time.time() - t0, 1), 'sn')
     else:

@@ -222,15 +222,21 @@ function videoCard(p, working) {
     ${!p.audio.timed ? '<p class="warn small">Bu bölümün konuşma zamanları kayıtlı değil. Videonun sesi takip etmesi için önce bir kez <b>Yeniden seslendir</b>\'e basın.</p>' : ''}
     ${Object.keys(files).length ? `<div class="vids">${['yatay', 'dikey'].filter(f => files[f]).map(f => `<div class="vid ${f}"><video controls preload="metadata" poster="${esc(files[f].cover_url || '')}" src="${esc(files[f].video_url)}"></video>
       <div class="row tight small" style="margin-top:6px"><a class="btn small gold" href="${esc(files[f].video_url)}" download target="_blank">⬇ ${f === 'yatay' ? '16:9 YouTube' : '9:16 Shorts/Reels'} (${files[f].mb} MB)</a><a class="btn small" href="${esc(files[f].cover_url)}" target="_blank">Kapak</a></div></div>`).join('')}</div>` : '<p class="small mute">Eray ve Onur\'un kartları, konuşan tarafta ses dalgası, kelime kelime akan altyazı ve konuya göre değişen grafiklerle (madde listesi, rakam, çubuk grafik, karşılaştırma, adım akışı) video üretilir; maddeler konuşmada söylendikleri anda gelir. Render GitHub Actions\'ta yapılır (4 dakikalık bölüm ≈ 5–10 dk).</p>'}
-    ${segs.length ? `<details style="margin-top:10px"><summary>Ara görseller (${segs.length})</summary><ol class="small">${segs.map(x => `<li>${esc(x.title)} <span class="dim">· ${x.from + 1}. konuşmadan itibaren${x.gtype ? ' · grafik: ' + ({ list: 'madde listesi', stat: 'büyük rakam', bars: 'çubuk grafik', compare: 'karşılaştırma', steps: 'adım akışı', quote: 'alıntı' }[x.gtype] || x.gtype) : ''}${x.has_img ? ' · görselli' : x.err ? ' · görsel çizilemedi' : ''}</span></li>`).join('')}</ol></details>` : ''}
+    ${segs.length ? `<details style="margin-top:10px"><summary>Ara görseller (${segs.length})</summary><ol class="small">${segs.map(x => `<li>${esc(x.title)} <span class="dim">· ${x.from + 1}. konuşmadan itibaren${x.gtype ? ' · grafik: ' + ({ list: 'madde listesi', stat: 'büyük rakam', bars: 'çubuk grafik', compare: 'karşılaştırma', steps: 'adım akışı', quote: 'alıntı' }[x.gtype] || x.gtype) : ''}${x.has_img ? ' · fal.ai görseli' : ''}${x.has_svg ? ' · Claude çizimi' : ''}${x.err ? ' · görsel çizilemedi' : ''}</span></li>`).join('')}</ol></details>` : ''}
     ${working ? '' : `<label style="margin-top:10px">Video tarzı</label>
       <select id="vtheme">${Object.entries(p.themes || {}).map(([k, n]) => `<option value="${k}" ${k === ((p.opts.video && p.opts.video.theme) || v.theme || 'izometrik') ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
       <p class="help" id="vthelp"></p>
       <div class="row tight" style="margin-top:10px;gap:14px">
       <label class="switch" style="margin:0"><input type="checkbox" id="vf_yatay" ${fm.includes('yatay') ? 'checked' : ''}> 16:9 yatay</label>
       <label class="switch" style="margin:0"><input type="checkbox" id="vf_dikey" ${fm.includes('dikey') ? 'checked' : ''}> 9:16 dikey</label>
-      <label class="switch" style="margin:0"><input type="checkbox" id="vimg" ${p.fal && !(p.opts.video && p.opts.video.images === false) ? 'checked' : ''} ${p.fal ? '' : 'disabled'}> Sahne görsellerini çiz (fal.ai)${p.fal ? '' : ' <span class="dim">— fal.ai anahtarı yok, başlık kartları kullanılır</span>'}</label></div>
-      <div class="row tight" style="margin-top:10px"><button class="gold" id="mkvideo" ${p.audio.timed ? '' : 'disabled'}>🎬 ${Object.keys(files).length ? 'Videoyu yeniden oluştur' : 'Video oluştur'}</button>${segs.length ? '<button class="small" id="replan">Sahneleri yeniden planla</button>' : ''}</div>`}
+      <label class="switch" style="margin:0"><input type="checkbox" id="vimg" ${!(p.opts.video && p.opts.video.images === false) ? 'checked' : ''}> Sahne görselleri</label></div>
+      <div class="modes">
+        <div class="mode free"><b>🆓 Ücretsiz</b><span>Sahneleri Claude vektör çizim (SVG) olarak çizer; grafikler, altyazı ve tüm animasyonlar dahil. Ek ücret yok (Claude aboneliğiniz ve GitHub Actions).</span>
+          <button class="gold" id="mkfree" ${p.audio.timed ? '' : 'disabled'}>🎬 Ücretsiz video oluştur</button></div>
+        <div class="mode paid"><b>💳 Ücretli (fal.ai)</b><span>Sahneler fal.ai ile fotoğraf/3D render kalitesinde çizilir; aynı nesne aşama aşama değişebilir. Tahmini maliyet: <b id="vcost">—</b></span>
+          <button id="mkpaid" ${p.audio.timed && p.fal ? '' : 'disabled'}>💳 Ücretli video oluştur</button>${p.fal ? '' : '<span class="dim small">fal.ai anahtarı (FAL_KEY) tanımlı değil</span>'}</div>
+      </div>
+      ${segs.length ? '<div class="row tight" style="margin-top:8px"><button class="small" id="replan">Sahneleri yeniden planla</button></div>' : ''}`}
   </div>`;
 }
 
@@ -272,13 +278,21 @@ function bindProject(p) {
     const txt = (sc.title ? sc.title + '\n\n' : '') + sc.lines.map(l => `${names[l.h]}: ${l.t}`).join('\n\n') + '\n';
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'text/plain;charset=utf-8' })); a.download = (sc.title || 'podcast').replace(/[\\/:*?"<>|]+/g, '').slice(0, 60) + '.txt'; a.click();
   });
-  const mkv = replan => async () => {
-    const formats = ['yatay', 'dikey'].filter(f => $('#vf_' + f) && $('#vf_' + f).checked); if (!formats.length) return toast('En az bir format seçin', true);
-    try { await act('video', { formats, images: !!($('#vimg') && $('#vimg').checked), theme: $('#vtheme') ? $('#vtheme').value : 'studyo', replan }); render(); } catch (e) { toast(e.message, true); }
+  const est = () => {   // ücretli tahmini: sahne sayısı × görsel ücreti (planlanmışsa gerçek sahne sayısı)
+    const th = $('#vtheme') ? $('#vtheme').value : 'studyo', v = p.video || {};
+    const n = v.segments && v.segments.length && v.theme === th ? v.segments.length : Math.max(4, Math.round((p.audio.sec || 240) / (th === 'studyo' ? 30 : 9)));
+    return { n, usd: n * 0.035 };
   };
-  on('#mkvideo', mkv(false)); on('#replan', mkv(true));
-  const TH = { studyo: 'Sunucu kartları + grafik paneli; konuşan sunucu öne çıkar.', izometrik: 'Örnekteki apartman videosu gibi: tam ekran 3D izometrik maket sahneleri (aynı nesne aşama aşama değişir), üstte sabit iki satır başlık, lacivert bilgi kartları, ortada sarı vurgulu kısa altyazı. Sahne başına ≈ 0,03–0,04 $ görsel.', cizgi: 'Örnekteki uçak videosu gibi: kâğıt kesik çizgi film sahneleri, krem kâğıt başlık kartı ve bilgi kartları, tırnaklı yazı. Sahne başına ≈ 0,03–0,04 $ görsel.', arayuz: 'Örnekteki ev yatırımı videosu gibi: koyu turkuaz arayüz zemini, parlayan çerçeveli bilgi kartları, rakam ve akışlarla anlatım. Görselsiz de güzel durur (fotoğrafı kapatabilirsiniz).' };
-  const vt = $('#vtheme'); if (vt) { const up = () => { $('#vthelp').textContent = TH[vt.value] || ''; }; vt.onchange = up; up(); }
+  const upCost = () => { const e = est(); if ($('#vcost')) $('#vcost').textContent = `≈ ${e.usd.toFixed(2).replace('.', ',')} $ (${e.n} sahne × ≈ 0,035 $)`; };
+  const mkv = (mode, replan) => async () => {
+    const formats = ['yatay', 'dikey'].filter(f => $('#vf_' + f) && $('#vf_' + f).checked); if (!formats.length) return toast('En az bir format seçin', true);
+    const imgs = !!($('#vimg') && $('#vimg').checked);
+    if (mode === 'ucretli' && imgs) { const e = est(); if (!confirm(`Ücretli video: fal.ai ile ${e.n} kadar sahne görseli çizilecek, tahmini maliyet ≈ ${e.usd.toFixed(2)} $. Devam edilsin mi?`)) return; }
+    try { await act('video', { formats, images: imgs, mode, theme: $('#vtheme') ? $('#vtheme').value : 'studyo', replan }); render(); } catch (e) { toast(e.message, true); }
+  };
+  on('#mkfree', mkv('ucretsiz', false)); on('#mkpaid', mkv('ucretli', false)); on('#replan', mkv((p.opts.video && p.opts.video.mode) || 'ucretsiz', true));
+  const TH = { studyo: 'Sunucu kartları + grafik paneli; konuşan sunucu öne çıkar.', izometrik: 'Örnekteki apartman videosu gibi: tam ekran 3D izometrik maket sahneleri (aynı nesne aşama aşama değişir), üstte sabit iki satır başlık, lacivert bilgi kartları, ortada sarı vurgulu kısa altyazı.', cizgi: 'Örnekteki uçak videosu gibi: kâğıt kesik çizgi film sahneleri, krem kâğıt başlık kartı ve bilgi kartları, tırnaklı yazı.', arayuz: 'Örnekteki ev yatırımı videosu gibi: koyu turkuaz arayüz zemini, parlayan çerçeveli bilgi kartları, rakam ve akışlarla anlatım. Görselsiz de güzel durur (fotoğrafı kapatabilirsiniz).' };
+  const vt = $('#vtheme'); if (vt) { const up = () => { $('#vthelp').textContent = TH[vt.value] || ''; upCost(); }; vt.onchange = up; up(); }
   on('#lexrun', async () => { try { await act('save', { script: collect() }); await act('telaffuz'); render(); } catch (e) { toast(e.message, true); } });
   on('#txtsay', async () => {
     try { await act('save', { script: collect() }); } catch (e) { return toast(e.message, true); }

@@ -28,7 +28,9 @@ jobs:
           cache-dependency-path: render/shorts/requirements.txt
       - name: Python kütüphaneleri ve ffmpeg
         timeout-minutes: 6
-        run: pip install -q -r render/shorts/requirements.txt
+        run: |
+          pip install -q -r render/shorts/requirements.txt
+          pip install -q cairosvg || echo 'cairosvg kurulamadı'
       - name: Video render
         working-directory: render/podcast
         env:
