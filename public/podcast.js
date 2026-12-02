@@ -47,11 +47,13 @@ async function listView() {
 }
 
 /* ---------- konuşmacı + rol düzenleyici (yeni bölüm ve bölüm sayfası) ---------- */
-const DEFROLE = i => i === 0 ? 'moderator' : i === 1 ? 'teknik' : 'konuk';
+const KIND = { sunucu: '🎙️ Sunucu', anlatici: '📖 Anlatıcı', karakter: '🏛️ Tarihî karakter' };
+let FORMAT = 'sohbet';
+const DEFROLE = (i, h) => (h && h.kind === 'karakter') ? 'karakter' : (h && h.kind === 'anlatici') || (FORMAT === 'tarih' && i === 0) ? 'anlatici' : i === 0 ? 'moderator' : i === 1 ? 'teknik' : 'konuk';
 function castEditor(hosts, cast, roles, list) {
-  return `<div class="castbox">${hosts.map((h, i) => { const on = cast.includes(i); const r = roles[i] || { key: DEFROLE(i), note: h.role || '' };
+  return `<div class="castbox">${hosts.map((h, i) => { const on = cast.includes(i); if (h.hidden && !on) return ''; const r = roles[i] || { key: DEFROLE(i, h), note: h.kind === 'karakter' ? '' : (h.role || '') };
     return `<div class="crow ${on ? 'on' : ''}" data-i="${i}" style="border-left:4px solid ${esc(h.color || '#e0a458')}">
-      <label class="switch" style="margin:0;min-width:150px"><input type="checkbox" class="cin" ${on ? 'checked' : ''}> <b>${esc(h.name)}</b>${h.voice_id === '' || h.ready === false ? ' <span class="dim small">(ses yok)</span>' : ''}</label>
+      <label class="switch" style="margin:0;min-width:150px"><input type="checkbox" class="cin" ${on ? 'checked' : ''}> <b>${esc(h.name)}</b>${h.kind && h.kind !== 'sunucu' ? ' <span class="dim small">' + (KIND[h.kind] || '').split(' ')[0] + '</span>' : ''}${h.voice_id === '' || h.ready === false ? ' <span class="dim small">(ses yok)</span>' : ''}</label>
       <select class="crole">${['', ...Object.keys(list)].map(k => `<option value="${k}" ${k === (r.key || '') ? 'selected' : ''}>${k ? esc(list[k]) : '— rol yok / yalnız not —'}</option>`).join('')}</select>
       <input class="cnote" value="${esc(r.note || '')}" placeholder="Ek not (isteğe bağlı): ör. Togg sahibi, 20 yıllık usta, şüpheci">
     </div>`; }).join('')}</div>`;
@@ -70,10 +72,16 @@ async function newView() {
   let mode = 'konu';
   app.innerHTML = `
     <h1>Yeni podcast bölümü</h1>
-    ${missing.length ? `<div class="warn" style="margin:10px 0 16px">${missing.map(h => esc(h.name)).join(', ')} için ElevenLabs sesi seçilmemiş. Senaryoyu hazırlayabilirsiniz; seslendirmeden önce <a href="#/ayarlar">Ayarlar</a>'dan sesleri seçin.</div>` : ''}
+
+    <label>Bölüm türü</label>
+    <div class="chips" id="fmt"><span class="chip on" data-f="sohbet">🎙️ Podcast sohbeti</span><span class="chip" data-f="tarih">🏛️ Tarihî canlandırma (anlatıcı + karakterler)</span></div>
+    <div class="row" style="margin-top:6px"><div style="flex:0 0 260px"><label>Hedef kitle</label><select id="aud"><option value="genel">Genel izleyici</option><option value="lise">Lise öğrencileri</option><option value="ortaokul">Ortaokul öğrencileri</option><option value="ilkokul">İlkokul öğrencileri</option></select></div>
+      <div><p class="help" id="fmthelp" style="margin-top:28px"></p></div></div>
     <label>Bu bölümde konuşacaklar ve rolleri</label>
+    <div id="castwrap">
     ${castEditor(hs, [0, 1], {}, S.role_list || {})}
-    <p class="help">Rol, Claude'un o kişiyi nasıl konuşturacağını belirler: yönetici sohbeti yönetir, uzman bilgi ve rakam verir, teknik anlatıcı nasıl çalıştığını anlatır, eleştirmen itiraz eder ve kanıt ister… Ek notla kişiliği netleştirebilirsiniz.${hs.length < 6 ? ' <a href="#/ayarlar">+ Konuşmacı ekle</a>' : ''}</p>
+    </div>
+    <p class="help">Rol, Claude'un o kişiyi nasıl konuşturacağını belirler: yönetici sohbeti yönetir, uzman bilgi ve rakam verir, teknik anlatıcı nasıl çalıştığını anlatır, eleştirmen itiraz eder ve kanıt ister… Ek notla kişiliği netleştirebilirsiniz.${hs.length < 40 ? ' <a href="#/ayarlar">+ Konuşmacı / karakter ekle</a>' : ''}</p>
     <div class="chips" id="mode" style="margin-top:12px"><span class="chip on" data-m="konu">✍️ Konu ver, Claude yazsın</span><span class="chip" data-m="metin">📋 Hazır metnim var</span></div>
     <div class="card" style="margin-top:14px">
       <div id="konu">
@@ -101,12 +109,16 @@ async function newView() {
     </div>`;
   $('#mode').onclick = e => { const c = e.target.closest('.chip'); if (!c) return; mode = c.dataset.m; document.querySelectorAll('#mode .chip').forEach(x => x.classList.toggle('on', x === c)); $('#konu').hidden = mode !== 'konu'; $('#metin').hidden = mode !== 'metin'; $('#go').textContent = mode === 'konu' ? 'Claude senaryoyu yazsın' : 'Metni satırlara ayır'; };
   $('#go').textContent = 'Claude senaryoyu yazsın';
-  bindCast();
+  bindCast(); FORMAT = 'sohbet';
+  const FH = { sohbet: 'Sunucular konuyu sohbet ederek anlatır.', tarih: 'Anlatıcı sahneyi kurar, tarihî karakterler kendi ağızlarından konuşur. Açılışta merak kancası, arada "Biliyor muydunuz?", sonda kısa soru-cevap. Diyaloglar tarihî kaynaklara dayalı canlandırmadır. Ayarlar\'dan karakter ekleyip ses atayın, sonra burada işaretleyin.' };
+  const PH = { sohbet: "Örn: Togg'da son dönemde görülen OBC (araç içi şarj ünitesi) arızası: kullanıcı şikâyetleri, Togg'un çözümleri, arızanın olası nedenleri", tarih: 'Örn: Fatih Sultan Mehmet ile Kazıklı Voyvoda (III. Vlad): 1462 Eflak seferi, Vlad\'ın Gece Baskını ve Tırgovişte önlerindeki karşılaşma' };
+  const setFmt = f => { FORMAT = f; document.querySelectorAll('#fmt .chip').forEach(x => x.classList.toggle('on', x.dataset.f === f)); $('#fmthelp').textContent = FH[f]; $('#topic').placeholder = PH[f]; const cur = collectCast(); $('#castwrap').innerHTML = castEditor(hs, cur.cast.length ? cur.cast : [0, 1], {}, S.role_list || {}); bindCast(); if (f === 'tarih' && $('#aud').value === 'genel') $('#aud').value = 'lise'; };
+  $('#fmt').onclick = e => { const c = e.target.closest('.chip'); if (c) setFmt(c.dataset.f); }; $('#fmthelp').textContent = FH.sohbet;
   $('#go').onclick = async () => {
     const { cast, roles } = collectCast(); if (cast.length < 2) return toast('En az iki konuşmacı seçin', true);
     const b = mode === 'konu'
-      ? { cast, roles, mode, topic: $('#topic').value, minutes: +$('#minutes').value, show: $('#show').value, episode: $('#episode').value, notes: $('#notes').value, web: $('#web').checked, tags: $('#tags').checked }
-      : { cast, roles, mode, topic: $('#mtitle').value, text: $('#mtext').value };
+      ? { cast, roles, format: FORMAT, audience: $('#aud').value, mode, topic: $('#topic').value, minutes: +$('#minutes').value, show: $('#show').value, episode: $('#episode').value, notes: $('#notes').value, web: $('#web').checked, tags: $('#tags').checked }
+      : { cast, roles, format: FORMAT, audience: $('#aud').value, mode, topic: $('#mtitle').value, text: $('#mtext').value };
     $('#go').disabled = true;
     try { const r = await api('/projects', { method: 'POST', body: b }); location.hash = '#/p/' + r.id; }
     catch (e) { toast(e.message, true); $('#go').disabled = false; }
@@ -126,9 +138,11 @@ async function settingsView() {
     <div class="two" style="margin-top:14px">
       ${s.hosts.map((_, i) => `
         <div class="host">
-          <div class="row tight" style="justify-content:space-between"><h3 style="color:${esc(s.hosts[i].color || '#e0a458')}">${i + 1}. konuşmacı</h3>${i >= 2 && i === s.hosts.length - 1 ? '<button class="small danger" id="hdel">Bu konuşmacıyı sil</button>' : ''}</div>
-          <label>Adı</label><input id="n${i}" value="${esc(s.hosts[i].name)}">
-          <label>Rolü (isteğe bağlı)</label><input id="r${i}" value="${esc(s.hosts[i].role || '')}" placeholder="${i === 0 ? 'Örn: sunucu / moderatör' : i === 1 ? 'Örn: yardımcı sunucu' : 'Örn: konuk uzman, otomotiv mühendisi'}">
+          <div class="row tight" style="justify-content:space-between"><h3 style="color:${esc(s.hosts[i].color || '#e0a458')}">${i + 1}. ${s.hosts[i].kind === 'karakter' ? 'karakter' : s.hosts[i].kind === 'anlatici' ? 'anlatıcı' : 'konuşmacı'}</h3>
+            <span class="row tight" style="gap:6px">${i >= 2 ? `<label class="switch small" style="margin:0"><input type="checkbox" id="hid${i}" ${s.hosts[i].hidden ? 'checked' : ''}> Gizle</label>` : ''}${i >= 2 && i === s.hosts.length - 1 ? '<button class="small danger" id="hdel">Sil</button>' : ''}</span></div>
+          <div class="row tight"><div style="flex:1"><label>Adı</label><input id="n${i}" value="${esc(s.hosts[i].name)}"></div>
+            <div style="flex:0 0 170px"><label>Türü</label><select id="k${i}">${Object.entries(KIND).map(([k, v]) => `<option value="${k}" ${k === (s.hosts[i].kind || 'sunucu') ? 'selected' : ''}>${v}</option>`).join('')}</select></div></div>
+          <label>${s.hosts[i].kind === 'karakter' ? 'Kimdir? (Claude bu bilgiyle konuşturur)' : 'Rolü / tanımı (isteğe bağlı)'}</label><input id="r${i}" value="${esc(s.hosts[i].role || '')}" placeholder="${s.hosts[i].kind === 'karakter' ? 'Örn: II. Mehmed (Fatih Sultan Mehmet), Osmanlı padişahı, 1432–1481; kararlı, sabırlı, stratejist' : i === 0 ? 'Örn: sunucu / moderatör' : 'Örn: konuk uzman, otomotiv mühendisi'}">
           <label>ElevenLabs sesi</label><select id="v${i}">${vopts(s.hosts[i].voice_id)}</select>
           <p class="help" id="vm${i}"></p>
           <label>Video kartı görseli ve rengi</label>
@@ -140,7 +154,7 @@ async function settingsView() {
           <div class="row tight" style="margin-top:10px"><button class="small" data-test="${i}">▶ Sesi dinle</button><audio id="a${i}" hidden controls></audio></div>
         </div>`).join('')}
     </div>
-    ${s.hosts.length < 6 ? '<div class="row tight" style="margin-top:12px"><button id="hadd">+ Konuşmacı ekle</button><span class="help">En fazla 6 konuşmacı. Her bölümde hangilerinin konuşacağını yeni bölüm ekranında seçersiniz.</span></div>' : ''}
+    ${s.hosts.length < 40 ? '<div class="row tight" style="margin-top:12px"><button id="hadd">+ Konuşmacı ekle</button><button id="cadd">🏛️ + Tarihî karakter ekle</button><span class="help">Karakterler kalıcıdır (Fatih, III. Vlad…); her birine ayrı ElevenLabs sesi atayın. Her bölümde kimlerin konuşacağını yeni bölüm ekranında seçersiniz. Kullanmadıklarınızı "Gizle" ile listeden saklayın.</span></div>' : ''}
     <div class="card" style="margin-top:14px">
       <div class="row">
         <div><label>Podcast adı (varsayılan)</label><input id="show" value="${esc(s.show || '')}"></div>
@@ -177,10 +191,11 @@ async function settingsView() {
   });
   $('#model').onchange = () => { syncEngine(); vinfo(); }; syncEngine(); vinfo();
   s.hosts.forEach((_, i) => { const sel = $('#v' + i); if (sel) sel.addEventListener('change', vinfo); });
-  const body = () => ({ show: $('#show').value, vs_source: $('#vssrc').value, engine: $('#engine').value, seed: +$('#seed').value || 0, model: $('#model').value, gap: +$('#gap').value, stability: +$('#stability').value, similarity: +$('#similarity').value, style: +$('#style').value, hosts: s.hosts.map((_, i) => ({ name: $('#n' + i).value, role: $('#r' + i).value, voice_id: $('#v' + i).value, speed: +$('#sp' + i).value, color: $('#c' + i).value })) });
+  const body = () => ({ show: $('#show').value, vs_source: $('#vssrc').value, engine: $('#engine').value, seed: +$('#seed').value || 0, model: $('#model').value, gap: +$('#gap').value, stability: +$('#stability').value, similarity: +$('#similarity').value, style: +$('#style').value, hosts: s.hosts.map((_, i) => ({ name: $('#n' + i).value, kind: $('#k' + i).value, hidden: !!($('#hid' + i) && $('#hid' + i).checked), role: $('#r' + i).value, voice_id: $('#v' + i).value, speed: +$('#sp' + i).value, color: $('#c' + i).value })) });
   $('#save').onclick = async () => { try { await api('/settings', { method: 'POST', body: body() }); toast('Kaydedildi'); } catch (e) { toast(e.message, true); } };
-  const HC = ['#e0a458', '#7fa8d6', '#8fc28a', '#d98bb5', '#c9a0f0', '#e6d36b'];
-  const hadd = $('#hadd'); if (hadd) hadd.onclick = async () => { const b = body(); const n = b.hosts.length; b.hosts.push({ name: `Konuşmacı ${n + 1}`, role: '', voice_id: '', speed: 1, color: HC[n % HC.length] }); try { await api('/settings', { method: 'POST', body: b }); settingsView(); } catch (e) { toast(e.message, true); } };
+  const HC = ['#e0a458', '#7fa8d6', '#8fc28a', '#d98bb5', '#c9a0f0', '#e6d36b', '#e07a5f', '#81b29a', '#f2cc8f', '#9fa8da'];
+  const addH = kind => async () => { const b = body(); const n = b.hosts.length; b.hosts.push({ name: kind === 'karakter' ? `Karakter ${n + 1}` : `Konuşmacı ${n + 1}`, kind, role: '', voice_id: '', speed: 1, color: HC[n % HC.length] }); try { await api('/settings', { method: 'POST', body: b }); await settingsView(); const el = $('#n' + n); if (el) { el.scrollIntoView({ block: 'center' }); el.select(); } } catch (e) { toast(e.message, true); } };
+  const hadd = $('#hadd'); if (hadd) hadd.onclick = addH('sunucu'); const cadd = $('#cadd'); if (cadd) cadd.onclick = addH('karakter');
   const hdel = $('#hdel'); if (hdel) hdel.onclick = async () => { if (!confirm('Son konuşmacı silinsin mi? Bu konuşmacının geçtiği eski bölümler yeniden seslendirilemez.')) return; const b = body(); b.hosts.pop(); try { await api('/settings', { method: 'POST', body: b }); settingsView(); } catch (e) { toast(e.message, true); } };
   document.querySelectorAll('[data-ph]').forEach(b => b.onclick = () => { const i = b.dataset.ph, inp = $('#ph' + i); inp.onchange = () => {
     const f = inp.files[0]; if (!f) return; if (f.size > 6e6) return toast('Görsel en fazla 6 MB olmalı', true);
@@ -221,7 +236,7 @@ async function projectView(id) {
         ${p.stage !== 'done' && p.stage !== 'video' && !working ? '<p class="warn small">Senaryo değişti: yeni hâli için tekrar "Seslendir"e basın (değişmeyen satırlar yeniden ücretlendirilmez).</p>' : ''}
       </div>` : ''}
     ${sc && !working ? `<details class="card" style="margin-bottom:14px"><summary><b>👥 Konuşmacılar ve roller</b> <span class="dim small">· ${(p.cast || []).map(i => esc((p.hosts[i] || {}).name || '?') + ((p.roles || {})[i] && (p.roles[i].key || p.roles[i].note) ? ' (' + esc(p.roles[i].key ? (p.role_list || {})[p.roles[i].key] : p.roles[i].note) + ')' : '')).join(', ')}</span></summary>
-      ${castEditor(p.hosts, p.cast || [0, 1], p.roles || {}, p.role_list || {})}
+      ${(FORMAT = (p.opts && p.opts.format) || 'sohbet', castEditor(p.hosts, p.cast || [0, 1], p.roles || {}, p.role_list || {}))}
       <div class="row tight" style="margin-top:10px"><button class="small" id="rsave">Rolleri kaydet</button><button class="small gold" id="rrewrite">Kaydet ve Claude senaryoyu yeni rollere göre yeniden yazsın</button></div></details>` : ''}
     ${p.audio && p.audio.url ? videoCard(p, working) : ''}
     ${sc ? `
