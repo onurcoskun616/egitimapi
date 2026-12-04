@@ -119,6 +119,7 @@ function newView() {
   bindChips(); loadLookSamples();
   const readySync = () => {
     const h = chipVal('src') === 'hazir';
+    if (h && !$('#f').dataset.rdAspect) { $('#f').dataset.rdAspect = 1; document.querySelectorAll('[data-chips="aspect"] .chip').forEach(c => c.classList.toggle('on', c.dataset.v === '16:9')); }
     [...$('#f').children].forEach(x => { if (x.dataset.keep !== undefined || x.matches('[data-chips="src"],[data-chips="aspect"]')) return; if (h) { if (x.dataset.hid === undefined) x.dataset.hid = x.style.display || ''; x.style.display = 'none'; } else if (x.dataset.hid !== undefined) { x.style.display = x.dataset.hid; delete x.dataset.hid; } });
     $('#readyBox').style.display = h ? '' : 'none';
     if (h) { $('#topicLbl').textContent = 'Film adı'; $('#topic').rows = 1; $('#goHint').textContent = 'Film plan listesiyle açılır; sonra her plana klip ya da görsel yüklersiniz.'; }
@@ -465,6 +466,7 @@ const STAGE_VIEW = {
     el.innerHTML = f.url ? `<div class="final stack"><video src="${esc(f.url)}" controls playsinline></video>
       <div class="row tight"><a class="btn gold" href="${esc(f.url)}" download="${esc((p.title || 'video').replace(/[^\wığüşöçİĞÜŞÖÇ -]/g, ''))}.mp4" target="_blank">⬇ MP4 indir</a>
       <span class="dim small">${f.sec ? f.sec + ' sn · ' : ''}${f.mb ? f.mb + ' MB' : ''}</span>
+      <select id="aspectSel" style="width:auto" title="Format">${[['16:9', 'Yatay 16:9'], ['1:1', 'Kare 1:1'], ['9:16', 'Dikey 9:16']].map(([v, t]) => `<option value="${v}" ${(p.opts.aspect || '1:1') === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
       <button class="small" id="reedit">Kurguyu yeniden yap</button>
       ${!f.cleaned && (p.scenes || []).some(s => s.video && !s.still && !s.card && !s.lipsync && speaksUI(s)) ? '<button class="small" id="lipfix">Dudak senkronu uygula</button>' : ''}
       ${f.cleaned ? '' : '<button class="small" id="clean">Ara dosyaları sil (depolama aç)</button>'}</div>
@@ -477,7 +479,7 @@ const STAGE_VIEW = {
     const lf = $('#lipfix'); if (lf) lf.onclick = () => act({ action: 'lipsync' }, 'Dudak senkronu başlatıldı — bitince “Onayla ve kurguya geç”e basın');
     el.querySelectorAll('[data-sub]').forEach(b => b.onclick = () => act({ action: 'subtitles', lang: b.dataset.sub }, b.dataset.sub === 'tr' ? 'Türkçe altyazı hazırlanıyor…' : 'Altyazı çevriliyor (1–3 dk)…'));
     if (Object.values((p.final && p.final.subs) || {}).some(x => x.working)) pollTimer = setTimeout(() => location.hash === '#/p/' + p.id && projectView(p.id, true), 5000);
-    const re = $('#reedit'); if (re) re.onclick = async () => { await api(`/projects/${p.id}/action`, { method: 'POST', body: { action: 'goto', stage: 'videos' } }); act({ action: 'approve' }, 'Kurgu yeniden başlatıldı'); };
+    const re = $('#reedit'); if (re) re.onclick = async () => { const as = $('#aspectSel'); if (as && as.value !== (p.opts.aspect || '1:1')) await api(`/projects/${p.id}/action`, { method: 'POST', body: { action: 'save', aspect: as.value } }); await api(`/projects/${p.id}/action`, { method: 'POST', body: { action: 'goto', stage: 'videos' } }); act({ action: 'approve' }, 'Kurgu yeniden başlatıldı'); };
     const ov = $('#ovsave'); if (ov) ov.onclick = async () => {
       const scenes = (p.scenes || []).map(s => ({ n: s.n, overlay: el.querySelector(`[data-ov="${s.n}"]`).value }));
       try {
