@@ -4,6 +4,18 @@ const app = $('#app');
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 let pollTimer = null;
 
+function mediaUp(s) {
+  if (s.card) return '';
+  return `<div style="margin-top:6px"><label class="btn small" style="margin:0;color:var(--ink)">⬆ ${s.upload ? 'Başka klip / görsel yükle' : 'Kendi klibimi / görselimi yükle'}<input type="file" data-sup="${s.n}" accept="video/mp4,video/quicktime,video/webm,image/jpeg,image/png,image/webp" hidden></label>${s.upload ? `<div class="dim small" style="margin-top:4px">${s.upload === 'video' ? '🎞 Yüklenen klip' : '🖼 Yüklenen görsel (durağan kare, kamera kaydırmasıyla)'}</div>` : ''}</div>`;
+}
+function bindMediaUp(p, el) {
+  el.querySelectorAll('[data-sup]').forEach(inp => inp.onchange = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    toast(`Plan ${inp.dataset.sup} yükleniyor (${(f.size / 1048576).toFixed(1)} MB)…`);
+    try { await api(`/projects/${p.id}/scenes/${inp.dataset.sup}/media`, { method: 'POST', body: f, headers: { 'Content-Type': f.type || 'video/mp4' } }); toast('Yüklendi'); projectView(p.id, true); }
+    catch (er) { toast(er.message, true); }
+  });
+}
 const speaksUI = s => !!(s.voice && s.speaker && s.speaker !== 'anlatici' && s.speaker !== 'radyo' && (s.chars || []).includes(s.speaker));
 async function api(path, opts = {}) {
   const r = await fetch('/api/sinema' + path, { ...opts, headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) }, body: opts.body && typeof opts.body !== 'string' && !(opts.body instanceof Blob) ? JSON.stringify(opts.body) : opts.body });
@@ -68,13 +80,19 @@ async function loadLookSamples() {
 function newView() {
   app.innerHTML = `<h1>Yeni film</h1><p class="mute">Sadece konuyu yazın. Senaryo, karakterler, sahne planı, görseller, videolar, müzik ve kurgu sırayla hazırlanır; her aşamada onayınız istenir (isterseniz tam otomatik).</p>
   <form class="card" id="f" style="max-width:760px">
-    <label>Kaynak</label>${chipGroup('src', [['konu', 'Konudan yaz (senaryoyu Claude yazar)'], ['ses', 'Ses kaydından (anlatımı canlandır)']], 'konu')}
+    <label data-keep>Kaynak</label>${chipGroup('src', [['konu', 'Konudan yaz (senaryoyu Claude yazar)'], ['ses', 'Ses kaydından (anlatımı canlandır)'], ['hazir', 'Hazır senaryo (kendi planlarım ve kliplerim)']], 'konu')}
+    <div id="readyBox" data-keep style="display:none;margin-bottom:10px"><div class="dim small" style="margin-bottom:6px">Planları kendiniz yazın; Claude senaryo yazmaz, görüntü ya da video üretilmez. Her satır bir plan, alanlar <b>|</b> ile ayrılır: süre, <b>KART</b> (siyah ekran) ya da <b>DURAĞAN</b> (görsel + kamera kaydırması), ne göründüğü, <b>Anlatım:</b>, <b>Ses:</b> (efekt, İngilizce), <b>Yazı:</b> (ekran yazısı, <b>//</b> yeni satır). <b>Müzik:</b> satırı müzik tarifidir. Film oluşunca her plana kendi klibinizi (MP4) ya da görselinizi yüklersiniz; anlatım, efekt, müzik ve kurguyu stüdyo yapar.</div>
+      <textarea id="readyText" rows="12" placeholder="Müzik: Cinematic historical trailer, low strings and war drums, building tension
+4 sn | KART | Ses: distant cannon shot and waves
+5 sn | Liman, şafak; filo | Anlatım: 1798. Bir general doğuya yelken açtı. | Ses: waves, seagulls
+2 sn | DURAĞAN | Generalin yüzü | Anlatım: Bir adam.
+5 sn | KART | Yazı: FİLMİN ADI // Yakında"></textarea></div>
     <div id="srcBox" style="display:none;margin-bottom:10px"><div class="dim small" style="margin-bottom:6px">Birinin bir olayı anlattığı ses ya da video kaydını yükleyin (MP3, M4A, WAV, MP4; en fazla ~200 MB). Kayıt yazıya dökülür, anlatılan her cümle sırayla çizilir; filmin sesi kaydın kendisidir, altyazı sözlerle eş zamanlı çıkar. Başkasına ait kaydı yalnızca izniyle kullanın.</div>
       <input type="file" id="srcFile" accept="audio/*,video/mp4"><label class="switch" style="margin-top:6px"><input type="checkbox" id="srcMusic"> Arkaya hafif fon müziği ekle</label></div>
-    <label id="topicLbl">Konu / anlatılacak olay</label>
-    <textarea id="topic" rows="4" placeholder="Örnek: 27 Aralık 1919'da Mustafa Kemal'in Heyet-i Temsiliye ile Ankara'ya gelişi; Dikmen sırtlarında halkın karşılaması, zeybek gösterisi, Hacı Bayram Camii önünde çocuklarla karşılaşma."></textarea>
+    <label id="topicLbl" data-keep>Konu / anlatılacak olay</label>
+    <textarea id="topic" data-keep rows="4" placeholder="Örnek: 27 Aralık 1919'da Mustafa Kemal'in Heyet-i Temsiliye ile Ankara'ya gelişi; Dikmen sırtlarında halkın karşılaması, zeybek gösterisi, Hacı Bayram Camii önünde çocuklarla karşılaşma."></textarea>
     <label>Süre</label>${chipGroup('duration', [[30, '30 sn'], [60, '1 dk'], [90, '1,5 dk'], [120, '2 dk'], [180, '3 dk']], 90)}
-    <label>Format</label>${chipGroup('aspect', [['1:1', 'Kare 1:1 (Instagram)'], ['16:9', 'Yatay 16:9 (YouTube)'], ['9:16', 'Dikey 9:16 (Reels / Shorts)']], '1:1')}
+    <label data-keep>Format</label>${chipGroup('aspect', [['1:1', 'Kare 1:1 (Instagram)'], ['16:9', 'Yatay 16:9 (YouTube)'], ['9:16', 'Dikey 9:16 (Reels / Shorts)']], '1:1')}
     <label>Ton</label>${chipGroup('tone', [['duygusal, epik tarih draması', 'Duygusal tarih draması'], ['belgesel, sakin ve bilgilendirici', 'Belgesel'], ['destansı, coşkulu', 'Destansı'], ['merak uyandıran, gizemli', 'Merak uyandıran'], ['tanıtım filmi: çağdaş, sıcak, umut dolu; doğal ışık, gerçek ve samimi insan anları, akıcı kamera hareketleri', 'Tanıtım filmi'], ['belgesel drama: sessiz, ağır tempolu, duygusal; simge nesneler, sıradan insanların tepkileri ve gerçek belgelerle anlatım', 'Belgesel drama']], 'duygusal, epik tarih draması')}
     <label>Görsel dil</label><div class="dim small" style="margin-bottom:6px">Örnek görseller aynı sahnenin her tarzda nasıl görüneceğini gösterir.</div>
     <div class="chips looks" data-chips="look">${LOOKS_UI.map(([v, t]) => `<span class="chip look ${v === '' ? 'on' : ''}" data-v="${v}"><span class="lk-img" data-lk="${v || 'gercekci'}"><span class="dim small">Örnek hazırlanıyor…</span></span><span class="lk-t">${t}</span></span>`).join('')}</div>
@@ -96,11 +114,18 @@ function newView() {
     <div id="placeList" class="stack" style="margin:8px 0 12px"></div>
     <label>Ek istekler (isteğe bağlı)</label><textarea id="notes" rows="2" placeholder="Örnek: kış mevsimi, gün batımı ışığı; sonunda bayraklı çocuklar olsun; ekranda tarih yazsın."></textarea>
     <label class="switch"><input type="checkbox" id="auto"> Tam otomatik: onay beklemeden sonuna kadar ilerle</label>
-    <div class="row tight" style="margin-top:16px"><button class="gold" id="go">Başlat →</button><span class="dim small">İlk adımda Claude senaryoyu yazar (1–3 dk).</span></div>
+    <div class="row tight" data-keep style="margin-top:16px"><button class="gold" id="go">Başlat →</button><span class="dim small" id="goHint">İlk adımda Claude senaryoyu yazar (1–3 dk).</span></div>
   </form>`;
   bindChips(); loadLookSamples();
+  const readySync = () => {
+    const h = chipVal('src') === 'hazir';
+    [...$('#f').children].forEach(x => { if (x.dataset.keep !== undefined || x.matches('[data-chips="src"],[data-chips="aspect"]')) return; if (h) { if (x.dataset.hid === undefined) x.dataset.hid = x.style.display || ''; x.style.display = 'none'; } else if (x.dataset.hid !== undefined) { x.style.display = x.dataset.hid; delete x.dataset.hid; } });
+    $('#readyBox').style.display = h ? '' : 'none';
+    if (h) { $('#topicLbl').textContent = 'Film adı'; $('#topic').rows = 1; $('#goHint').textContent = 'Film plan listesiyle açılır; sonra her plana klip ya da görsel yüklersiniz.'; }
+    else { $('#topic').rows = 4; $('#goHint').textContent = 'İlk adımda Claude senaryoyu yazar (1–3 dk).'; }
+  };
   const srcSync = () => { const r = chipVal('src') === 'ses'; $('#srcBox').style.display = r ? '' : 'none'; $('#topicLbl').textContent = r ? 'Kısa açıklama (isteğe bağlı: kim anlatıyor, nerede geçiyor)' : 'Konu / anlatılacak olay'; document.querySelectorAll('[data-chips="duration"],[data-chips="tempo"]').forEach(x => { x.style.opacity = r ? .4 : 1; x.style.pointerEvents = r ? 'none' : ''; }); };
-  document.querySelector('[data-chips="src"]').addEventListener('click', () => setTimeout(srcSync));
+  document.querySelector('[data-chips="src"]').addEventListener('click', () => setTimeout(() => { readySync(); srcSync(); if (chipVal('src') === 'hazir') readySync(); }));
   let placeFiles = [];
   const drawPlaces = () => { $('#placeList').innerHTML = placeFiles.map((f, i) => `<div class="card" style="display:flex;gap:10px;align-items:flex-start;padding:10px"><img src="${f.url}" style="width:110px;height:74px;object-fit:cover;border-radius:6px">
       <div style="flex:1"><input data-pn="${i}" value="${esc(f.name)}" placeholder="Mekân adı (ör. Koridor)"><input data-pd="${i}" value="${esc(f.desc)}" placeholder="Kısa açıklama (ör. derslik koridoru, dolaplar, tavanda yuvarlak ışıklar)" style="margin-top:6px"></div>
@@ -123,6 +148,11 @@ function newView() {
   $('#f').onsubmit = async e => {
     e.preventDefault(); $('#go').disabled = true;
     try {
+      if (chipVal('src') === 'hazir') {
+        if (!$('#readyText').value.trim()) throw new Error('Plan listesini yazın');
+        const p = await api('/projects', { method: 'POST', body: { ready_text: $('#readyText').value, topic: $('#topic').value, aspect: chipVal('aspect') } });
+        return route('#/p/' + p.id);
+      }
       const cast = [];
       for (let i = 0; i < castFiles.length; i++) { toast(`Karakter görseli yükleniyor (${i + 1}/${castFiles.length})…`); const f = castFiles[i]; const r = await api('/upload', { method: 'POST', body: f.file, headers: { 'Content-Type': f.file.type || 'image/jpeg' } }); cast.push({ path: r.path, name: f.name, desc: f.desc }); }
       const places = [];
@@ -352,8 +382,8 @@ const STAGE_VIEW = {
     const chars = p.characters || [];
     const rec = !!(p.opts && p.opts.source_audio);
     const mmss = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
-    el.innerHTML = `<p class="mute">${sc.length} sahne · ${rec ? `ses kaydı ${total} sn; her sahnenin süresi kayıttaki söze göre ayarlandı` : `yaklaşık ${total} sn ham görüntü`}. Her sahnede önce ilk kare fotoğraf olarak, sonra kısa video üretilir. Metinleri doğrudan düzenleyebilirsiniz.</p>
-    ${reviewBox(p)}<details class="card" style="margin-bottom:12px"><summary><b>Mekân ajanı</b> — dönem gravürü ya da tablosundan mekân ekle, sonra sahnelerde "Mekân"ı seç</summary><div id="mekanAjani"></div></details>
+    el.innerHTML = `<p class="mute">${sc.length} sahne · ${rec ? `ses kaydı ${total} sn; her sahnenin süresi kayıttaki söze göre ayarlandı` : `yaklaşık ${total} sn ham görüntü`}. ${p.opts.ready ? 'Hazır senaryo: görüntü üretilmez; sonraki adımda her plana kendi klibinizi ya da görselinizi yüklersiniz.' : 'Her sahnede önce ilk kare fotoğraf olarak, sonra kısa video üretilir.'} Metinleri doğrudan düzenleyebilirsiniz.</p>
+    ${reviewBox(p)}<details class="card" style="margin-bottom:12px${p.opts.ready ? ';display:none' : ''}"><summary><b>Mekân ajanı</b> — dönem gravürü ya da tablosundan mekân ekle, sonra sahnelerde "Mekân"ı seç</summary><div id="mekanAjani"></div></details>
     <div class="stack">${sc.map((s, i) => `<div class="card sc" data-i="${i}"><div class="num">${s.n}</div><div>
       ${s.period_note ? `<div class="dim small" style="margin-bottom:6px">🧵 Kostüm ajanı düzeltti: ${esc(s.period_note)}</div>` : ''}
       <div class="row"><div style="flex:3"><label>Ne oluyor</label><input data-k="what" value="${esc(s.what)}"></div>${rec ? `<div style="flex:1;min-width:110px"><label>Kayıtta</label><div class="small" style="padding:9px 0">${mmss(s.t0 || 0)}–${mmss((s.t0 || 0) + s.sec)} · ${s.sec.toFixed(1)} sn</div></div>` : `<div style="flex:1;min-width:110px"><label>Süre</label><select data-k="sec">${[...new Set([3, 4, 5, 6, 8, 10, 12, 15, +s.sec])].sort((a, b) => a - b).map(v => `<option value="${v}" ${s.sec == v ? 'selected' : ''}>${v} sn</option>`).join('')}</select></div>`}</div>
@@ -365,8 +395,8 @@ const STAGE_VIEW = {
       <div class="small mute" style="margin-top:8px">Karakterler: ${chars.map(c => `<label style="display:inline-flex;gap:4px;margin:0 10px 0 0;color:var(--ink)"><input type="checkbox" style="width:auto" data-ch="${esc(c.id)}" ${s.chars.includes(c.id) ? 'checked' : ''}>${esc(c.name)}</label>`).join('') || '—'}</div>
       <details><summary>Görsel ve hareket tarifi (İngilizce)</summary><label>Plan</label><input data-k="shot" value="${esc(s.shot)}"><label>İlk kare</label><textarea data-k="image_en" rows="4">${esc(s.image_en)}</textarea><label>Hareket</label><textarea data-k="motion_en" rows="2">${esc(s.motion_en)}</textarea></details>
     </div></div>`).join('')}</div>
-    <div class="card" style="margin-top:14px"><h3>Claude'a düzeltme yaptır</h3><textarea id="fb" rows="2" placeholder="Örnek: Daha fazla yakın plan olsun; 5. sahneyi çıkar; sona bayrak dalgalanan bir kapanış ekle."></textarea><div style="margin-top:8px"><button id="regen" ${working() ? 'disabled' : ''}>Düzeltmeyle yeniden yaz</button></div></div>
-    <p class="dim small">Video üretimi tahmini maliyeti: ≈ $${p.video_estimate.toFixed(2)} (${esc(p.video_model.split('/').slice(1, 3).join(' '))}). Görseller sahne başı ≈ $0,08.</p>
+    <div class="card" style="margin-top:14px${p.opts.ready ? ';display:none' : ''}"><h3>Claude'a düzeltme yaptır</h3><textarea id="fb" rows="2" placeholder="Örnek: Daha fazla yakın plan olsun; 5. sahneyi çıkar; sona bayrak dalgalanan bir kapanış ekle."></textarea><div style="margin-top:8px"><button id="regen" ${working() ? 'disabled' : ''}>Düzeltmeyle yeniden yaz</button></div></div>
+    <p class="dim small"${p.opts.ready ? ' hidden' : ''}>Video üretimi tahmini maliyeti: ≈ $${p.video_estimate.toFixed(2)} (${esc(p.video_model.split('/').slice(1, 3).join(' '))}). Görseller sahne başı ≈ $0,08.</p>
     ${bar(`<button id="save" ${working() ? 'disabled' : ''}>Değişiklikleri kaydet</button>`)}`;
     const collect = () => ({ action: 'save', scenes: sc.map((s, i) => { const box = el.querySelector(`[data-i="${i}"]`); const o = { n: s.n }; box.querySelectorAll('[data-k]').forEach(x => o[x.dataset.k] = x.type === 'checkbox' ? x.checked : x.dataset.k === 'sec' ? +x.value : x.value); o.chars = [...box.querySelectorAll('[data-ch]')].filter(x => x.checked).map(x => x.dataset.ch); return o; }) });
     $('#save').onclick = () => act(collect(), 'Kaydedildi');
@@ -377,14 +407,17 @@ const STAGE_VIEW = {
   },
 
   frames(p, el) {
-    el.innerHTML = `<p class="mute">Her sahnenin ilk karesi. Videolar bu karelerden üretilecek; beğenmediğinizi tarifini düzeltip yeniden üretin.</p>
-    <div class="grid">${(p.scenes || []).map(s => `<div class="card media"><div class="vis"><span class="n">${s.n}</span>${s.card ? `<div class="ph" style="background:#000;color:#fff;text-align:center;padding:10px">${esc(s.overlay || 'Siyah kart')}</div>` : s.image ? `<img src="${esc(s.image)}" loading="lazy">` : `<div class="ph">${s.status === 'working' ? '<div class="spin" style="margin:auto"></div>' : 'Bekliyor'}</div>`}</div>
-      <div class="bd"><div class="small">${esc(s.what)}</div>${p.opts && p.opts.source_audio && s.narration ? `<div class="small" style="margin-top:4px;color:var(--gold)">🎙 “${esc(s.narration)}”</div>` : ''}${s.overlay ? `<div class="dim small">Yazı: ${esc(s.overlay)}</div>` : ''}${s.error ? `<div class="err">${esc(s.error)}</div>` : ''}
-      <details style="margin-top:8px"><summary>Düzelt / yeniden üret</summary><textarea rows="2" data-fix="${s.n}" placeholder="Ne değişsin? Türkçe yazın. Örn: gözlüğü çıkar, saçı daha kısa olsun, bayraklar Türk bayrağı olsun"></textarea><div class="row tight" style="margin-top:6px"><button class="small gold" data-fixgo="${s.n}" ${working() ? 'disabled' : ''}>Düzelt</button><button class="small" data-redo="${s.n}" ${working() ? 'disabled' : ''}>Baştan yeniden üret</button></div><details style="margin-top:6px"><summary class="dim small">Teknik tarif (İngilizce, isteğe bağlı)</summary><textarea rows="5" data-pr="${s.n}">${esc(s.image_en)}</textarea></details></details></div></div>`).join('')}</div>
+    const rd = !!p.opts.ready;
+    el.innerHTML = `<p class="mute">${rd ? 'Her plana kendi klibinizi (MP4) ya da görselinizi yükleyin. Klip planın süresine göre kesilir; anlatım klipten uzunsa son kare bekletilir. Görsel durağan kare olarak kamera kaydırmasıyla gösterilir.' : 'Her sahnenin ilk karesi. Videolar bu karelerden üretilecek; beğenmediğinizi tarifini düzeltip yeniden üretin ya da kendi görselinizi/klibinizi yükleyin.'}</p>
+    <div class="grid">${(p.scenes || []).map(s => `<div class="card media"><div class="vis"><span class="n">${s.n}</span>${s.card ? `<div class="ph" style="background:#000;color:#fff;text-align:center;padding:10px">${esc(s.overlay || 'Siyah kart')}</div>` : s.video && s.upload === 'video' ? `<video src="${esc(s.video)}" controls muted loop playsinline preload="metadata"></video>` : s.image ? `<img src="${esc(s.image)}" loading="lazy">` : `<div class="ph">${s.status === 'working' ? '<div class="spin" style="margin:auto"></div>' : rd ? 'Klip ya da görsel yükleyin' : 'Bekliyor'}</div>`}</div>
+      <div class="bd"><div class="small">${rd ? `<b>${s.sec} sn</b> · ` : ''}${esc(s.what)}</div>${(p.opts && p.opts.source_audio) || rd ? (s.narration ? `<div class="small" style="margin-top:4px;color:var(--gold)">🎙 “${esc(s.narration)}”</div>` : '') : ''}${s.overlay ? `<div class="dim small">Yazı: ${esc(s.overlay)}</div>` : ''}${s.error ? `<div class="err">${esc(s.error)}</div>` : ''}
+      ${mediaUp(s)}
+      <details style="margin-top:8px${rd ? ';display:none' : ''}"><summary>Düzelt / yeniden üret</summary><textarea rows="2" data-fix="${s.n}" placeholder="Ne değişsin? Türkçe yazın. Örn: gözlüğü çıkar, saçı daha kısa olsun, bayraklar Türk bayrağı olsun"></textarea><div class="row tight" style="margin-top:6px"><button class="small gold" data-fixgo="${s.n}" ${working() ? 'disabled' : ''}>Düzelt</button><button class="small" data-redo="${s.n}" ${working() ? 'disabled' : ''}>Baştan yeniden üret</button></div><details style="margin-top:6px"><summary class="dim small">Teknik tarif (İngilizce, isteğe bağlı)</summary><textarea rows="5" data-pr="${s.n}">${esc(s.image_en)}</textarea></details></details></div></div>`).join('')}</div>
     ${bar(itemErrors(p) ? `<button onclick="act({action:'retry'})">Eksikleri tamamla</button>` : '')}`;
     el.querySelectorAll('[data-fixgo]').forEach(b => b.onclick = () => { const t = el.querySelector(`[data-fix="${b.dataset.fixgo}"]`).value.trim(); if (!t) return alert('Önce ne değişeceğini yazın.'); act({ action: 'redo', kind: 'frame', id: +b.dataset.fixgo, fix: t }, 'Düzeltiliyor…'); });
     el.querySelectorAll('[data-redo]').forEach(b => b.onclick = () => act({ action: 'redo', kind: 'frame', id: +b.dataset.redo, prompt: el.querySelector(`[data-pr="${b.dataset.redo}"]`).value }, 'Yeniden üretiliyor…'));
-    bindApprove(() => { const miss = (p.scenes || []).filter(s => !s.card && !s.image); return !miss.length || confirm(`${miss.length} sahnenin karesi yok (sahne ${miss.slice(0, 8).map(s => s.n).join(', ')}${miss.length > 8 ? '…' : ''}). Bu sahnelerin videosu üretilemez. Yine de devam edilsin mi?`); });
+    bindMediaUp(p, el);
+    bindApprove(() => { const miss = (p.scenes || []).filter(s => !s.card && !s.image && !s.video); if (rd && miss.length) { toast(`${miss.length} plana henüz klip ya da görsel yüklenmedi (plan ${miss.slice(0, 8).map(s => s.n).join(', ')})`, true); return false; } return !miss.length || confirm(`${miss.length} sahnenin karesi yok (sahne ${miss.slice(0, 8).map(s => s.n).join(', ')}${miss.length > 8 ? '…' : ''}). Bu sahnelerin videosu üretilemez. Yine de devam edilsin mi?`); });
   },
 
   audio(p, el) {
@@ -397,14 +430,14 @@ const STAGE_VIEW = {
       <details><summary>Tarifi düzelt / yeniden üret</summary><input data-fxp="${s.n}" value="${esc(s.sfx_en)}"><button class="small" data-fx="${s.n}" style="margin-top:6px" ${working() ? 'disabled' : ''}>Yeniden üret</button></details></div></div>`).join('')}</div>` : ''}
     ${p.opts.narration ? `<h2 style="margin-top:20px">Seslendirme</h2><div class="stack">${(p.scenes || []).filter(s => s.narration).map(s => `<div class="card sc"><div class="num">${s.n}</div><div><div class="dim small">${esc(speakerName(p, s.speaker))}</div><div class="small">${esc(s.narration)}</div>${s.voice ? `<audio controls src="${esc(s.voice)}"></audio><div class="dim small">${s.voice_sec} sn${s.sec === 10 ? ' · sahne 10 sn' : ''}</div>` : s.status === 'working' ? '<div class="spin"></div>' : ''}${s.error ? `<div class="err">${esc(s.error)}</div>` : ''}
       <details><summary>Metni düzelt / yeniden seslendir</summary><textarea rows="2" data-pr="${s.n}">${esc(s.narration)}</textarea><button class="small" data-redo="${s.n}" style="margin-top:6px" ${working() ? 'disabled' : ''}>Yeniden seslendir</button></details></div></div>`).join('')}</div>` : ''}
-    <p class="dim small" style="margin-top:16px">Sıradaki adım video klip üretimi: tahmini ≈ $${p.video_estimate.toFixed(2)} (fal.ai bakiyenizden düşer).</p>
-    ${bar(itemErrors(p) ? `<button onclick="act({action:'retry'})">Eksikleri tamamla</button>` : '', 'Onayla ve videoları üret →')}`;
+    ${p.opts.ready ? '' : `<p class="dim small" style="margin-top:16px">Sıradaki adım video klip üretimi: tahmini ≈ $${p.video_estimate.toFixed(2)} (fal.ai bakiyenizden düşer).</p>`}
+    ${bar(itemErrors(p) ? `<button onclick="act({action:'retry'})">Eksikleri tamamla</button>` : '', p.opts.ready ? 'Onayla ve kurguya geç →' : 'Onayla ve videoları üret →')}`;
     $('#remusic').onclick = () => act({ action: 'music', prompt: $('#mp').value }, 'Müzik yeniden besteleniyor…');
     $('#nomusic').onclick = () => act({ action: 'nomusic' }, 'Müziksiz devam edilecek');
     $('#up').onchange = async e => { const f = e.target.files[0]; if (!f) return; toast('Yükleniyor…'); const r = await fetch(`/api/sinema/projects/${p.id}/music`, { method: 'POST', headers: { 'Content-Type': f.type || 'audio/mpeg' }, body: f }); if (r.ok) { toast('Müzik yüklendi'); projectView(p.id, true); } else toast('Yüklenemedi', true); };
     el.querySelectorAll('[data-redo]').forEach(b => b.onclick = () => act({ action: 'redo', kind: 'voice', id: +b.dataset.redo, prompt: el.querySelector(`[data-pr="${b.dataset.redo}"]`).value }, 'Yeniden seslendiriliyor…'));
     el.querySelectorAll('[data-fx]').forEach(b => b.onclick = () => act({ action: 'redo', kind: 'sfx', id: +b.dataset.fx, prompt: el.querySelector(`[data-fxp="${b.dataset.fx}"]`).value }, 'Ses efekti yeniden üretiliyor…'));
-    bindApprove(() => confirm(`Video klipler üretilecek (tahmini ≈ $${p.video_estimate.toFixed(2)}). Devam edilsin mi?`));
+    bindApprove(() => p.opts.ready || confirm(`Video klipler üretilecek (tahmini ≈ $${p.video_estimate.toFixed(2)}). Devam edilsin mi?`));
   },
 
   videos(p, el) {
@@ -413,9 +446,11 @@ const STAGE_VIEW = {
     ${lipTodo.length ? `<div class="card" style="margin-bottom:12px"><b>Dudak senkronu</b> <span class="dim small">— karakterin konuştuğu ${lipTodo.length} sahnede ağız hareketi sese göre yeniden işlenir (≈ $${(lipTodo.length * 0.07).toFixed(2)}).</span><div style="margin-top:8px"><button class="small gold" id="lipgo" ${working() ? 'disabled' : ''}>Konuşan sahnelere uygula</button></div></div>` : ''}
     <div class="grid">${(p.scenes || []).map(s => `<div class="card media"><div class="vis"><span class="n">${s.n}</span>${s.card ? `<div class="ph" style="background:#000;color:#fff;text-align:center;padding:10px">${esc(s.overlay || 'Siyah kart')}</div>` : s.still && !s.video ? `<div style="position:relative"><img src="${esc(s.image || '')}" style="width:100%;display:block"><span class="dim small" style="position:absolute;left:6px;bottom:6px;background:#000a;padding:2px 6px;border-radius:6px">Durağan kare</span></div>` : s.video ? `<video src="${esc(s.video)}" controls muted loop playsinline preload="metadata" poster="${esc(s.image || '')}"></video>` : s.image ? `<img src="${esc(s.image)}" style="opacity:.45">${s.status === 'working' ? '<div class="spin" style="position:absolute"></div>' : ''}` : '<div class="ph">Kare yok</div>'}</div>
       <div class="bd"><div class="small">${esc(s.what)}</div>${s.error ? `<div class="err">${esc(s.error)}</div>` : ''}${s.lipsync ? '<div class="dim small">🗣 Dudak senkronlu</div>' : ''}${s.lip_note ? `<div class="dim small">⚠ ${esc(s.lip_note)}</div>` : ''}
+      ${mediaUp(s)}
       <details style="margin-top:6px"><summary>Hareketi düzelt / yeniden üret</summary><textarea rows="3" data-pr="${s.n}">${esc(s.motion_en)}</textarea><button class="small" data-redo="${s.n}" style="margin-top:6px" ${working() ? 'disabled' : ''}>Yeniden üret</button></details></div></div>`).join('')}</div>
     ${bar(itemErrors(p) ? `<button onclick="act({action:'retry'})">Eksikleri tamamla</button>` : '', 'Onayla ve kurguya geç →')}`;
     el.querySelectorAll('video').forEach(v => { v.onmouseenter = () => v.play().catch(() => {}); v.onmouseleave = () => v.pause(); });
+    bindMediaUp(p, el);
     const lg = $('#lipgo'); if (lg) lg.onclick = () => act({ action: 'lipsync' }, 'Dudak senkronu başlatıldı');
     el.querySelectorAll('[data-redo]').forEach(b => b.onclick = () => act({ action: 'redo', kind: 'video', id: +b.dataset.redo, prompt: el.querySelector(`[data-pr="${b.dataset.redo}"]`).value }, 'Yeniden üretiliyor…'));
     bindApprove();
