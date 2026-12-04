@@ -216,10 +216,11 @@ async function mekanAjani(p, el, collect, extra) {
   const noKey = `mekan-hayir-${p.id}`; let no = []; try { no = JSON.parse(sessionStorage.getItem(noKey) || '[]'); } catch (e) {}
   const head = `<h3>Mekân ajanı</h3><div class="mute small">Filmdeki tarihî mekânlar için filmin yılına yakın, serbest lisanslı dönem gravürü, tablo ve haritalarını Wikimedia Commons'tan arar. Seçtiğiniz görsel filmin mekânı olur: sahne kareleri bu mekânın görüntüsü temel alınarak filmin tarzında çizilir.</div>
     ${pl.length ? `<div class="row tight" style="gap:10px;flex-wrap:wrap;margin-top:8px">${pl.map(m => `<div style="width:130px"><img src="${esc(m.url || '')}" style="width:130px;height:86px;object-fit:cover;border-radius:6px"><div class="small">${esc(m.id)} · ${esc(m.name)}</div>${m.source ? `<div class="dim" style="font-size:11px">${esc(m.source.artist || '')}${m.source.date ? ', ' + esc(m.source.date) : ''}</div>` : ''}<button class="small" type="button" data-mdel="${esc(m.id)}">Kaldır</button></div>`).join('')}</div>` : ''}
-    <div class="row tight" style="margin-top:10px"><input id="mekanQ" placeholder="Başka bir mekân ara (ör. Akka surları, Ebukır koyu)" value="${esc(extra || '')}"><button class="small" type="button" id="mekanGo" style="flex:0 0 auto">Ara</button></div><div id="mekanList" style="margin-top:8px"></div>`;
+    <div class="row tight" style="margin-top:10px"><input id="mekanQ" placeholder="Başka bir mekân ara (ör. Akka surları, Ebukır koyu)" value="${esc(extra || '')}"><button class="small" type="button" id="mekanGo" style="flex:0 0 auto">Ara</button><label class="btn small" style="margin:0;flex:0 0 auto;color:var(--ink)">Kendi görselimi yükle<input type="file" accept="image/jpeg,image/png,image/webp" id="mekanUp" hidden></label></div><div class="dim small" style="margin-top:4px">Kendi görselini yüklerken mekânın adını arama kutusuna yaz. Doğru dönem görselini sen bulduysan onu kullan; kullanım hakkına dikkat et.</div><div id="mekanList" style="margin-top:8px"></div>`;
   box.innerHTML = head;
   const bindTop = () => {
     box.querySelector('#mekanGo').onclick = () => { const v = box.querySelector('#mekanQ').value.trim(); if (v) mekanAjani(p, el, collect, v); };
+    box.querySelector('#mekanUp').onchange = e => { const f = e.target.files[0]; if (!f) return; const name = box.querySelector('#mekanQ').value.trim(); if (!name) { e.target.value = ''; return toast('Önce arama kutusuna mekânın adını yazın', true); } mekanYukle(p, collect, f, name); };
     box.querySelectorAll('[data-mdel]').forEach(b => b.onclick = async () => { try { await api(`/projects/${p.id}/mekan/${b.dataset.mdel}`, { method: 'DELETE' }); toast('Mekân kaldırıldı'); projectView(p.id, true); } catch (e) { toast(e.message, true); } });
   };
   bindTop();
@@ -235,7 +236,8 @@ async function mekanAjani(p, el, collect, extra) {
     <div class="row tight" style="flex-wrap:wrap;gap:10px;margin-top:6px">${it.candidates.map((c, i) => `<div style="width:150px"><a href="${esc(c.page)}" target="_blank" rel="noopener"><img src="${esc(c.thumb)}" loading="lazy" style="width:150px;height:100px;object-fit:cover;border-radius:6px"></a>
       <div class="dim" style="font-size:11.5px;line-height:1.3;margin:4px 0">${esc(c.artist || 'Sanatçı bilinmiyor')}${c.date ? ', ' + esc(c.date) : ''}${c.map ? ' · <b>harita</b>' : ''}<br>${esc(c.license)}</div>
       <button class="small" type="button" data-mk="${k}:${i}">Bunu kullan</button></div>`).join('')}</div>
-    <div style="margin-top:6px"><button class="small" type="button" data-mno="${k}">Hayır, kullanma</button></div>`}</div>`).join('');
+    <div style="margin-top:6px"><button class="small" type="button" data-mno="${k}">Hayır, kullanma</button></div>`}
+    <div style="margin-top:6px"><label class="btn small" style="margin:0;color:var(--ink)">${it.status === 'bulundu' ? 'Hiçbiri doğru değil, kendi görselimi yükle' : 'Kendi görselimi yükle'}<input type="file" accept="image/jpeg,image/png,image/webp" data-mup="${k}" hidden></label></div></div>`).join('');
   list.querySelectorAll('[data-mk]').forEach(b => b.onclick = async () => {
     const [k, i] = b.dataset.mk.split(':').map(Number); const it = items[k], c = it.candidates[i];
     try {
@@ -245,6 +247,7 @@ async function mekanAjani(p, el, collect, extra) {
       toast('Mekân eklendi; sahne planı bu mekânı kullanacak'); projectView(p.id, true);
     } catch (e) { toast(e.message, true); }
   });
+  list.querySelectorAll('[data-mup]').forEach(inp => inp.onchange = e => { const f = e.target.files[0]; if (f) mekanYukle(p, collect, f, items[+inp.dataset.mup].name); });
   list.querySelectorAll('[data-mno]').forEach(b => b.onclick = () => { no.push(items[+b.dataset.mno].name); try { sessionStorage.setItem(noKey, JSON.stringify(no)); } catch (e) {} b.closest('div[style]').parentElement.remove(); });
 }
 
@@ -255,6 +258,17 @@ function subsBox(p) {
   return `<div class="card"><b>Altyazı (SRT)</b> <span class="dim small">— YouTube Studio → Altyazılar'a dil dil yüklenir; uluslararası izleyici için İngilizce ve Arapça. Zamanlar kurgudan alınır.</span>
     <div class="row tight" style="flex-wrap:wrap;gap:8px;margin-top:8px">${Object.entries(SUB_LANG).map(([k, n]) => { const x = subs[k] || {};
       return `<div style="min-width:150px">${x.url ? `<a class="btn small" href="${esc(x.url)}" download="${esc((p.title || 'film').replace(/[^\wığüşöçİĞÜŞÖÇ -]/g, ''))}.${k}.srt" target="_blank">⬇ ${n}</a> ` : ''}${x.working ? `<span class="dim small"><span class="spin" style="display:inline-block;width:12px;height:12px;vertical-align:middle"></span> ${n} hazırlanıyor…</span>` : `<button class="small" data-sub="${k}">${x.url ? 'Yeniden' : n + ' hazırla'}</button>`}${x.error ? `<div class="err small">${esc(x.error)}</div>` : ''}</div>`; }).join('')}</div></div>`;
+}
+
+// Kullanıcının bulduğu mekân görselini yükleyip filmin mekânlarına ekler
+async function mekanYukle(p, collect, f, name) {
+  try {
+    toast('Mekân görseli yükleniyor…');
+    if (collect) await api(`/projects/${p.id}/action`, { method: 'POST', body: collect() });
+    const r = await api('/upload', { method: 'POST', body: f, headers: { 'Content-Type': f.type || 'image/jpeg' } });
+    await api(`/projects/${p.id}/mekan-ekle`, { method: 'POST', body: { path: r.path, name, desc: name } });
+    toast('Mekân eklendi'); projectView(p.id, true);
+  } catch (e) { toast(e.message, true); }
 }
 
 async function portreAjani(p, el, collect) {
