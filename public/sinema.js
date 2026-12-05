@@ -16,6 +16,20 @@ function bindMediaUp(p, el) {
     catch (er) { toast(er.message, true); }
   });
 }
+// Doğrulama ajanı sonuçları: her bilgi için hüküm, açıklama, düzeltme ve kaynaklar
+function factBox(p) {
+  const s = p.script || {}, fc = p.opts.factcheck, checks = s.check || [];
+  if (!checks.length && !fc) return '';
+  const B = { dogru: ['✓ Doğru', '#3f9d5a'], kismen: ['≈ Kısmen doğru', '#d9a13b'], yanlis: ['✗ Yanlış', '#d0584f'], belirsiz: ['? Belirsiz', '#8a8a8a'] };
+  const row = x => { const [t, c] = B[x.verdict] || B.belirsiz; return `<li style="margin-bottom:8px"><div>${esc(x.claim)}</div><div class="small"><b style="color:${c}">${t}</b>${x.note ? ' — ' + esc(x.note) : ''}</div>${x.fix ? `<div class="small" style="color:var(--gold)">Öneri: ${esc(x.fix)}</div>` : ''}${(x.sources || []).length ? `<div class="dim small">${x.sources.map(u => `<a href="${esc(u.url)}" target="_blank" rel="noopener">${esc(u.title)}</a>`).join(' · ')}</div>` : ''}</li>`; };
+  if (!fc || fc.error) return `<div class="warn"><b>Doğrulanması gereken bilgiler:</b><ul style="margin:6px 0 0;padding-left:18px">${checks.map(c => `<li>${esc(c)}</li>`).join('')}</ul>${fc && fc.error ? `<div class="err small">Doğrulama ajanı çalışamadı: ${esc(fc.error)}</div>` : ''}<div class="row tight" style="margin-top:8px"><button class="small" id="fcGo" type="button">🔎 Doğrulama ajanını çalıştır</button></div></div>`;
+  const all = [...(fc.items || []), ...(fc.extra || [])], bad = all.filter(x => x.verdict !== 'dogru');
+  const cnt = k => all.filter(x => x.verdict === k).length;
+  return `<div class="warn"><b>🔎 Doğrulama ajanı</b> <span class="small">${cnt('dogru')} doğru · ${cnt('kismen')} kısmen · ${cnt('yanlis')} yanlış · ${cnt('belirsiz')} belirsiz</span>
+    <ul style="margin:8px 0 0;padding-left:18px">${(fc.items || []).map(row).join('')}</ul>
+    ${(fc.extra || []).length ? `<div class="small" style="margin-top:6px"><b>Listede olmayan, ajanın bulduğu hatalar:</b></div><ul style="margin:6px 0 0;padding-left:18px">${fc.extra.map(row).join('')}</ul>` : ''}
+    <div class="row tight" style="margin-top:8px;flex-wrap:wrap;gap:8px">${bad.some(x => x.fix || x.note) ? `<button class="small gold" id="fcFix" type="button">Bulguları senaryoya işlet</button>` : ''}<button class="small" id="fcGo" type="button">Yeniden doğrula</button></div></div>`;
+}
 function monoInfo(m) { const w = (m || []).map(x => x.text || '').join(' ').split(/\s+/).filter(Boolean).length; return w ? `<b>${w} kelime ≈ ${Math.round(w / 2.1)} sn</b>` : ''; }
 // Filmde konuşanlar: anlatıcı + sözü olan karakterler (radyo hariç); filme özel ses ve varsayılan açıklaması
 function speakersOf(p) {
@@ -344,7 +358,7 @@ const STAGE_VIEW = {
         <div class="row"><div><label>Açılış yazısı</label><input data-o="main" value="${esc(s.opening && s.opening.main)}"></div><div><label>Alt satır</label><input data-o="sub" value="${esc(s.opening && s.opening.sub)}"></div></div>
         <div><label>Bölümler</label>${(s.beats || []).map((b, i) => `<div class="small"><b>${i + 1}. ${esc(b.name)}</b> — <span class="mute">${esc(b.summary)}</span></div>`).join('')}</div>
         <details><summary>Görsel stil ve müzik tarifi (İngilizce, yapay zekâ için)</summary><label>Görsel stil</label><textarea data-s="look" rows="2">${esc(s.look)}</textarea><label>Müzik</label><textarea data-s="music" rows="2">${esc(s.music)}</textarea></details>
-        ${(s.check || []).length ? `<div class="warn"><b>Doğrulamanız önerilen bilgiler:</b><ul style="margin:6px 0 0;padding-left:18px">${s.check.map(c => `<li>${esc(c)}</li>`).join('')}</ul></div>` : ''}
+        ${factBox(p)}
       </div>
       <div class="stack"><h2>Karakterler</h2>${(p.characters || []).map((c, i) => `<div class="card" data-c="${i}">
         <div class="row"><div><label>Ad</label><input data-k="name" value="${esc(c.name)}"></div><div><label>Rol</label><input data-k="role" value="${esc(c.role)}"></div></div>
@@ -384,6 +398,8 @@ const STAGE_VIEW = {
       $('#mvSave').onclick = () => act({ action: 'voices', narrator: $('#mvSel').value }, 'Anlatıcı sesi seçildi');
     }
     bindApprove(async () => { await api(`/projects/${p.id}/action`, { method: 'POST', body: collect() }); if ($('#mono') && $('#mono').value !== monoOrig) await api(`/projects/${p.id}/action`, { method: 'POST', body: { action: 'monologue', text: $('#mono').value } }); });
+    const fcGo = $('#fcGo'); if (fcGo) fcGo.onclick = () => act({ action: 'factcheck' }, 'Doğrulama ajanı başladı (3–8 dk)');
+    const fcFix = $('#fcFix'); if (fcFix) fcFix.onclick = () => { if (confirm('Claude senaryoyu yalnız bu bulgulara göre düzeltecek. Devam edilsin mi?')) act({ action: 'factfix' }, 'Claude düzeltmeleri işliyor…'); };
     portreAjani(p, el, collect);
     mekanAjani(p, el, collect);
   },
