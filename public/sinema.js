@@ -16,6 +16,7 @@ function bindMediaUp(p, el) {
     catch (er) { toast(er.message, true); }
   });
 }
+function monoInfo(m) { const w = (m || []).map(x => x.text || '').join(' ').split(/\s+/).filter(Boolean).length; return w ? `<b>${w} kelime ≈ ${Math.round(w / 2.1)} sn</b>` : ''; }
 // Filmde konuşanlar: anlatıcı + sözü olan karakterler (radyo hariç); filme özel ses ve varsayılan açıklaması
 function speakersOf(p) {
   const cnt = {}; (p.scenes || []).filter(s => (s.narration || '').trim()).forEach(s => { const c = (p.characters || []).find(c => c.id === s.speaker); const k = s.speaker === 'radyo' ? null : c ? c.id : 'anlatici'; if (k) cnt[k] = (cnt[k] || 0) + 1; });
@@ -88,7 +89,8 @@ async function loadLookSamples() {
 function newView() {
   app.innerHTML = `<h1>Yeni film</h1><p class="mute">Sadece konuyu yazın. Senaryo, karakterler, sahne planı, görseller, videolar, müzik ve kurgu sırayla hazırlanır; her aşamada onayınız istenir (isterseniz tam otomatik).</p>
   <form class="card" id="f" style="max-width:760px">
-    <label data-keep>Kaynak</label>${chipGroup('src', [['konu', 'Konudan yaz (senaryoyu Claude yazar)'], ['ses', 'Ses kaydından (anlatımı canlandır)'], ['hazir', 'Hazır senaryo (kendi planlarım ve kliplerim)']], 'konu')}
+    <label data-keep>Kaynak</label>${chipGroup('src', [['konu', 'Konudan yaz (senaryoyu Claude yazar)'], ['ses', 'Ses kaydından (anlatımı canlandır)'], ['anlatici', 'Anlatıcı önce (önce anlatım ve ses, kurgu sese göre)'], ['hazir', 'Hazır senaryo (kendi planlarım ve kliplerim)']], 'konu')}
+    <div id="nkBox" style="display:none;margin-bottom:10px"><label>Anlatıcı</label>${chipGroup('nkind', [['tanik', 'Olayın tanığı (birinci ağızdan: "Adım Ömer, Beyazıt\'ta kaşıkçıyım…")'], ['belgesel', 'Belgesel dış ses (üçüncü ağızdan)']], 'tanik')}<div class="dim small">Claude önce filmin tamamını tek parça anlatım olarak yazar; onayladığınızda anlatım tek seferde seslendirilir, sahneler ve kesmeler bu sese göre kurulur.</div></div>
     <div id="readyBox" data-keep style="display:none;margin-bottom:10px"><div class="dim small" style="margin-bottom:6px">Planları kendiniz yazın; Claude senaryo yazmaz, görüntü ya da video üretilmez. Her satır bir plan, alanlar <b>|</b> ile ayrılır: süre, <b>KART</b> (siyah ekran) ya da <b>DURAĞAN</b> (görsel + kamera kaydırması), ne göründüğü, <b>Anlatım:</b>, <b>Ses:</b> (efekt, İngilizce), <b>Yazı:</b> (ekran yazısı, <b>//</b> yeni satır), <b>Damga:</b> (sol üstte zaman/yer, ör. <i>15 HAZİRAN 1826 · ŞAFAK // Etmeydanı</i>). <b>Müzik:</b> satırı müzik tarifidir. Film oluşunca her plana kendi klibinizi (MP4) ya da görselinizi yüklersiniz; anlatım, efekt, müzik ve kurguyu stüdyo yapar.</div>
       <textarea id="readyText" rows="12" placeholder="Müzik: Cinematic historical trailer, low strings and war drums, building tension
 4 sn | KART | Ses: distant cannon shot and waves
@@ -133,7 +135,7 @@ function newView() {
     if (h) { $('#topicLbl').textContent = 'Film adı'; $('#topic').rows = 1; $('#goHint').textContent = 'Film plan listesiyle açılır; sonra her plana klip ya da görsel yüklersiniz.'; }
     else { $('#topic').rows = 4; $('#goHint').textContent = 'İlk adımda Claude senaryoyu yazar (1–3 dk).'; }
   };
-  const srcSync = () => { const r = chipVal('src') === 'ses'; $('#srcBox').style.display = r ? '' : 'none'; $('#topicLbl').textContent = r ? 'Kısa açıklama (isteğe bağlı: kim anlatıyor, nerede geçiyor)' : 'Konu / anlatılacak olay'; document.querySelectorAll('[data-chips="duration"],[data-chips="tempo"]').forEach(x => { x.style.opacity = r ? .4 : 1; x.style.pointerEvents = r ? 'none' : ''; }); };
+  const srcSync = () => { if ($('#nkBox')) $('#nkBox').style.display = chipVal('src') === 'anlatici' ? '' : 'none'; const r = chipVal('src') === 'ses'; $('#srcBox').style.display = r ? '' : 'none'; $('#topicLbl').textContent = r ? 'Kısa açıklama (isteğe bağlı: kim anlatıyor, nerede geçiyor)' : 'Konu / anlatılacak olay'; document.querySelectorAll('[data-chips="duration"],[data-chips="tempo"]').forEach(x => { x.style.opacity = r ? .4 : 1; x.style.pointerEvents = r ? 'none' : ''; }); };
   document.querySelector('[data-chips="src"]').addEventListener('click', () => setTimeout(() => { readySync(); srcSync(); if (chipVal('src') === 'hazir') readySync(); }));
   let placeFiles = [];
   const drawPlaces = () => { $('#placeList').innerHTML = placeFiles.map((f, i) => `<div class="card" style="display:flex;gap:10px;align-items:flex-start;padding:10px"><img src="${f.url}" style="width:110px;height:74px;object-fit:cover;border-radius:6px">
@@ -172,7 +174,7 @@ function newView() {
         toast(`Kayıt yükleniyor (${(f.size / 1048576).toFixed(1)} MB)…`);
         const r = await api('/upload', { method: 'POST', body: f, headers: { 'Content-Type': f.type || 'audio/mpeg' } }); source_audio = r.path;
       }
-      const p = await api('/projects', { method: 'POST', body: { source_audio, music: $('#srcMusic').checked, cast, places, from_id: $('#fromId').value || null, from_chars: [...document.querySelectorAll('[data-fc]:checked')].map(x => x.dataset.fc), topic: $('#topic').value, duration: +chipVal('duration'), aspect: chipVal('aspect'), tone: chipVal('tone'), narration: $('#narration').checked, bridge: $('#bridge').checked, tempo: chipVal('tempo'), look: chipVal('look'), motion: chipVal('motion'), notes: $('#notes').value, auto: $('#auto').checked } });
+      const p = await api('/projects', { method: 'POST', body: { source_audio, music: $('#srcMusic').checked, cast, places, from_id: $('#fromId').value || null, from_chars: [...document.querySelectorAll('[data-fc]:checked')].map(x => x.dataset.fc), topic: $('#topic').value, duration: +chipVal('duration'), aspect: chipVal('aspect'), tone: chipVal('tone'), voice_first: chipVal('src') === 'anlatici' ? chipVal('nkind') : null, narration: $('#narration').checked || chipVal('src') === 'anlatici', bridge: $('#bridge').checked, tempo: chipVal('tempo'), look: chipVal('look'), motion: chipVal('motion'), notes: $('#notes').value, auto: $('#auto').checked } });
       route('#/p/' + p.id);
     } catch (er) { toast(er.message, true); $('#go').disabled = false; }
   };
@@ -353,6 +355,11 @@ const STAGE_VIEW = {
         <div class="row tight" style="align-items:center;gap:8px;margin-top:6px">${c.src_ref_url ? `<img src="${esc(c.src_ref_url)}" style="width:54px;height:54px;object-fit:cover;border-radius:6px"><span class="dim small">${c.portrait ? `Dönem portresi: ${esc(c.portrait.artist || '')}${c.portrait.date ? ', ' + esc(c.portrait.date) : ''} · ${esc(c.portrait.license || '')} · <a href="${esc(c.portrait.page || '#')}" target="_blank" rel="noopener">Wikimedia Commons</a>` : 'Yüklenen referans: bu kişi filmin tarzında yeniden çizilecek'}</span>` : '<span class="dim small">İsterseniz bir fotoğraf ya da çizim yükleyin; karakter ona benzetilerek çizilir.</span>'}
           <label class="small" style="cursor:pointer;text-decoration:underline">${c.src_ref_url ? 'Değiştir' : 'Referans yükle'}<input type="file" accept="image/jpeg,image/png,image/webp" data-cref="${esc(c.id)}" style="display:none"></label>${c.src_ref_url ? `<button class="small" type="button" data-crx="${esc(c.id)}">Kaldır</button>` : ''}</div><div data-portre="${esc(c.id)}"></div></div>`).join('')}</div></div>
       <div class="card" style="margin-top:14px" id="mekanAjani"></div>
+      ${p.opts.voice_first ? `<div class="card" style="margin-top:14px"><h3>Anlatım — filmin sesi</h3><div class="dim small">Bu metin tek parça seslendirilir; sahneler ve kesmeler bu sese göre kurulur. Paragrafları boş satırla ayırın. ${monoInfo(s.monologue)}</div>
+        ${(s.monologue || []).some(m => m.stamp) ? `<div class="dim small" style="margin-top:6px">Damgalar: ${(s.monologue || []).filter(m => m.stamp).map(m => esc(String(m.stamp).replace(/\n/g, ' · '))).join(' | ')}</div>` : ''}
+        <textarea id="mono" rows="16" style="margin-top:8px">${esc((s.monologue || []).map(m => m.text).join('\n\n'))}</textarea>
+        <div class="row tight" style="margin-top:8px;flex-wrap:wrap;gap:8px"><button class="small" id="monoSave" type="button">Anlatımı kaydet</button></div>
+        <label style="margin-top:12px">Anlatıcı sesi</label><div class="row tight" style="flex-wrap:wrap;gap:8px"><select id="mvSel" style="flex:1;min-width:200px"><option value="${esc(p.opts.narrator_voice || '')}">${p.opts.narrator_voice ? 'Bu filme seçilen ses' : 'Ayarlardaki varsayılan / anlatıcı karakterinin türündeki ses'}</option></select><button class="small" id="mvPrev" type="button">▶ Örnek</button><button class="small" id="mvSave" type="button">Sesi seç</button></div><audio id="mvAudio" style="display:none"></audio></div>` : ''}
       <div class="card" style="margin-top:14px"><h3>Claude'a düzeltme yaptır</h3><textarea id="fb" rows="2" placeholder="Örnek: Zeybek sahnesini çıkar, karşılamaya Ankara'nın ileri gelenlerini ekle; daha az karakter olsun."></textarea>
       <div class="row tight" style="margin-top:8px"><button id="regen" ${working() ? 'disabled' : ''}>Düzeltmeyle yeniden yaz</button></div></div>
       ${bar(`<button id="save" ${working() ? 'disabled' : ''}>Değişiklikleri kaydet</button>`)}`;
@@ -367,7 +374,16 @@ const STAGE_VIEW = {
     el.querySelectorAll('[data-cref]').forEach(inp => inp.onchange = async () => { const f = inp.files[0]; if (!f) return;
       try { toast('Referans yükleniyor…'); const r = await api('/upload', { method: 'POST', body: f, headers: { 'Content-Type': f.type || 'image/jpeg' } }); await act({ action: 'charref', id: inp.dataset.cref, path: r.path }, 'Referans eklendi; karakter görseli bir sonraki adımda buna göre çizilecek'); } catch (e) { toast(e.message, true); } });
     el.querySelectorAll('[data-crx]').forEach(b => b.onclick = () => act({ action: 'charref', id: b.dataset.crx, path: null }, 'Referans kaldırıldı'));
-    bindApprove(async () => { await api(`/projects/${p.id}/action`, { method: 'POST', body: collect() }); });
+    const monoOrig = $('#mono') ? $('#mono').value : null;
+    if ($('#mono')) {
+      $('#mono').oninput = () => { const t = $('#mono').value; const w = t.split(/\s+/).filter(Boolean).length; $('#mono').title = `${w} kelime ≈ ${Math.round(w / 2.1)} sn`; };
+      $('#monoSave').onclick = () => act({ action: 'monologue', text: $('#mono').value }, 'Anlatım kaydedildi');
+      let VL = [];
+      api('/voices').then(v => { VL = v; const cur = p.opts.narrator_voice || ''; const G = { male: 'erkek', female: 'kadın' }; $('#mvSel').innerHTML = `<option value="" ${!cur ? 'selected' : ''}>— Ayarlardaki varsayılan / anlatıcı türündeki ses —</option>` + v.map(x => `<option value="${esc(x.id)}" ${x.id === cur ? 'selected' : ''}>${esc(x.name)}${x.labels.gender ? ' · ' + esc(G[x.labels.gender] || x.labels.gender) : ''}${x.labels.accent ? ' · ' + esc(x.labels.accent) : ''}</option>`).join(''); }).catch(() => {});
+      $('#mvPrev').onclick = () => { const v = VL.find(x => x.id === $('#mvSel').value); if (!v || !v.preview) return toast('Listeden bir ses seçin', true); const a = $('#mvAudio'); a.src = v.preview; a.play(); };
+      $('#mvSave').onclick = () => act({ action: 'voices', narrator: $('#mvSel').value }, 'Anlatıcı sesi seçildi');
+    }
+    bindApprove(async () => { await api(`/projects/${p.id}/action`, { method: 'POST', body: collect() }); if ($('#mono') && $('#mono').value !== monoOrig) await api(`/projects/${p.id}/action`, { method: 'POST', body: { action: 'monologue', text: $('#mono').value } }); });
     portreAjani(p, el, collect);
     mekanAjani(p, el, collect);
   },
@@ -392,6 +408,7 @@ const STAGE_VIEW = {
     const rec = !!(p.opts && p.opts.source_audio);
     const mmss = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
     el.innerHTML = `<p class="mute">${sc.length} sahne · ${rec ? `ses kaydı ${total} sn; her sahnenin süresi kayıttaki söze göre ayarlandı` : `yaklaşık ${total} sn ham görüntü`}. ${p.opts.ready ? 'Hazır senaryo: görüntü üretilmez; sonraki adımda her plana kendi klibinizi ya da görselinizi yüklersiniz.' : 'Her sahnede önce ilk kare fotoğraf olarak, sonra kısa video üretilir.'} Metinleri doğrudan düzenleyebilirsiniz.</p>
+    ${p.narration_url ? `<div class="card" style="margin-bottom:12px"><b>Anlatım (tek parça)</b> <span class="dim small">Sahneler bu sesin sözlerine göre kesildi. Metni ya da sesi değiştirmek için Senaryo aşamasına dönün.</span><audio controls src="${esc(p.narration_url)}" style="width:100%;margin-top:6px"></audio></div>` : ''}
     ${reviewBox(p)}<details class="card" style="margin-bottom:12px${p.opts.ready ? ';display:none' : ''}"><summary><b>Mekân ajanı</b> — dönem gravürü ya da tablosundan mekân ekle, sonra sahnelerde "Mekân"ı seç</summary><div id="mekanAjani"></div></details>
     <div class="stack">${sc.map((s, i) => `<div class="card sc" data-i="${i}"><div class="num">${s.n}</div><div>
       ${s.period_note ? `<div class="dim small" style="margin-bottom:6px">🧵 Kostüm ajanı düzeltti: ${esc(s.period_note)}</div>` : ''}
@@ -438,7 +455,8 @@ const STAGE_VIEW = {
       <div class="row tight"><label class="btn small" style="margin:0;color:var(--ink)">Kendi müziğimi yükle<input type="file" id="up" accept="audio/*" hidden></label><button class="small" id="nomusic" ${working() ? 'disabled' : ''}>Müziksiz devam</button></div></div>
     ${(p.scenes || []).some(s => s.sfx_en) ? `<h2 style="margin-top:20px">Ses efektleri</h2><div class="stack">${(p.scenes || []).filter(s => s.sfx_en).map(s => `<div class="card sc"><div class="num">${s.n}</div><div><div class="dim small">${esc(s.sfx_en)}</div>${s.sfx ? `<audio controls src="${esc(s.sfx)}"></audio>` : s.sfx_error ? `<div class="err">${esc(s.sfx_error)}</div>` : '<div class="dim small">Henüz yok</div>'}
       <details><summary>Tarifi düzelt / yeniden üret</summary><input data-fxp="${s.n}" value="${esc(s.sfx_en)}"><button class="small" data-fx="${s.n}" style="margin-top:6px" ${working() ? 'disabled' : ''}>Yeniden üret</button></details></div></div>`).join('')}</div>` : ''}
-    ${p.opts.narration ? `<div class="card" style="margin-top:20px" id="voiceBox"><b>Sesler</b> <span class="dim small">Anlatıcıyı ve konuşan karakterleri bu filmde başka seslerle deneyin. Yalnız sesi değişen planlar yeniden seslendirilir.</span>
+    ${p.narration_url ? `<div class="card" style="margin-top:20px"><b>Anlatım (tek parça)</b><audio controls src="${esc(p.narration_url)}" style="width:100%;margin-top:6px"></audio></div>` : ''}
+    ${p.opts.narration && !p.opts.voice_first ? `<div class="card" style="margin-top:20px" id="voiceBox"><b>Sesler</b> <span class="dim small">Anlatıcıyı ve konuşan karakterleri bu filmde başka seslerle deneyin. Yalnız sesi değişen planlar yeniden seslendirilir.</span>
       ${speakersOf(p).map(sp => `<div style="margin-top:10px"><div class="small"><b>${esc(sp.name)}</b> <span class="dim">· ${sp.lines} plan</span></div><div class="row tight" style="flex-wrap:wrap;gap:8px;margin-top:4px"><select data-vsel="${esc(sp.id)}" data-cur="${esc(sp.cur)}" style="flex:1;min-width:200px"><option value="${esc(sp.cur)}">${sp.cur ? 'Bu filme seçilen ses' : esc(sp.def)}</option></select><button class="small" type="button" data-vprev="${esc(sp.id)}">▶ Örnek</button></div></div>`).join('')}
       <div class="row tight" style="margin-top:12px"><button class="small gold" id="voicesGo" type="button">Değişen sesleri uygula ve yeniden seslendir</button></div>
       <audio id="narrAudio" style="display:none"></audio></div>
