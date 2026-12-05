@@ -16,6 +16,14 @@ function bindMediaUp(p, el) {
     catch (er) { toast(er.message, true); }
   });
 }
+// Filmde konuşanlar: anlatıcı + sözü olan karakterler (radyo hariç); filme özel ses ve varsayılan açıklaması
+function speakersOf(p) {
+  const cnt = {}; (p.scenes || []).filter(s => (s.narration || '').trim()).forEach(s => { const c = (p.characters || []).find(c => c.id === s.speaker); const k = s.speaker === 'radyo' ? null : c ? c.id : 'anlatici'; if (k) cnt[k] = (cnt[k] || 0) + 1; });
+  const out = [];
+  if (cnt.anlatici) out.push({ id: 'anlatici', name: 'Anlatıcı', lines: cnt.anlatici, cur: p.opts.narrator_voice || '', def: 'Ayarlardaki anlatıcı sesi' });
+  (p.characters || []).filter(c => cnt[c.id]).forEach(c => out.push({ id: c.id, name: c.name || c.id, lines: cnt[c.id], cur: ((p.opts.char_voices || {})[c.id]) || '', def: c.voice ? `Ayarlardaki “${c.voice}” sesi` : 'Anlatıcı sesi' }));
+  return out;
+}
 const speaksUI = s => !!(s.voice && s.speaker && s.speaker !== 'anlatici' && s.speaker !== 'radyo' && (s.chars || []).includes(s.speaker));
 async function api(path, opts = {}) {
   const r = await fetch('/api/sinema' + path, { ...opts, headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) }, body: opts.body && typeof opts.body !== 'string' && !(opts.body instanceof Blob) ? JSON.stringify(opts.body) : opts.body });
@@ -430,8 +438,9 @@ const STAGE_VIEW = {
       <div class="row tight"><label class="btn small" style="margin:0;color:var(--ink)">Kendi müziğimi yükle<input type="file" id="up" accept="audio/*" hidden></label><button class="small" id="nomusic" ${working() ? 'disabled' : ''}>Müziksiz devam</button></div></div>
     ${(p.scenes || []).some(s => s.sfx_en) ? `<h2 style="margin-top:20px">Ses efektleri</h2><div class="stack">${(p.scenes || []).filter(s => s.sfx_en).map(s => `<div class="card sc"><div class="num">${s.n}</div><div><div class="dim small">${esc(s.sfx_en)}</div>${s.sfx ? `<audio controls src="${esc(s.sfx)}"></audio>` : s.sfx_error ? `<div class="err">${esc(s.sfx_error)}</div>` : '<div class="dim small">Henüz yok</div>'}
       <details><summary>Tarifi düzelt / yeniden üret</summary><input data-fxp="${s.n}" value="${esc(s.sfx_en)}"><button class="small" data-fx="${s.n}" style="margin-top:6px" ${working() ? 'disabled' : ''}>Yeniden üret</button></details></div></div>`).join('')}</div>` : ''}
-    ${p.opts.narration ? `<div class="card" style="margin-top:20px"><b>Anlatıcı sesi</b> <span class="dim small">Bu filmin dış sesini başka bir sesle deneyin. Yalnız anlatıcı planları yeniden seslendirilir; karakter replikleri değişmez.</span>
-      <div class="row tight" style="margin-top:8px;flex-wrap:wrap;gap:8px"><select id="narrSel" style="flex:1;min-width:200px"><option value="${esc(p.opts.narrator_voice || '')}">${p.opts.narrator_voice ? 'Bu filme seçilen ses' : 'Ayarlardaki varsayılan ses'}</option></select><button class="small" id="narrPrev" type="button">▶ Örnek dinle</button><button class="small gold" id="narrGo" type="button">Bu sesle yeniden seslendir</button></div>
+    ${p.opts.narration ? `<div class="card" style="margin-top:20px" id="voiceBox"><b>Sesler</b> <span class="dim small">Anlatıcıyı ve konuşan karakterleri bu filmde başka seslerle deneyin. Yalnız sesi değişen planlar yeniden seslendirilir.</span>
+      ${speakersOf(p).map(sp => `<div style="margin-top:10px"><div class="small"><b>${esc(sp.name)}</b> <span class="dim">· ${sp.lines} plan</span></div><div class="row tight" style="flex-wrap:wrap;gap:8px;margin-top:4px"><select data-vsel="${esc(sp.id)}" data-cur="${esc(sp.cur)}" style="flex:1;min-width:200px"><option value="${esc(sp.cur)}">${sp.cur ? 'Bu filme seçilen ses' : esc(sp.def)}</option></select><button class="small" type="button" data-vprev="${esc(sp.id)}">▶ Örnek</button></div></div>`).join('')}
+      <div class="row tight" style="margin-top:12px"><button class="small gold" id="voicesGo" type="button">Değişen sesleri uygula ve yeniden seslendir</button></div>
       <audio id="narrAudio" style="display:none"></audio></div>
     <h2 style="margin-top:20px">Seslendirme</h2><div class="stack">${(p.scenes || []).filter(s => s.narration).map(s => `<div class="card sc"><div class="num">${s.n}</div><div><div class="dim small">${esc(speakerName(p, s.speaker))}</div><div class="small">${esc(s.narration)}</div>${s.voice ? `<audio controls src="${esc(s.voice)}"></audio><div class="dim small">${s.voice_sec} sn${s.sec === 10 ? ' · sahne 10 sn' : ''}</div>` : s.status === 'working' ? '<div class="spin"></div>' : ''}${s.error ? `<div class="err">${esc(s.error)}</div>` : ''}
       <details><summary>Metni düzelt / yeniden seslendir</summary><textarea rows="2" data-pr="${s.n}">${esc(s.narration)}</textarea><button class="small" data-redo="${s.n}" style="margin-top:6px" ${working() ? 'disabled' : ''}>Yeniden seslendir</button></details></div></div>`).join('')}</div>` : ''}
@@ -442,14 +451,19 @@ const STAGE_VIEW = {
     $('#up').onchange = async e => { const f = e.target.files[0]; if (!f) return; toast('Yükleniyor…'); const r = await fetch(`/api/sinema/projects/${p.id}/music`, { method: 'POST', headers: { 'Content-Type': f.type || 'audio/mpeg' }, body: f }); if (r.ok) { toast('Müzik yüklendi'); projectView(p.id, true); } else toast('Yüklenemedi', true); };
     el.querySelectorAll('[data-redo]').forEach(b => b.onclick = () => act({ action: 'redo', kind: 'voice', id: +b.dataset.redo, prompt: el.querySelector(`[data-pr="${b.dataset.redo}"]`).value }, 'Yeniden seslendiriliyor…'));
     el.querySelectorAll('[data-fx]').forEach(b => b.onclick = () => act({ action: 'redo', kind: 'sfx', id: +b.dataset.fx, prompt: el.querySelector(`[data-fxp="${b.dataset.fx}"]`).value }, 'Ses efekti yeniden üretiliyor…'));
-    if ($('#narrSel')) {
-      const sel = $('#narrSel'), cur = p.opts.narrator_voice || ''; let VL = [];
+    if ($('#voiceBox')) {
+      let VL = []; const sels = [...document.querySelectorAll('[data-vsel]')];
+      const defs = Object.fromEntries(speakersOf(p).map(sp => [sp.id, sp.def]));
       api('/voices').then(v => {
         VL = v; const G = { male: 'erkek', female: 'kadın' };
-        sel.innerHTML = `<option value="" ${!cur ? 'selected' : ''}>— Ayarlardaki varsayılan ses —</option>` + v.map(x => `<option value="${esc(x.id)}" ${x.id === cur ? 'selected' : ''}>${esc(x.name)}${x.labels.gender ? ' · ' + esc(G[x.labels.gender] || x.labels.gender) : ''}${x.labels.accent ? ' · ' + esc(x.labels.accent) : ''}</option>`).join('');
+        sels.forEach(sel => { const cur = sel.dataset.cur; sel.innerHTML = `<option value="" ${!cur ? 'selected' : ''}>— ${esc(defs[sel.dataset.vsel])} —</option>` + v.map(x => `<option value="${esc(x.id)}" ${x.id === cur ? 'selected' : ''}>${esc(x.name)}${x.labels.gender ? ' · ' + esc(G[x.labels.gender] || x.labels.gender) : ''}${x.labels.accent ? ' · ' + esc(x.labels.accent) : ''}</option>`).join(''); });
       }).catch(e => toast(e.message, true));
-      $('#narrPrev').onclick = () => { const v = VL.find(x => x.id === sel.value); const a = $('#narrAudio'); if (!v || !v.preview) return toast('Bu sesin örneği yok; seçip yeniden seslendirerek deneyin', true); a.src = v.preview; a.play(); };
-      $('#narrGo').onclick = () => { if (sel.value === cur) return toast('Bu ses zaten seçili'); if (confirm('Anlatıcı planları seçilen sesle yeniden seslendirilecek (ElevenLabs kredisi harcar). Devam edilsin mi?')) act({ action: 'narrator', voice_id: sel.value }, 'Yeniden seslendiriliyor…'); };
+      document.querySelectorAll('[data-vprev]').forEach(b => b.onclick = () => { const sel = sels.find(x => x.dataset.vsel === b.dataset.vprev); const v = VL.find(x => x.id === sel.value); const a = $('#narrAudio'); if (!v || !v.preview) return toast('Önce listeden bir ses seçin (varsayılan sesin örneği burada yok)', true); a.src = v.preview; a.play(); });
+      $('#voicesGo').onclick = () => {
+        const ch = sels.filter(s => s.value !== s.dataset.cur); if (!ch.length) return toast('Hiçbir ses değişmedi');
+        const body = { action: 'voices', chars: {} }; ch.forEach(s => { if (s.dataset.vsel === 'anlatici') body.narrator = s.value; else body.chars[s.dataset.vsel] = s.value; });
+        if (confirm(`${ch.map(s => speakersOf(p).find(x => x.id === s.dataset.vsel).name).join(', ')} için seçilen seslerle ilgili planlar yeniden seslendirilecek (ElevenLabs kredisi harcar). Devam edilsin mi?`)) act(body, 'Yeniden seslendiriliyor…');
+      };
     }
     bindApprove(() => p.opts.ready || confirm(`Video klipler üretilecek (tahmini ≈ $${p.video_estimate.toFixed(2)}). Devam edilsin mi?`));
   },
