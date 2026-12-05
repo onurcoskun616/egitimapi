@@ -7,11 +7,15 @@ import { writeFile, readFile, mkdtemp, stat } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const OWN = f => path.join(HERE, 'shorts', 'fonts', f);
 
 const { TASK_ID, API_BASE, TASK_TOKEN, LOCAL_MANIFEST, OUT } = process.env;
 const api = p => `${(API_BASE || '').replace(/\/$/, '')}/api/task/${TASK_ID}${p}?token=${TASK_TOKEN}`;
 const SIZES = { '1:1': [1080, 1080], '16:9': [1920, 1080], '9:16': [1080, 1920] };
 const FONTS = {
+  daktilo: ['/usr/share/fonts/truetype/liberation/LiberationMono-Bold.ttf', OWN('DejaVuSansMono-Bold.ttf'), '/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf'],
   serif: ['/usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf', '/usr/share/fonts/truetype/liberation/LiberationSerif-Regular.ttf'],
   sans: ['/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf', '/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf'],
   mono: ['/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf', '/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf'],
@@ -42,6 +46,8 @@ async function fetchTo(src, dest) {
 const GRADES = {
   sepya: ',hue=s=0.32,colorbalance=rs=.10:gs=.04:bs=-.10:rm=.07:gm=.02:bm=-.07,eq=contrast=1.05:gamma=0.97',
   soluk: ',eq=saturation=0.55:contrast=1.04',
+  // Sinematik: hafif soluk, siyahları az kaldırılmış, gölgeler serin / ışıklar sıcak film tonu
+  sinematik: ',eq=saturation=0.8:contrast=1.05:gamma=0.98,colorbalance=rs=-.03:bs=.04:rh=.04:bh=-.03,curves=all=0/0.035 0.5/0.5 1/0.97',
   'siyah-beyaz': ',hue=s=0,eq=contrast=1.08',
 };
 const BOLD = ['/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', '/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf'];
@@ -105,10 +111,40 @@ async function main() {
         y += sizes[k] + gap;
       }
     }
+    // Zaman/yer damgası: sol üstte daktilo yazısı (ilk satır büyük, ikinci satır küçük), yumuşak giriş-çıkış
+    if (s.stamp && s.stamp.trim() && !s.card) {
+      const tfont = FONTS.daktilo.find(f => existsSync(f)) || font;
+      const sl = s.stamp.replace(/\\n/g, '\n').split(/\r?\n/).map(x => x.trim()).filter(Boolean).slice(0, 2);
+      const a1 = 0.3, a2 = Math.min(D - 0.2, 4.8);
+      const al = `if(lt(t\\,${a1})\\,0\\,if(lt(t\\,${a1 + 0.5})\\,(t-${a1})/0.5\\,if(lt(t\\,${a2 - 0.5})\\,1\\,if(lt(t\\,${a2})\\,(${a2}-t)/0.5\\,0))))`;
+      const f1 = Math.round(H / 20), f2 = Math.round(H / 46), x0 = Math.round(W * 0.035);
+      let y = Math.round(H * 0.075);
+      for (let k = 0; k < sl.length; k++) {
+        const tf = path.join(dir, `d${i}_${k}.txt`);
+        await writeFile(tf, k === 0 ? sl[k].toLocaleUpperCase('tr') : sl[k].toLocaleUpperCase('tr').split('').join(' '));
+        const fz = k === 0 ? f1 : f2;
+        vf += `,drawtext=fontfile='${tfont}':textfile='${tf}':fontsize=${fz}:expansion=none:fontcolor=white@0.92:x=${x0}:y=${y}:shadowcolor=black@0.7:shadowx=2:shadowy=2:alpha='${al}'`;
+        y += fz + Math.round(H / 70);
+      }
+    }
+    // İki dilli altyazı: Türkçe cümle kalın ve beyaz, hemen altında küçük İngilizce çevirisi; cümle cümle, sesle eş zamanlı
+    const biDone = m.subtitles && m.sub_mode === 'bi' && (s.voice || s.cap) && (s.bi || []).length;
+    if (biDone) {
+      const fB = [OWN('Poppins-Bold.ttf'), ...BOLD].find(f => existsSync(f)) || font, fM = [OWN('Poppins-Medium.ttf'), ...FONTS.sans].find(f => existsSync(f)) || font;
+      const fT = Math.round(H / 24), fE = Math.round(H / 38), off = s.cap ? 0 : 0.25;
+      const fit = (t, fz) => Math.min(fz, Math.floor(W * 0.88 / (Math.max(1, t.length) * 0.55)));
+      for (let k = 0; k < s.bi.length; k++) {
+        const L = s.bi[k], a = (off + L.a).toFixed(2), b = Math.min(D - 0.05, off + L.b).toFixed(2);
+        const t1 = path.join(dir, `bt${i}_${k}.txt`), t2 = path.join(dir, `be${i}_${k}.txt`);
+        await writeFile(t1, L.tr); const zT = fit(L.tr, fT);
+        vf += `,drawtext=fontfile='${fB}':textfile='${t1}':fontsize=${zT}:expansion=none:fontcolor=white:x=(w-text_w)/2:y=h*0.86-${zT}-${L.en ? fE + Math.round(H / 120) : 0}:shadowcolor=black@0.85:shadowx=2:shadowy=2:borderw=1:bordercolor=black@0.5:enable='between(t\\,${a}\\,${b})'`;
+        if (L.en) { await writeFile(t2, L.en); const zE = fit(L.en, fE); vf += `,drawtext=fontfile='${fM}':textfile='${t2}':fontsize=${zE}:expansion=none:fontcolor=white@0.9:x=(w-text_w)/2:y=h*0.86-${zE}+${Math.round(H / 200)}:shadowcolor=black@0.85:shadowx=2:shadowy=2:enable='between(t\\,${a}\\,${b})'`; }
+      }
+    }
     // Karaoke altyazı: 3 kelimelik büyük harf gruplar, o an okunan kelime kırmızı (libass ile)
     let assFile = null;
     const spoken = s.voice || s.cap, off0 = s.cap ? 0 : 0.25, capEnd = x => s.cap ? Math.min(D - 0.05, s.cap_end || D) : Math.min(D - 0.05, x);
-    if (m.subtitles && m.sub_mode === 'karaoke' && spoken && (s.chunks || []).length) {
+    if (!biDone && m.subtitles && m.sub_mode === 'karaoke' && spoken && (s.chunks || []).length) {
       const ws = s.chunks, off = off0, groups = []; let g = [];
       ws.forEach((w, k) => { g.push(k); if (g.length >= 3 || /[.,;:!?…]$/.test(w.txt) || k === ws.length - 1) { groups.push(g); g = []; } });
       const tc = x => { const h = Math.floor(x / 3600), mm = Math.floor(x / 60) % 60, ss = (x % 60).toFixed(2).padStart(5, '0'); return `${h}:${String(mm).padStart(2, '0')}:${ss}`; };
@@ -126,7 +162,7 @@ async function main() {
     }
     // Kelime grubu altyazısı (Reels tarzı): sesle eş zamanlı 2–4 kelimelik parçalar, ortanın biraz altında, kalın ve konturlu
     const bold = BOLD.find(f => existsSync(f)) || font;
-    if (assFile) {}
+    if (assFile || biDone) {}
     else if (m.subtitles && (m.sub_mode === 'chunks' || m.sub_mode === 'words') && spoken && bold && (s.chunks || []).length) {
       const one = m.sub_mode === 'words', fsz = Math.round(Math.min(W, H) / (one ? 12 : 15)), off = off0, col = one ? '0xFFE14D' : 'white';
       for (let k = 0; k < s.chunks.length; k++) {
