@@ -116,6 +116,8 @@ function newView() {
     <label id="topicLbl" data-keep>Konu / anlatılacak olay</label>
     <textarea id="topic" data-keep rows="4" placeholder="Örnek: 27 Aralık 1919'da Mustafa Kemal'in Heyet-i Temsiliye ile Ankara'ya gelişi; Dikmen sırtlarında halkın karşılaması, zeybek gösterisi, Hacı Bayram Camii önünde çocuklarla karşılaşma."></textarea>
     <label>Süre</label>${chipGroup('duration', [[30, '30 sn'], [60, '1 dk'], [90, '1,5 dk'], [120, '2 dk'], [180, '3 dk']], 90)}
+    <label>Üretim</label>${chipGroup('uretim', [['standart', 'Standart (Nano Banana Pro görsel + Kling video, ücretli)'], ['ucretsiz', 'Ücretsiz taslak (ücretsiz görsel + kamera hareketi, video üretilmez)']], 'standart')}
+    <div class="dim small" style="margin:-4px 0 10px">Ücretsiz taslakta görseller Cloudflare/Pollinations FLUX ile bedava üretilir, her plan kurguda yavaş kamera hareketiyle canlanır. Karakter tutarlılığı ve kalite standarda göre düşüktür; senaryo, anlatım ve kurguyu denemek için idealdir. Anlatım ve müzik ElevenLabs kredisi kullanır.</div>
     <label data-keep>Format</label>${chipGroup('aspect', [['1:1', 'Kare 1:1 (Instagram)'], ['16:9', 'Yatay 16:9 (YouTube)'], ['9:16', 'Dikey 9:16 (Reels / Shorts)']], '1:1')}
     <label>Ton</label>${chipGroup('tone', [['duygusal, epik tarih draması', 'Duygusal tarih draması'], ['belgesel, sakin ve bilgilendirici', 'Belgesel'], ['destansı, coşkulu', 'Destansı'], ['merak uyandıran, gizemli', 'Merak uyandıran'], ['tanıtım filmi: çağdaş, sıcak, umut dolu; doğal ışık, gerçek ve samimi insan anları, akıcı kamera hareketleri', 'Tanıtım filmi'], ['belgesel drama: sessiz, ağır tempolu, duygusal; simge nesneler, sıradan insanların tepkileri ve gerçek belgelerle anlatım', 'Belgesel drama']], 'duygusal, epik tarih draması')}
     <label>Görsel dil</label><div class="dim small" style="margin-bottom:6px">Örnek görseller aynı sahnenin her tarzda nasıl görüneceğini gösterir.</div>
@@ -188,7 +190,7 @@ function newView() {
         toast(`Kayıt yükleniyor (${(f.size / 1048576).toFixed(1)} MB)…`);
         const r = await api('/upload', { method: 'POST', body: f, headers: { 'Content-Type': f.type || 'audio/mpeg' } }); source_audio = r.path;
       }
-      const p = await api('/projects', { method: 'POST', body: { source_audio, music: $('#srcMusic').checked, cast, places, from_id: $('#fromId').value || null, from_chars: [...document.querySelectorAll('[data-fc]:checked')].map(x => x.dataset.fc), topic: $('#topic').value, duration: +chipVal('duration'), aspect: chipVal('aspect'), tone: chipVal('tone'), voice_first: chipVal('src') === 'anlatici' ? chipVal('nkind') : null, narration: $('#narration').checked || chipVal('src') === 'anlatici', bridge: $('#bridge').checked, tempo: chipVal('tempo'), look: chipVal('look'), motion: chipVal('motion'), notes: $('#notes').value, auto: $('#auto').checked } });
+      const p = await api('/projects', { method: 'POST', body: { source_audio, music: $('#srcMusic').checked, cast, places, from_id: $('#fromId').value || null, from_chars: [...document.querySelectorAll('[data-fc]:checked')].map(x => x.dataset.fc), topic: $('#topic').value, duration: +chipVal('duration'), aspect: chipVal('aspect'), tone: chipVal('tone'), free: chipVal('uretim') === 'ucretsiz', voice_first: chipVal('src') === 'anlatici' ? chipVal('nkind') : null, narration: $('#narration').checked || chipVal('src') === 'anlatici', bridge: $('#bridge').checked, tempo: chipVal('tempo'), look: chipVal('look'), motion: chipVal('motion'), notes: $('#notes').value, auto: $('#auto').checked } });
       route('#/p/' + p.id);
     } catch (er) { toast(er.message, true); $('#go').disabled = false; }
   };
@@ -577,6 +579,8 @@ async function panelView() {
   const key = (ok, name) => `<span class="conn"><span class="dot ${ok ? 'ok' : 'bad'}"></span>${ok ? `${name} tanımlı` : `<span class="err">${name} eksik</span>`}</span>`;
   app.innerHTML = `<h1>Sinema ayarları</h1><p class="mute">API anahtarları eğitim platformuyla ortaktır ve sunucudaki <code>.env</code> dosyasında durur; burada yalnızca modeller ve kurgu ayarları seçilir.</p>
   <div class="card row" style="gap:18px">${key(keys.fal, 'FAL_KEY')}${key(keys.eleven, 'ELEVENLABS_API_KEY')}${key(keys.github, 'GITHUB_TOKEN')}<span class="dim small">Depo: ${esc(keys.repo)}</span></div>
+  <div class="card" style="margin-top:14px"><h3>Ücretsiz üretim</h3><div class="mute small">"Ücretsiz taslak" filmlerin görselleri için. <b>Cloudflare Workers AI</b>: <a target="_blank" href="https://dash.cloudflare.com/sign-up">ücretsiz hesap</a> → sağ üstte hesap menüsü → <b>Account ID</b>'yi kopyalayın; <a target="_blank" href="https://dash.cloudflare.com/profile/api-tokens">API Tokens</a> → Create Token → <b>Workers AI</b> şablonu. Günde yaklaşık 170 görsel bedava. Girilmezse ya da kota dolarsa <b>Pollinations</b> kullanılır (anahtarsız da çalışır, 15 sn'de bir görsel; <a target="_blank" href="https://enter.pollinations.ai">enter.pollinations.ai</a> anahtarı hızlandırır).<br>Durum: Cloudflare ${keys.cf ? '<b style="color:#3f9d5a">kayıtlı</b>' : 'girilmemiş'} · Pollinations anahtarı ${keys.poll ? '<b style="color:#3f9d5a">kayıtlı</b>' : 'yok (anahtarsız)'}</div>
+    <div class="row tight" style="margin-top:10px;flex-wrap:wrap;gap:8px"><input id="cfacc" autocomplete="off" placeholder="Cloudflare Account ID" style="flex:1;min-width:200px"><input id="cftok" type="password" autocomplete="off" placeholder="Cloudflare API token" style="flex:1;min-width:200px"><input id="pollkey" type="password" autocomplete="off" placeholder="Pollinations anahtarı (isteğe bağlı)" style="flex:1;min-width:200px"><button class="small gold" id="savefree" type="button">Kaydet</button></div></div>
   <div class="card" style="margin-top:14px"><h3>fal.ai anahtarı</h3>
     <div class="mute small">${keys.fal ? `Kayıtlı (…${esc(keys.fal_tail)}). Değiştirmek için yenisini yapıştırın.` : '<span class="err">Girilmemiş.</span> <a target="_blank" href="https://fal.ai/dashboard/keys">fal.ai/dashboard/keys</a> sayfasında “Add key” → izin olarak <b>API</b> seçin → oluşan anahtarı buraya yapıştırın.'} Bu anahtar platformun tamamında (eğitim videolarının sinematik stili dahil) kullanılır.</div>
     <div class="row tight" style="margin-top:10px;flex-wrap:nowrap"><input id="falkey" type="password" autocomplete="off" placeholder="fal.ai anahtarı (ör. 1a2b3c…:4d5e6f…)" style="flex:1"><button class="gold small" id="savefal" type="button">Anahtarı kaydet</button></div></div>
@@ -589,6 +593,12 @@ async function panelView() {
     const v = $('#falkey').value.trim(); if (!v) return toast('Anahtarı yapıştırın', true);
     try { await api('/keys', { method: 'POST', body: { fal_key: v } }); const r = await api('/test/fal', { method: 'POST' }); toast(r.ok ? 'fal.ai anahtarı kaydedildi ve doğrulandı' : r.msg, !r.ok); panelView(); }
     catch (e) { toast(e.message, true); }
+  };
+  $('#savefree').onclick = async () => {
+    const body = { cf_account: $('#cfacc').value.trim(), cf_token: $('#cftok').value.trim(), pollinations_key: $('#pollkey').value.trim() };
+    if (!body.cf_account && !body.cf_token && !body.pollinations_key) return toast('Bilgileri yapıştırın', true);
+    if (!!body.cf_account !== !!body.cf_token) return toast('Cloudflare için Account ID ve API token birlikte girilmeli', true);
+    try { await api('/keys', { method: 'POST', body }); toast('Kaydedildi'); panelView(); } catch (e) { toast(e.message, true); }
   };
   $('#savep').onclick = async () => { try { await api('/settings', { method: 'POST', body: collect() }); toast('Kaydedildi'); panelView(); } catch (e) { toast(e.message, true); } };
   // Kütüphaneden ses bulma paneli (Anlatıcı sesi alanının altında)
