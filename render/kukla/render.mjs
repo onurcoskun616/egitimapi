@@ -146,7 +146,10 @@ function frameSVG(m, P, bgSVG, i) {
       if (host.name) ui += `<g><rect x="${960 - 14 - host.name.length * 13}" y="912" width="${28 + host.name.length * 26}" height="44" rx="12" fill="${col}"/><text x="960" y="944" text-anchor="middle" font-family="Poppins" font-weight="700" font-size="28" fill="#14121a">${esc(host.name.toLocaleUpperCase('tr'))}</text></g>`;
     }
   }
-  if (m.title && t < 4.5) { const a = Math.min(1, t / 0.4, (4.5 - t) / 0.4); ui += `<g opacity="${a.toFixed(3)}"><rect x="40" y="36" width="${Math.min(1840, 60 + m.title.length * 24)}" height="70" rx="16" fill="#14121a" fill-opacity="0.72"/><text x="70" y="83" font-family="Poppins" font-weight="700" font-size="40" fill="#f5c542">${esc(m.title)}</text></g>`; }
+  // köşede podcast adı (sürekli, küçük); açılışta bölüm başlığı
+  const show = [m.show, m.episode ? `Bölüm ${m.episode}` : ''].filter(Boolean).join(' · ');
+  if (show) ui += `<g opacity="${Math.min(1, t / 0.6).toFixed(3)}"><rect x="${W - 60 - show.length * 17}" y="36" width="${show.length * 17 + 30}" height="50" rx="12" fill="#14121a" fill-opacity="0.6"/><text x="${W - 45}" y="70" text-anchor="end" font-family="Poppins" font-weight="700" font-size="28" fill="#ffffff">${esc(show)}</text></g>`;
+  if (m.title && t < 4.5) { const a = Math.min(1, t / 0.4, (4.5 - t) / 0.4); ui += `<g opacity="${a.toFixed(3)}"><rect x="40" y="36" width="${Math.min(1840 - (show ? show.length * 17 + 60 : 0), 60 + m.title.length * 24)}" height="70" rx="16" fill="#14121a" fill-opacity="0.72"/><text x="70" y="83" font-family="Poppins" font-weight="700" font-size="40" fill="#f5c542">${esc(m.title)}</text></g>`; }
   const fade = t < 0.4 ? 1 - t / 0.4 : t > m.sec - 0.6 ? Math.min(1, (t - (m.sec - 0.6)) / 0.6) : 0;
   if (fade > 0) ui += `<rect width="${W}" height="${H}" fill="#000" fill-opacity="${fade.toFixed(3)}"/>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">`

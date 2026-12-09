@@ -93,13 +93,16 @@ async function newView() {
     </div>
     <div class="chips" id="mode" style="margin-top:12px"><span class="chip on" data-m="konu">✍️ Konu ver, Claude yazsın</span><span class="chip" data-m="metin">📋 Hazır metnim var</span></div>
     <div class="card" style="margin-top:14px">
+      <div class="row">
+        <div><label>Podcast adı (videoda görünür)</label><input id="show" value="${esc(S.settings.show || '')}" placeholder="Örn: Elektrikli Gündem"></div>
+        <div style="max-width:200px"><label>Bölüm no (isteğe bağlı)</label><input id="episode" placeholder="Örn: 2"></div>
+      </div>
+      <p class="help" style="margin-top:4px">Varsayılan adı "Sunucular ve ayarlar" sayfasından kalıcı olarak ayarlayabilirsiniz.</p>
       <div id="konu">
         <label>Bölüm konusu</label>
         <textarea id="topic" rows="3" placeholder="Örn: Togg'da son dönemde görülen OBC (araç içi şarj ünitesi) arızası: kullanıcı şikâyetleri, Togg'un çözümleri, arızanın olası nedenleri"></textarea>
         <div class="row">
           <div><label>Hedef süre</label><select id="minutes">${[3, 5, 8, 12, 15, 20, 30].map(m => `<option value="${m}" ${m === 8 ? 'selected' : ''}>${m} dakika</option>`).join('')}</select></div>
-          <div><label>Podcast adı (isteğe bağlı)</label><input id="show" value="${esc(S.settings.show || '')}" placeholder="Örn: Elektrikli Gündem"></div>
-          <div><label>Bölüm no (isteğe bağlı)</label><input id="episode" placeholder="Örn: 2"></div>
         </div>
         <label>Notlar ve istekler (isteğe bağlı)</label>
         <textarea id="notes" rows="3" placeholder="Örn: Teknik kısmı otomotiv öğrencilerinin anlayacağı dille anlat; sonunda Togg sahiplerine 4 pratik öneri ver; kanıtsız suçlama olmasın."></textarea>
