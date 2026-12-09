@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="tr" translate="no">
+<head>
+<meta charset="utf-8">
+<meta name="google" content="notranslate">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kukla Stüdyosu · Eğitim Stüdyosu</title>
+<link rel="icon" type="image/png" href="/icons/favicon-32.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Inter:wght@400;500;600&family=Poppins:wght@700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/sinema.css?v=2">
+<style>
+  .hosts { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0 16px; }
+  .hosts .chip { display: inline-flex; align-items: center; gap: 8px; }
+  .hosts .dot { width: 12px; height: 12px; border-radius: 50%; }
+  .ed { display: grid; grid-template-columns: minmax(300px, 1.1fr) minmax(320px, 1fr); gap: 16px; align-items: start; }
+  @media (max-width: 860px) { .ed { grid-template-columns: 1fr; } }
+  .stage { position: sticky; top: 70px; }
+  .stage .view { aspect-ratio: 16 / 10; border-radius: 12px; overflow: hidden; border: 1px solid var(--line); background: #233; }
+  .stage .view svg { width: 100%; height: 100%; display: block; }
+  .grp { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; background: var(--bg2); margin-bottom: 10px; }
+  .grp h3 { margin: 0 0 8px; font-size: 14px; color: var(--gold); letter-spacing: .02em; }
+  .fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px 12px; }
+  .fields label { font-size: 12px; color: var(--dim); display: block; margin-bottom: 3px; }
+  .fields select { padding: 7px 9px; font-size: 13px; }
+  .col { display: flex; gap: 6px; align-items: center; }
+  .col input[type=color] { width: 42px; height: 34px; padding: 2px; flex: none; }
+  .sw { display: flex; gap: 4px; flex-wrap: wrap; }
+  .sw span { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--line2); cursor: pointer; }
+  .sw span:hover { border-color: var(--gold); }
+  .refbox { border: 1px dashed var(--line2); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; }
+  .acts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+</style>
+</head>
+<body>
+<header class="top" id="top" hidden>
+  <a class="brand" href="/kukla"><span class="reel"></span>Kukla Stüdyosu</a>
+  <nav>
+    <a href="/podcast">🎙️ Podcast Stüdyosu</a>
+    <a href="/#/yonetim">← Eğitim Stüdyosu</a>
+  </nav>
+</header>
+<main id="app"><div class="spin" style="margin:40px auto"></div></main>
+<div id="toast" class="toast" hidden></div>
+<script src="/kukla-char.js?v=1"></script>
+<script src="/kukla.js?v=1"></script>
+</body>
+</html>

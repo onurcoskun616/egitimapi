@@ -17,11 +17,25 @@ function runClaude(system, user, model, dir, i, web, opt = {}) {
     const sysFile = path.join(dir, `sys-${i}.txt`);
     await writeFile(sysFile, system);
     // web: true olan istemlerde (Shorts bilgi doğrulaması, Sinema araştırma ajanları) yalnızca web araması ve sayfa okuma açılır
-    const args = web
+    // images: istemle gelen görseller (ör. kukla karakter referansı) indirilir; Claude yalnızca Read aracıyla bunlara bakar
+    let cwd;
+    if (Array.isArray(opt.images) && opt.images.length) {
+      cwd = await mkdtemp(path.join(dir, `img-${i}-`)); const names = [];
+      for (const [j, u] of opt.images.slice(0, 4).entries()) {
+        try { const r = await fetch(u); if (!r.ok) throw new Error('HTTP ' + r.status); const ct = r.headers.get('content-type') || ''; const ext = /png/.test(ct) ? 'png' : /webp/.test(ct) ? 'webp' : 'jpg';
+          const n = `gorsel-${j + 1}.${ext}`; await writeFile(path.join(cwd, n), Buffer.from(await r.arrayBuffer())); names.push(n); }
+        catch (e) { console.error('Görsel indirilemedi:', e.message); }
+      }
+      if (!names.length) return ok({ error: 'görsel indirilemedi' });
+      user = `${user}\n\nGörsel dosyaları (bu klasörde): ${names.join(', ')}`;
+    }
+    const args = cwd
+      ? ['-p', '--output-format', 'json', '--system-prompt-file', sysFile, '--tools', 'Read', '--allowedTools', 'Read', '--max-turns', '6', '--no-session-persistence']
+      : web
       ? ['-p', '--output-format', 'json', '--system-prompt-file', sysFile, '--tools', 'WebSearch,WebFetch', '--allowedTools', 'WebSearch', 'WebFetch', '--max-turns', String(turns), '--no-session-persistence']
       : ['-p', '--output-format', 'json', '--system-prompt-file', sysFile, '--tools', '', '--max-turns', '1', '--no-session-persistence'];
     if (model) args.push('--model', model);
-    const p = spawn('claude', args, { env: process.env, stdio: ['pipe', 'pipe', 'pipe'] });
+    const p = spawn('claude', args, { env: process.env, stdio: ['pipe', 'pipe', 'pipe'], ...(cwd ? { cwd } : {}) });
     let out = '', err = '', timedOut = false;
     const timer = setTimeout(() => { timedOut = true; p.kill('SIGTERM'); }, limitMs);
     p.stdout.setEncoding('utf8'); p.stderr.setEncoding('utf8'); p.stdout.on('data', d => out += d); p.stderr.on('data', d => err += d);

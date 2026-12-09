@@ -1,0 +1,57 @@
+name: kukla
+on:
+  workflow_dispatch:
+    inputs:
+      task_id:
+        description: Kukla video görevi (gen_tasks)
+        required: true
+      api_base:
+        description: Uygulama adresi
+        required: true
+      token:
+        description: Tek kullanımlık görev jetonu
+        required: true
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Jetonu gizle
+        env:
+          TASK_TOKEN: ${{ inputs.token }}
+        run: echo "::add-mask::$TASK_TOKEN"
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: ffmpeg (pip ile; apt aynası takılırsa beklemeyelim)
+        timeout-minutes: 4
+        run: |
+          pip install -q imageio-ffmpeg
+          echo "FFMPEG=$(python3 -c 'import imageio_ffmpeg;print(imageio_ffmpeg.get_ffmpeg_exe())')" >> $GITHUB_ENV
+      - name: SVG çizici (rsvg-convert) ve yazı tipi
+        timeout-minutes: 4
+        run: |
+          command -v rsvg-convert || timeout 180 sudo apt-get install -y -q --no-install-recommends librsvg2-bin >/dev/null 2>&1 || (sudo apt-get update -qq && sudo apt-get install -y -q --no-install-recommends librsvg2-bin)
+          mkdir -p ~/.local/share/fonts && cp render/shorts/fonts/Poppins-*.ttf ~/.local/share/fonts/ && fc-cache -f >/dev/null
+          rsvg-convert --version; fc-list | grep -i poppins | head -2
+      - name: Rhubarb Lip Sync (önbellekli)
+        uses: actions/cache@v4
+        with:
+          path: ~/rhubarb
+          key: rhubarb-1.14.0
+      - name: Rhubarb indir (yoksa)
+        timeout-minutes: 4
+        run: |
+          if [ ! -x ~/rhubarb/rhubarb ]; then
+            curl -fsSL --retry 3 -o /tmp/rh.zip https://github.com/DanielSWolf/rhubarb-lip-sync/releases/download/v1.14.0/Rhubarb-Lip-Sync-1.14.0-Linux.zip
+            unzip -q /tmp/rh.zip -d /tmp/rh && rm -rf ~/rhubarb && mv /tmp/rh/Rhubarb-Lip-Sync-1.14.0-Linux ~/rhubarb
+          fi
+          echo "RHUBARB=$HOME/rhubarb/rhubarb" >> $GITHUB_ENV
+          ~/rhubarb/rhubarb --version
+      - name: Kukla render
+        env:
+          TASK_ID: ${{ inputs.task_id }}
+          API_BASE: ${{ inputs.api_base }}
+          TASK_TOKEN: ${{ inputs.token }}
+        run: node render/kukla/render.mjs

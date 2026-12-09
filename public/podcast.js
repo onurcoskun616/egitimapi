@@ -156,7 +156,7 @@ async function settingsView() {
           <p class="help" id="vm${i}"></p>
           <label>Video kartı görseli ve rengi</label>
           <div class="row tight" style="gap:10px"><div class="ph" style="width:64px;height:64px;border-radius:50%;background:${esc(s.hosts[i].color || '#e0a458')} center/cover;${S.photos && S.photos[i] ? `background-image:url('${esc(S.photos[i])}')` : ''}"></div>
-            <input type="file" accept="image/*" id="ph${i}" hidden><button class="small" data-ph="${i}">Görsel yükle</button>${S.photos && S.photos[i] ? `<button class="small danger" data-phrm="${i}">Kaldır</button>` : ''}
+            <input type="file" accept="image/*" id="ph${i}" hidden><button class="small" data-ph="${i}">Görsel yükle</button><a class="btn small" href="/kukla#h=${i}" title="Kukla animasyonu için çizgi film karakteri">🎭 Kukla</a>${S.photos && S.photos[i] ? `<button class="small danger" data-phrm="${i}">Kaldır</button>` : ''}
             <input type="color" id="c${i}" value="${esc(s.hosts[i].color || '#e0a458')}" style="width:52px;height:38px;padding:2px"></div>
           <p class="help">Fotoğraf ya da çizim (kare önerilir). Yüklenmezse renkli baş harf kullanılır.</p>
           ${rng('sp' + i, 'Konuşma hızı', s.hosts[i].speed, 0.7, 1.2, 0.05, 'Eleven v3 hız ayarını kullanmaz')}
@@ -296,6 +296,15 @@ function videoCard(p, working) {
     ${working ? '' : `<label style="margin-top:10px">Video tarzı</label>
       <select id="vtheme">${Object.entries(p.themes || {}).map(([k, n]) => `<option value="${k}" ${k === ((p.opts.video && p.opts.video.theme) || v.theme || 'izometrik') ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
       <p class="help" id="vthelp"></p>
+      <div id="kbox" style="display:none;margin-top:8px" class="card">
+        <div class="row tight" style="gap:12px;align-items:flex-end;flex-wrap:wrap">
+          <div style="min-width:220px"><label class="small dim">Arka plan</label><select id="kbg">${Object.entries({ ...(p.kukla_bgs || {}), gorsel: 'Kendi görselim' }).map(([k, n]) => `<option value="${k}" ${k === (p.kukla_bg_url ? 'gorsel' : ((p.opts.video && p.opts.video.kukla_bg) || 'atolye')) ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>
+          <span id="kbgup" style="display:none"><input type="file" id="kbgf" accept="image/*" hidden><button class="small" id="kbgbtn">${p.kukla_bg_url ? 'Görseli değiştir' : 'Arka plan görseli yükle'}</button>${p.kukla_bg_url ? ` <a class="small" href="${esc(p.kukla_bg_url)}" target="_blank">yüklü görsel</a>` : ''}</span>
+          <label class="switch" style="margin:0"><input type="checkbox" id="kcap" ${!(p.opts.video && p.opts.video.captions === false) ? 'checked' : ''}> Altyazı</label>
+          <a class="btn small" href="/kukla" target="_blank">🎭 Karakterleri düzenle</a>
+        </div>
+        <p class="small mute" style="margin:8px 0 0">${(p.hosts || []).map((h, k) => (p.cast || []).includes(k) ? `${esc(h.name)}: ${p.kukla_ready && p.kukla_ready[k] ? '✓ karakteri hazır' : 'karakteri yok (örnek karakter kullanılır)'}` : '').filter(Boolean).join(' · ')}. Yalnızca 16:9 yatay üretilir; en fazla 4 karakter. Render GitHub Actions'ta, ücretsiz (4 dakikalık bölüm ≈ 8–15 dk).</p>
+      </div>
       <div class="row tight" style="margin-top:10px;gap:14px">
       <label class="switch" style="margin:0"><input type="checkbox" id="vf_yatay" ${fm.includes('yatay') ? 'checked' : ''}> 16:9 yatay</label>
       <label class="switch" style="margin:0"><input type="checkbox" id="vf_dikey" ${fm.includes('dikey') ? 'checked' : ''}> 9:16 dikey</label>
@@ -358,11 +367,16 @@ function bindProject(p) {
     const formats = ['yatay', 'dikey'].filter(f => $('#vf_' + f) && $('#vf_' + f).checked); if (!formats.length) return toast('En az bir format seçin', true);
     const imgs = !!($('#vimg') && $('#vimg').checked);
     if (mode === 'ucretli' && imgs) { const e = est(); if (!confirm(`Ücretli video: fal.ai ile ${e.n} kadar sahne görseli çizilecek, tahmini maliyet ≈ ${e.usd.toFixed(2)} $. Devam edilsin mi?`)) return; }
-    try { await act('video', { formats, images: imgs, mode, theme: $('#vtheme') ? $('#vtheme').value : 'studyo', replan }); render(); } catch (e) { toast(e.message, true); }
+    const th = $('#vtheme') ? $('#vtheme').value : 'studyo';
+    try { await act('video', { formats, images: imgs, mode, theme: th, replan, kukla_bg: $('#kbg') ? $('#kbg').value : undefined, captions: $('#kcap') ? $('#kcap').checked : true }); render(); } catch (e) { toast(e.message, true); }
   };
   on('#mkfree', mkv('ucretsiz', false)); on('#mkpaid', mkv('ucretli', false)); on('#replan', mkv((p.opts.video && p.opts.video.mode) || 'ucretsiz', true));
   const TH = { studyo: 'Sunucu kartları + grafik paneli; konuşan sunucu öne çıkar.', izometrik: 'Örnekteki apartman videosu gibi: tam ekran 3D izometrik maket sahneleri (aynı nesne aşama aşama değişir), üstte sabit iki satır başlık, lacivert bilgi kartları, ortada sarı vurgulu kısa altyazı.', cizgi: 'Örnekteki uçak videosu gibi: kâğıt kesik çizgi film sahneleri, krem kâğıt başlık kartı ve bilgi kartları, tırnaklı yazı.', arayuz: 'Örnekteki ev yatırımı videosu gibi: koyu turkuaz arayüz zemini, parlayan çerçeveli bilgi kartları, rakam ve akışlarla anlatım. Görselsiz de güzel durur (fotoğrafı kapatabilirsiniz).' };
-  const vt = $('#vtheme'); if (vt) { const up = () => { $('#vthelp').textContent = TH[vt.value] || ''; upCost(); }; vt.onchange = up; up(); }
+  TH.kukla = 'Konuşmacılar, Kukla Stüdyosu\'nda tasarladığınız çizgi film karakterleri olarak sahnede durur; konuşan karakterin dudakları sese göre hareket eder (Rhubarb), göz kırpar, jest yapar; kamera konuşana yaklaşır, kelime kelime altyazı akar. Tamamen ücretsiz.';
+  const vt = $('#vtheme'); if (vt) { const up = () => { $('#vthelp').textContent = TH[vt.value] || ''; upCost(); const k = vt.value === 'kukla'; if ($('#kbox')) $('#kbox').style.display = k ? '' : 'none'; document.querySelectorAll('.modes .paid, #vimg, #vf_dikey').forEach(el => { const w = el.closest('label') || el; w.style.display = k ? 'none' : ''; }); }; vt.onchange = up; up(); }
+  const kbg = $('#kbg'); if (kbg) { const u = () => { $('#kbgup').style.display = kbg.value === 'gorsel' ? '' : 'none'; }; kbg.onchange = u; u(); }
+  on('#kbgbtn', () => $('#kbgf').click());
+  if ($('#kbgf')) $('#kbgf').onchange = () => { const f = $('#kbgf').files[0]; if (!f) return; if (f.size > 9e6) return toast('Görsel en fazla 9 MB olmalı', true); const rd = new FileReader(); rd.onload = async () => { try { await api(`/projects/${CUR.id}/kukla-bg`, { method: 'POST', body: { data: rd.result } }); toast('Arka plan yüklendi'); render(); } catch (e) { toast(e.message, true); } }; rd.readAsDataURL(f); };
   bindCast();
   const saveRoles = rewrite => async () => { const { cast, roles } = collectCast(); if (cast.length < 2) return toast('En az iki konuşmacı seçin', true); try { if (rewrite) await act('save', { script: collect() }); await act('roles', { cast, roles, rewrite }); toast(rewrite ? 'Claude yeniden yazıyor' : 'Roller kaydedildi'); render(); } catch (e) { toast(e.message, true); } };
   on('#rsave', saveRoles(false)); on('#rrewrite', saveRoles(true));

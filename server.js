@@ -1010,6 +1010,7 @@ http.createServer(async (req, res) => {
     else if (/^\/sinema\/?$/.test(url.pathname)) file = path.join(PUBLIC, 'sinema.html');
     else if (/^\/shorts\/?$/.test(url.pathname)) file = path.join(PUBLIC, 'shorts.html');
     else if (/^\/podcast\/?$/.test(url.pathname)) file = path.join(PUBLIC, 'podcast.html');
+    else if (/^\/kukla\/?$/.test(url.pathname)) file = path.join(PUBLIC, 'kukla.html');
     if (!file.startsWith(PUBLIC) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(PUBLIC, 'index.html');
     const hdr = { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' };
     if (file.endsWith('sw.js')) hdr['Service-Worker-Allowed'] = '/';

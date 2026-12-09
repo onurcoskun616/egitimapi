@@ -1,0 +1,311 @@
+// Kukla Stüdyosu: kodla çizilen parçalı (kukla) 2D karakterler — tek kaynak.
+// Tarayıcıda canlı önizleme (editör) ve GitHub Actions'taki video render'ı (render/kukla/render.mjs) aynı kodu kullanır.
+// Karakter = parametreler (spec) + anlık durum (state: ağız şekli, göz kırpma, bakış, baş eğimi, kollar).
+// Ağız şekilleri Rhubarb Lip Sync'in 9 şeklidir: A (m-b-p, kapalı), B (dişler, k-s-t), C (açık, e), D (çok açık, a),
+// E (yuvarlak, o), F (büzük, u-v), G (f-v: üst dişler alt dudakta), H (l: dil yukarı), X (dinlenme).
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.KuklaChar = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+  const OUT = '#2b2835';
+  const OPTIONS = {
+    age: { cocuk: 'Çocuk', genc: 'Genç', orta: 'Orta yaş', yasli: 'Yaşlı' },
+    build: { zayif: 'Zayıf', normal: 'Normal', iri: 'İri' },
+    head: { yuvarlak: 'Yuvarlak', oval: 'Oval', genis: 'Geniş' },
+    hair: { kisa: 'Kısa', daginik: 'Dağınık', kivircik: 'Kıvırcık', kakul: 'Kâküllü', uzun: 'Uzun', atkuyrugu: 'At kuyruğu', topuz: 'Topuz', yanlar: 'Yanları var (üstü açık)', kel: 'Kel' },
+    eyes: { yuvarlak: 'Yuvarlak', badem: 'Badem', kucuk: 'Küçük' },
+    brows: { normal: 'Normal', kalin: 'Kalın', ince: 'İnce' },
+    mustache: { yok: 'Yok', ince: 'İnce', kalin: 'Kalın', pala: 'Pala' },
+    beard: { yok: 'Yok', kirli: 'Kirli sakal', kisa: 'Kısa sakal', uzun: 'Uzun sakal' },
+    glasses: { yok: 'Yok', yuvarlak: 'Yuvarlak', kare: 'Köşeli', gunes: 'Güneş gözlüğü' },
+    hat: { yok: 'Yok', kasket: 'Kasket', bere: 'Bere', baret: 'Baret', basortusu: 'Başörtüsü', fotr: 'Fötr şapka', asci: 'Aşçı şapkası' },
+    outfit: { tulum: 'İş tulumu', onluk: 'İş önlüğü', gomlek: 'Gömlek + pantolon', takim: 'Takım elbise', kazak: 'Kazak', tisort: 'Tişört', doktor: 'Doktor önlüğü', forma: 'Okul forması', elbise: 'Elbise' },
+  };
+  const DEFAULT = {
+    skin: '#f3cda6', age: 'genc', build: 'normal', head: 'yuvarlak', height: 1,
+    hair: 'kisa', hair_color: '#2a211c', eyes: 'yuvarlak', eye_color: '#2b2835', brows: 'normal',
+    mustache: 'yok', beard: 'yok', glasses: 'yok', glasses_color: '#2b2835',
+    hat: 'yok', hat_color: '#c0392b',
+    outfit: 'tulum', top_color: '#e67e22', bottom_color: '#34495e', accent_color: '#2b2835', shoes_color: '#2b2835',
+    cheeks: true, mole: false,
+  };
+  const COLORS = /^#[0-9a-f]{6}$/i;
+  function clean(s) {
+    const o = Object.assign({}, DEFAULT);
+    s = s || {};
+    for (const k of Object.keys(DEFAULT)) {
+      const v = s[k];
+      if (v == null) continue;
+      if (OPTIONS[k]) { if (OPTIONS[k][v]) o[k] = v; }
+      else if (/color|skin/.test(k)) { if (COLORS.test(String(v))) o[k] = String(v).toLowerCase(); }
+      else if (k === 'height') { const n = +v; if (isFinite(n)) o[k] = Math.max(0.85, Math.min(1.12, n)); }
+      else if (typeof DEFAULT[k] === 'boolean') o[k] = !!v;
+    }
+    return o;
+  }
+  const f = n => (Math.round(n * 10) / 10).toString();
+  function shade(hex, k) {
+    const n = parseInt(hex.slice(1), 16); const c = [n >> 16, (n >> 8) & 255, n & 255].map(v => Math.max(0, Math.min(255, Math.round(k < 1 ? v * k : v + (255 - v) * (k - 1)))));
+    return '#' + c.map(v => v.toString(16).padStart(2, '0')).join('');
+  }
+  const E = (cx, cy, rx, ry, a) => `<ellipse cx="${f(cx)}" cy="${f(cy)}" rx="${f(rx)}" ry="${f(ry)}" ${a || ''}/>`;
+  const C = (cx, cy, r, a) => `<circle cx="${f(cx)}" cy="${f(cy)}" r="${f(r)}" ${a || ''}/>`;
+  const R = (x, y, w, h, r, a) => `<rect x="${f(x)}" y="${f(y)}" width="${f(w)}" height="${f(h)}" rx="${f(r)}" ${a || ''}/>`;
+  const Pth = (d, a) => `<path d="${d}" ${a || ''}/>`;
+  const L = (x1, y1, x2, y2, a) => `<line x1="${f(x1)}" y1="${f(y1)}" x2="${f(x2)}" y2="${f(y2)}" ${a || ''}/>`;
+  const fill = (c, w) => `fill="${c}" stroke="${OUT}" stroke-width="${w == null ? 6 : w}" stroke-linejoin="round"`;
+
+  /* ---------------- ağız (u: yarım genişlik) ---------------- */
+  function mouth(shape, mx, my, u) {
+    const dark = '#4a1f24', lip = '#b5524e', teeth = '#fbf7ef', tongue = '#e07a80', sw = u * 0.13;
+    const lw = `stroke="${OUT}" stroke-width="${f(sw)}" stroke-linejoin="round"`;
+    // yarım elips (alt yarı) yolu
+    const lowerHalf = (cx, cy, rx, ry) => `M${f(cx - rx)},${f(cy)} A${f(rx)},${f(ry)} 0 0 0 ${f(cx + rx)},${f(cy)} Z`;
+    const upperHalf = (cx, cy, rx, ry) => `M${f(cx - rx)},${f(cy)} A${f(rx)},${f(ry)} 0 0 1 ${f(cx + rx)},${f(cy)} Z`;
+    switch (shape) {
+      case 'A': return L(mx - u * 0.85, my, mx + u * 0.85, my, `stroke="${OUT}" stroke-width="${f(u * 0.2)}" stroke-linecap="round"`);
+      case 'B': return R(mx - u * 0.85, my - u * 0.22, u * 1.7, u * 0.5, u * 0.2, `fill="${dark}" ${lw}`) + R(mx - u * 0.68, my - u * 0.13, u * 1.36, u * 0.15, 2, `fill="${teeth}"`);
+      case 'C': case 'H': return E(mx, my + u * 0.08, u * 0.8, u * 0.5, `fill="${dark}" ${lw}`)
+        + Pth(upperHalf(mx, my - u * 0.12, u * 0.6, u * 0.22), `fill="${teeth}"`)
+        + (shape === 'H' ? E(mx, my + u * 0.08, u * 0.32, u * 0.24, `fill="${tongue}"`) : Pth(lowerHalf(mx, my + u * 0.28, u * 0.48, u * 0.22).replace('0 0 0', '0 0 0'), `fill="${tongue}"`));
+      case 'D': return E(mx, my + u * 0.2, u * 0.95, u * 0.7, `fill="${dark}" ${lw}`)
+        + Pth(upperHalf(mx, my - u * 0.18, u * 0.72, u * 0.24), `fill="${teeth}"`)
+        + Pth(lowerHalf(mx, my + u * 0.55, u * 0.58, u * 0.28), `fill="${tongue}"`);
+      case 'E': return E(mx, my + u * 0.08, u * 0.55, u * 0.52, `fill="${dark}" ${lw}`) + Pth(lowerHalf(mx, my + u * 0.32, u * 0.36, u * 0.2), `fill="${tongue}"`);
+      case 'F': return E(mx, my + u * 0.02, u * 0.36, u * 0.32, `fill="${lip}" ${lw}`) + E(mx, my + u * 0.02, u * 0.15, u * 0.14, `fill="${dark}"`);
+      case 'G': return R(mx - u * 0.8, my - u * 0.2, u * 1.6, u * 0.5, u * 0.2, `fill="${dark}" ${lw}`) + R(mx - u * 0.62, my - u * 0.12, u * 1.24, u * 0.24, 2, `fill="${teeth}"`)
+        + Pth(`M${f(mx - u * 0.66)},${f(my + u * 0.2)} Q${f(mx)},${f(my + u * 0.42)} ${f(mx + u * 0.66)},${f(my + u * 0.2)}`, `fill="none" stroke="${lip}" stroke-width="${f(u * 0.16)}" stroke-linecap="round"`);
+      default: // X: dinlenme (hafif gülümseme)
+        return Pth(`M${f(mx - u * 0.75)},${f(my - u * 0.05)} Q${f(mx)},${f(my + u * 0.38)} ${f(mx + u * 0.75)},${f(my - u * 0.05)}`, `fill="none" stroke="${OUT}" stroke-width="${f(u * 0.16)}" stroke-linecap="round"`);
+    }
+  }
+
+  /* ---------------- kafa (merkez 0,0; R yarıçap) ---------------- */
+  function headSVG(s, st, dir) {
+    const Rh = 150, rx = s.head === 'oval' ? Rh * 0.9 : s.head === 'genis' ? Rh * 1.1 : Rh, ry = s.head === 'oval' ? Rh * 1.1 : Rh * 1.02;
+    const skin = s.skin, hair = s.hair_color, sd = shade(skin, 0.86);
+    let back = '', front = '';
+    // arkada kalan saç / başörtüsü
+    if (s.hat === 'basortusu') back += Pth(`M${-rx * 1.18},${ry * 0.1} C${-rx * 1.3},${-ry * 1.5} ${rx * 1.3},${-ry * 1.5} ${rx * 1.18},${ry * 0.1} C${rx * 1.25},${ry * 0.9} ${rx * 0.8},${ry * 1.35} 0,${ry * 1.4} C${-rx * 0.8},${ry * 1.35} ${-rx * 1.25},${ry * 0.9} ${-rx * 1.18},${ry * 0.1} Z`, fill(s.hat_color));
+    else if (s.hair === 'uzun') back += Pth(`M${-rx * 1.08},${-ry * 0.2} C${-rx * 1.2},${ry * 0.8} ${-rx * 1.15},${ry * 1.45} ${-rx * 0.7},${ry * 1.5} L${rx * 0.7},${ry * 1.5} C${rx * 1.15},${ry * 1.45} ${rx * 1.2},${ry * 0.8} ${rx * 1.08},${-ry * 0.2} Z`, fill(hair));
+    else if (s.hair === 'atkuyrugu') back += E(-dir * rx * 1.05, ry * 0.15, rx * 0.28, ry * 0.62, fill(hair));
+    else if (s.hair === 'topuz') back += C(0, -ry * 1.08, rx * 0.36, fill(hair));
+    // kulaklar + yüz
+    let face = '';
+    if (s.hat !== 'basortusu') face += E(-rx * 0.98, ry * 0.12, 26, 32, fill(skin)) + E(rx * 0.98, ry * 0.12, 26, 32, fill(skin));
+    face += E(0, 0, rx, ry, fill(skin));
+    if (s.age === 'yasli') face += Pth(`M${-rx * 0.35},${-ry * 0.52} Q0,${-ry * 0.58} ${rx * 0.35},${-ry * 0.52} M${-rx * 0.28},${-ry * 0.44} Q0,${-ry * 0.5} ${rx * 0.28},${-ry * 0.44}`, `fill="none" stroke="${sd}" stroke-width="5" stroke-linecap="round"`);
+    // sakal (ağızdan önce, ağız üstte kalır)
+    if (s.beard === 'kirli') face += Pth(`M${-rx * 0.86},${ry * 0.2} C${-rx * 0.8},${ry * 0.95} ${rx * 0.8},${ry * 0.95} ${rx * 0.86},${ry * 0.2} C${rx * 0.5},${ry * 0.55} ${-rx * 0.5},${ry * 0.55} ${-rx * 0.86},${ry * 0.2} Z`, `fill="${hair}" opacity="0.28"`);
+    else if (s.beard === 'kisa' || s.beard === 'uzun') { const by = s.beard === 'uzun' ? ry * 1.45 : ry * 1.12; face += Pth(`M${-rx * 0.92},${ry * 0.05} C${-rx * 0.95},${ry * 0.8} ${-rx * 0.45},${by} 0,${by} C${rx * 0.45},${by} ${rx * 0.95},${ry * 0.8} ${rx * 0.92},${ry * 0.05} C${rx * 0.6},${ry * 0.42} ${rx * 0.3},${ry * 0.38} 0,${ry * 0.38} C${-rx * 0.3},${ry * 0.38} ${-rx * 0.6},${ry * 0.42} ${-rx * 0.92},${ry * 0.05} Z`, fill(hair, 5)); }
+    // üst saç
+    const hairTop = () => {
+      switch (s.hair) {
+        case 'kel': return '';
+        case 'yanlar': return E(-rx * 0.9, -ry * 0.15, rx * 0.14, ry * 0.26, `fill="${hair}"`) + E(rx * 0.9, -ry * 0.15, rx * 0.14, ry * 0.26, `fill="${hair}"`);
+        case 'daginik': { let d = `M${-rx * 1.02},${-ry * 0.1}`; for (let k = 0; k <= 12; k++) { const a = Math.PI * (1 + k / 12), r = (k % 2 ? 1.14 : 0.98); d += ` L${f(Math.cos(a) * rx * r)},${f(Math.sin(a) * ry * r * 1.04 - ry * 0.08)}`; } d += ` L${rx * 1.02},${-ry * 0.1} L${rx * 0.45},${-ry * 0.52} L${-rx * 0.05},${-ry * 0.36} L${-rx * 0.5},${-ry * 0.58} Z`; return Pth(d, fill(hair)); }
+        case 'kivircik': { let o = ''; for (let k = 0; k <= 10; k++) { const a = Math.PI * (1.02 + 0.96 * k / 10); o += C(Math.cos(a) * rx * 0.98, Math.sin(a) * ry * 0.98 - ry * 0.05, rx * 0.26, fill(hair, 5)); } return o + E(0, -ry * 0.62, rx * 0.8, ry * 0.36, `fill="${hair}"`); }
+        case 'kakul': return Pth(`M${-rx * 1.02},${-ry * 0.05} C${-rx * 1.05},${-ry * 1.25} ${rx * 1.05},${-ry * 1.25} ${rx * 1.02},${-ry * 0.05} C${rx * 0.9},${-ry * 0.3} ${rx * 0.6},${-ry * 0.28} ${rx * 0.45},${-ry * 0.42} C${rx * 0.2},${-ry * 0.2} ${-rx * 0.2},${-ry * 0.28} ${-rx * 0.4},${-ry * 0.4} C${-rx * 0.65},${-ry * 0.22} ${-rx * 0.9},${-ry * 0.3} ${-rx * 1.02},${-ry * 0.05} Z`, fill(hair));
+        default: // kisa, uzun, atkuyrugu, topuz: düz üst
+          return Pth(`M${-rx * 1.02},${-ry * 0.08} C${-rx * 1.06},${-ry * 1.22} ${rx * 1.06},${-ry * 1.22} ${rx * 1.02},${-ry * 0.08} C${rx * 0.85},${-ry * 0.5} ${rx * 0.2},${-ry * 0.62} ${-dir * rx * 0.15},${-ry * 0.5} C${-rx * 0.4},${-ry * 0.62} ${-rx * 0.85},${-ry * 0.5} ${-rx * 1.02},${-ry * 0.08} Z`, fill(hair));
+      }
+    };
+    if (s.hat !== 'basortusu' && s.hat !== 'bere' && s.hat !== 'baret' && s.hat !== 'asci') face += hairTop();
+    else if (s.hat !== 'basortusu' && !['kel'].includes(s.hair)) face += E(-rx * 0.92, ry * 0.02, rx * 0.12, ry * 0.2, `fill="${hair}"`) + E(rx * 0.92, ry * 0.02, rx * 0.12, ry * 0.2, `fill="${hair}"`);
+    // kaşlar
+    const bw = s.brows === 'kalin' ? 16 : s.brows === 'ince' ? 7 : 11, by = -ry * 0.42 - st.brow * 12;
+    const bcol = s.hair === 'kel' || s.age === 'yasli' ? shade(hair === '#2a211c' ? '#777' : hair, 0.85) : hair;
+    for (const sx of [-1, 1]) face += Pth(`M${f(sx * 88)},${f(by + 6)} Q${f(sx * 58)},${f(by - 8)} ${f(sx * 28)},${f(by + 2)}`, `fill="none" stroke="${s.age === 'yasli' ? '#8c8f95' : bcol}" stroke-width="${bw}" stroke-linecap="round"`);
+    // gözler
+    const [lx, ly] = st.look;
+    const ew = s.eyes === 'badem' ? 31 : s.eyes === 'kucuk' ? 17 : 27, eh = s.eyes === 'badem' ? 24 : s.eyes === 'kucuk' ? 19 : 34;
+    for (const sx of [-1, 1]) {
+      const x = sx * 58, y = -ry * 0.1, h = eh * (1 - st.blink);
+      if (h > 4) {
+        if (s.eyes !== 'kucuk') face += E(x, y, ew, h, `fill="#fff" stroke="${OUT}" stroke-width="4.5"`);
+        const pr = s.eyes === 'kucuk' ? 12 : 13, px = x + lx * (s.eyes === 'kucuk' ? 3 : 9), py = y + ly * (s.eyes === 'kucuk' ? 3 : 8);
+        if (h > pr) face += C(px, py, pr, `fill="${s.eye_color}"`) + C(px - 3, py - 5, 4, `fill="#fff"`);
+        else face += E(px, py, pr, h * 0.8, `fill="${s.eye_color}"`);
+      } else face += Pth(`M${f(x - 25)},${f(y)} Q${f(x)},${f(y + 12)} ${f(x + 25)},${f(y)}`, `fill="none" stroke="${OUT}" stroke-width="5" stroke-linecap="round"`);
+    }
+    // gözlük
+    if (s.glasses !== 'yok') {
+      const gc = s.glasses === 'gunes' ? '#1d1d24' : s.glasses_color, gf = s.glasses === 'gunes' ? 'fill="#1d1d24" fill-opacity="0.88"' : 'fill="#ffffff" fill-opacity="0.12"';
+      for (const sx of [-1, 1]) face += s.glasses === 'yuvarlak' ? C(sx * 58, -ry * 0.1, 40, `${gf} stroke="${gc}" stroke-width="7"`) : R(sx * 58 - 44, -ry * 0.1 - 32, 88, 64, 12, `${gf} stroke="${gc}" stroke-width="7"`);
+      face += L(-18, -ry * 0.12, 18, -ry * 0.12, `stroke="${gc}" stroke-width="7"`) + L(-rx * 0.98, -ry * 0.14, -98, -ry * 0.12, `stroke="${gc}" stroke-width="6"`) + L(rx * 0.98, -ry * 0.14, 98, -ry * 0.12, `stroke="${gc}" stroke-width="6"`);
+    }
+    // burun, yanaklar, ben
+    face += E(dir * 4, ry * 0.17, 21, 18, `fill="${sd}" stroke="${OUT}" stroke-width="4"`);
+    if (s.cheeks) face += E(-92, ry * 0.3, 22, 11, `fill="#f08c82" fill-opacity="0.35"`) + E(92, ry * 0.3, 22, 11, `fill="#f08c82" fill-opacity="0.35"`);
+    if (s.mole) face += C(dir * 70, ry * 0.42, 5, `fill="#5a3a2e"`);
+    // ağız + bıyık
+    const my = ry * (s.mustache !== 'yok' ? 0.6 : 0.55);
+    face += mouth(st.mouth || 'X', 0, my, 44);
+    if (s.mustache === 'ince') face += Pth(`M-52,${f(ry * 0.4)} Q0,${f(ry * 0.3)} 52,${f(ry * 0.4)}`, `fill="none" stroke="${hair}" stroke-width="10" stroke-linecap="round"`);
+    else if (s.mustache === 'kalin') face += Pth(`M-66,${f(ry * 0.5)} C-60,${f(ry * 0.26)} 60,${f(ry * 0.26)} 66,${f(ry * 0.5)} C30,${f(ry * 0.4)} -30,${f(ry * 0.4)} -66,${f(ry * 0.5)} Z`, fill(s.age === 'yasli' ? '#9a9ea4' : hair, 4));
+    else if (s.mustache === 'pala') face += Pth(`M-86,${f(ry * 0.68)} C-70,${f(ry * 0.22)} 70,${f(ry * 0.22)} 86,${f(ry * 0.68)} C50,${f(ry * 0.42)} -50,${f(ry * 0.42)} -86,${f(ry * 0.68)} Z`, fill(s.age === 'yasli' ? '#9a9ea4' : hair, 4));
+    // şapkalar (yüzün üstüne)
+    const hc = s.hat_color;
+    switch (s.hat) {
+      case 'kasket': front += Pth(`M${-rx * 1.02},${-ry * 0.32} C${-rx * 1.02},${-ry * 1.28} ${rx * 1.02},${-ry * 1.28} ${rx * 1.02},${-ry * 0.32} Z`, fill(hc)) + R(dir > 0 ? rx * 0.1 : -rx * 1.28, -ry * 0.4, rx * 1.18, ry * 0.15, 10, fill(shade(hc, 0.82))); break;
+      case 'bere': front += Pth(`M${-rx * 1.04},${-ry * 0.3} C${-rx * 1.08},${-ry * 1.4} ${rx * 1.08},${-ry * 1.4} ${rx * 1.04},${-ry * 0.3} Z`, fill(hc)) + R(-rx * 1.08, -ry * 0.44, rx * 2.16, ry * 0.2, 14, fill(shade(hc, 0.85))); break;
+      case 'baret': front += Pth(`M${-rx * 0.98},${-ry * 0.38} C${-rx * 1.0},${-ry * 1.36} ${rx * 1.0},${-ry * 1.36} ${rx * 0.98},${-ry * 0.38} Z`, fill(hc)) + R(-rx * 1.2, -ry * 0.46, rx * 2.4, ry * 0.13, 8, fill(shade(hc, 0.85))) + R(-10, -ry * 1.12, 20, ry * 0.7, 8, `fill="${shade(hc, 1.25)}"`); break;
+      case 'fotr': front += R(-rx * 0.78, -ry * 1.32, rx * 1.56, ry * 0.92, 30, fill(hc)) + R(-rx * 0.78, -ry * 0.62, rx * 1.56, ry * 0.12, 0, `fill="${shade(hc, 0.6)}"`) + E(0, -ry * 0.46, rx * 1.38, ry * 0.11, fill(shade(hc, 0.85))); break;
+      case 'asci': front += C(-rx * 0.45, -ry * 1.18, rx * 0.42, fill('#ffffff')) + C(rx * 0.45, -ry * 1.18, rx * 0.42, fill('#ffffff')) + C(0, -ry * 1.36, rx * 0.48, fill('#ffffff')) + R(-rx * 0.85, -ry * 1.02, rx * 1.7, ry * 0.58, 16, fill('#ffffff')); break;
+      case 'basortusu': front += Pth(`M${-rx * 1.05},${-ry * 0.05} C${-rx * 1.1},${-ry * 1.3} ${rx * 1.1},${-ry * 1.3} ${rx * 1.05},${-ry * 0.05} C${rx * 0.9},${-ry * 0.62} ${-rx * 0.9},${-ry * 0.62} ${-rx * 1.05},${-ry * 0.05} Z`, fill(hc)); break;
+    }
+    return back + face + front;
+  }
+
+  /* ---------------- gövde + kollar (ayak noktası 0,0) ---------------- */
+  function sleeveColor(s) { return s.outfit === 'takim' ? s.top_color : s.outfit === 'doktor' ? '#f4f6f8' : s.top_color; }
+  function bodySVG(s, st, dir) {
+    const W = s.build === 'zayif' ? 0.86 : s.build === 'iri' ? 1.22 : 1;
+    const top = -600 - st.breath * 6, tw = 140 * W;
+    const pants = s.outfit === 'tulum' ? s.top_color : s.bottom_color;
+    let o = '';
+    // gölge
+    o += E(0, 4, 175 * W, 22, `fill="#000" fill-opacity="0.22"`);
+    // bacaklar
+    for (const sx of [-1, 1]) {
+      if (s.outfit === 'elbise') o += R(sx * 52 - 26, -300, 52, 290, 24, fill(s.skin));
+      else o += R(sx * 62 * W - 42, -330, 84, 312, 30, fill(pants));
+      o += E(sx * 62 * W + sx * 12, -16, 56, 26, `fill="${s.shoes_color}" stroke="${OUT}" stroke-width="5"`);
+    }
+    // kollar (gövdeden önce: omuz arkada kalsın)
+    const arm = (side, au, al) => {
+      const sx0 = side * (tw - 12), sy0 = top + 70;
+      const a1 = au * Math.PI / 180, ex = sx0 + side * Math.sin(a1) * 150, ey = sy0 + Math.cos(a1) * 150;
+      const a2 = al * Math.PI / 180, hx = ex + side * Math.sin(a2) * 140, hy = ey + Math.cos(a2) * 140;
+      const sc = sleeveColor(s), short = s.outfit === 'tisort' || s.outfit === 'elbise';
+      let a = `<polyline points="${f(sx0)},${f(sy0)} ${f(ex)},${f(ey)} ${f(hx)},${f(hy)}" fill="none" stroke="${OUT}" stroke-width="62" stroke-linecap="round" stroke-linejoin="round"/>`;
+      if (short) a += `<polyline points="${f(ex)},${f(ey)} ${f(hx)},${f(hy)}" fill="none" stroke="${s.skin}" stroke-width="50" stroke-linecap="round"/>` + `<polyline points="${f(sx0)},${f(sy0)} ${f(sx0 + (ex - sx0) * 0.55)},${f(sy0 + (ey - sy0) * 0.55)}" fill="none" stroke="${sc}" stroke-width="50" stroke-linecap="round"/>`;
+      else a += `<polyline points="${f(sx0)},${f(sy0)} ${f(ex)},${f(ey)} ${f(hx)},${f(hy)}" fill="none" stroke="${sc}" stroke-width="50" stroke-linecap="round" stroke-linejoin="round"/>`;
+      return a + C(hx, hy, 33, fill(s.skin));
+    };
+    o += arm(-1, st.armL[0], st.armL[1]) + arm(1, st.armR[0], st.armR[1]);
+    // gövde (kıyafete göre)
+    const torso = (color, bottom) => R(-tw, top, tw * 2, (bottom || -290) - top, 70 * W, fill(color));
+    const collar = (c) => Pth(`M-46,${f(top + 4)} L46,${f(top + 4)} L0,${f(top + 70)} Z`, fill(c, 5));
+    switch (s.outfit) {
+      case 'tulum':
+        o += torso(s.top_color) + collar(s.accent_color === '#2b2835' ? '#e8e2d0' : s.accent_color) + R(-70, top + 110, 140, 100, 18, fill(s.top_color, 4))
+          + C(-92, top + 104, 12, fill('#f5d76e', 3)) + C(92, top + 104, 12, fill('#f5d76e', 3)) + L(-tw, -360, tw, -360, `stroke="${OUT}" stroke-width="5"`); break;
+      case 'onluk':
+        o += torso(s.top_color) + collar(shade(s.top_color, 0.8)) + Pth(`M${-tw * 0.7},${f(top + 120)} L${tw * 0.7},${f(top + 120)} L${tw * 0.82},-170 L${-tw * 0.82},-170 Z`, fill(s.accent_color)) + R(-55, top + 190, 110, 70, 12, fill(shade(s.accent_color, 0.85), 4)); break;
+      case 'gomlek':
+        o += torso(s.top_color) + Pth(`M-50,${f(top)} L0,${f(top + 50)} L50,${f(top)} L32,${f(top + 34)} L0,${f(top + 50)} L-32,${f(top + 34)} Z`, fill('#ffffff', 4)) + L(0, top + 50, 0, -300, `stroke="${shade(s.top_color, 0.7)}" stroke-width="4"`)
+          + [0, 1, 2, 3].map(k => C(0, top + 90 + k * 55, 6, `fill="${shade(s.top_color, 0.65)}"`)).join('') + R(-tw, -320, tw * 2, 30, 6, fill(shade(s.bottom_color, 0.8), 4)); break;
+      case 'takim':
+        o += torso(s.top_color) + Pth(`M-40,${f(top)} L40,${f(top)} L22,${f(top + 200)} L-22,${f(top + 200)} Z`, `fill="#ffffff"`) + Pth(`M-12,${f(top + 30)} L12,${f(top + 30)} L18,${f(top + 170)} L0,${f(top + 195)} L-18,${f(top + 170)} Z`, fill(s.accent_color, 3))
+          + Pth(`M-42,${f(top)} L-8,${f(top + 210)} L-70,${f(top + 80)} Z M42,${f(top)} L8,${f(top + 210)} L70,${f(top + 80)} Z`, fill(shade(s.top_color, 0.85), 4)); break;
+      case 'kazak':
+        o += torso(s.top_color) + R(-tw, -330, tw * 2, 40, 14, fill(shade(s.top_color, 0.85), 4)) + R(-52, top - 6, 104, 40, 18, fill(shade(s.top_color, 0.85), 4)); break;
+      case 'tisort':
+        o += torso(s.top_color) + Pth(`M-44,${f(top + 2)} Q0,${f(top + 48)} 44,${f(top + 2)}`, `fill="${s.skin}" stroke="${OUT}" stroke-width="5"`); break;
+      case 'doktor':
+        o += torso(s.accent_color === '#2b2835' ? '#7fb3d5' : s.accent_color) + Pth(`M${-tw - 6},${f(top + 20)} Q${-tw},${f(top - 6)} -40,${f(top)} L-6,-150 L${-tw - 12},-150 Z M${tw + 6},${f(top + 20)} Q${tw},${f(top - 6)} 40,${f(top)} L6,-150 L${tw + 12},-150 Z`, fill('#f4f6f8'))
+          + R(-tw + 16, top + 150, 60, 50, 8, fill('#f4f6f8', 4)); break;
+      case 'forma':
+        o += torso(s.top_color) + collar('#ffffff') + C(-tw * 0.5, top + 120, 22, fill(s.accent_color, 4)) + R(-tw, -330, tw * 2, 40, 6, fill(shade(s.top_color, 0.8), 4)); break;
+      case 'elbise':
+        o += Pth(`M${-tw * 0.9},${f(top + 40)} Q${-tw},${f(top)} -40,${f(top)} L40,${f(top)} Q${tw},${f(top)} ${tw * 0.9},${f(top + 40)} L${tw * 1.25},-230 L${-tw * 1.25},-230 Z`, fill(s.top_color))
+          + Pth(`M-40,${f(top)} Q0,${f(top + 50)} 40,${f(top)}`, `fill="${s.skin}" stroke="${OUT}" stroke-width="5"`) + R(-tw * 0.95, -420, tw * 1.9, 26, 8, fill(s.accent_color, 4)); break;
+    }
+    return o;
+  }
+
+  // Tam karakter: ayak noktası (0,0), yükseklik ≈ 760 birim. dir: 1 sağa, -1 sola bakar.
+  function svg(spec, state, dir) {
+    const s = clean(spec); dir = dir || 1;
+    const st = Object.assign({ mouth: 'X', blink: 0, look: [dir * 0.9, 0.1], tilt: 0, nod: 0, brow: 0.15, breath: 0.5, armL: [16, 6], armR: [16, 6] }, state || {});
+    const kid = s.age === 'cocuk', sc = (kid ? 0.74 : 1) * s.height;
+    const top = -600 - st.breath * 6, hy = top - 120 - (kid ? -10 : 0);
+    const hs = kid ? 1.12 : 1;
+    const head = `<g transform="translate(0 ${f(hy + st.nod)}) rotate(${f(st.tilt)} 0 140) scale(${hs})">${headSVG(s, st, dir)}</g>`;
+    return `<g transform="scale(${f(sc * 1000) / 1000})">${bodySVG(s, st, dir)}${head}</g>`;
+  }
+  function standalone(spec, state, dir, w, h) {
+    w = w || 420; h = h || 560;
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-380 -1000 760 1030" width="${w}" height="${h}">${svg(spec, state, dir)}</svg>`;
+  }
+
+  /* ---------------- hazır arka planlar (1920x1080) ---------------- */
+  const BGS = { atolye: 'Otomotiv atölyesi', sinif: 'Sınıf', studyo: 'Podcast stüdyosu', ofis: 'Ofis', sokak: 'Sokak', sade: 'Sade renk' };
+  function grad(id, c1, c2) { return `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient>`; }
+  function background(name) {
+    const W = 1920, H = 1080, FL = 760;
+    let d = `<defs>${grad('wall', '#62788d', '#4c5f72')}${grad('floor', '#8c9196', '#6d7277')}${grad('glass', '#d9ecf8', '#a3cbe6')}
+      <radialGradient id="vig" cx="0.5" cy="0.45" r="0.75"><stop offset="0.6" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.45"/></radialGradient>
+      <linearGradient id="cone" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffecaa" stop-opacity="0.22"/><stop offset="1" stop-color="#ffecaa" stop-opacity="0"/></linearGradient></defs>`;
+    const win = (x, y, w, h) => R(x, y, w, h, 10, `fill="#2c3742"`) + R(x + 14, y + 14, w - 28, h - 28, 4, `fill="url(#glass)"`)
+      + [0.08, 0.24, 0.4, 0.6, 0.78].map((k, i) => R(x + 14 + (w - 28) * k, y + h - 14 - (h * (0.3 + (i % 3) * 0.12)), (w - 28) * 0.13, h * (0.3 + (i % 3) * 0.12), 0, `fill="#9fbdd2"`)).join('')
+      + R(x + w / 2 - 7, y + 14, 14, h - 28, 0, `fill="#2c3742"`) + R(x + 14, y + h / 2 - 6, w - 28, 12, 0, `fill="#2c3742"`);
+    const floorLines = () => { let o = ''; for (let i = -12; i <= 12; i++) o += L(W / 2 + i * 90, FL, W / 2 + i * 300, H, `stroke="#7a7f84" stroke-width="2.5"`); for (const y of [800, 860, 950, 1060]) o += L(0, y, W, y, `stroke="#7a7f84" stroke-width="2.5"`); return o; };
+    const lamps = xs => xs.map(cx => Pth(`M${cx - 50},115 L${cx + 50},115 L${cx + 390},980 L${cx - 390},980 Z`, `fill="url(#cone)"`) + L(cx, 0, cx, 75, `stroke="${OUT}" stroke-width="5"`) + Pth(`M${cx - 68},120 L${cx + 68},120 L${cx + 30},72 L${cx - 30},72 Z`, `fill="#2f6f5e" stroke="${OUT}" stroke-width="4"`) + E(cx, 120, 30, 12, `fill="#fff1b8"`)).join('');
+    switch (name) {
+      case 'sinif':
+        d += R(0, 0, W, FL, 0, `fill="#e8dcc0"`) + R(0, FL - 160, W, 160, 0, `fill="#cdb894"`) + R(0, FL - 166, W, 10, 0, `fill="#a88f66"`) + R(0, FL, W, H - FL, 0, `fill="#b98a5a"`);
+        for (let i = 0; i < 24; i++) d += L(i * 90, FL, i * 90 - 300 + i * 25, H, `stroke="#a87a4c" stroke-width="3"`);
+        d += R(560, 120, 820, 400, 12, `fill="#2f5d46" stroke="#7a5a35" stroke-width="22"`) + `<text x="620" y="230" font-family="Poppins" font-size="44" fill="#e9efe6" opacity="0.85">P = V × I</text>`
+          + Pth('M640,330 Q760,260 880,330 T1120,330', `fill="none" stroke="#e9efe6" stroke-width="5" opacity="0.7"`) + R(720, 520, 520, 16, 4, `fill="#7a5a35"`)
+          + win(90, 140, 360, 420) + win(1480, 140, 360, 420) + C(1700, 90, 0, '');
+        d += R(1580, 40, 120, 120, 60, `fill="#fff" stroke="${OUT}" stroke-width="6"`) + L(1640, 100, 1640, 62, `stroke="${OUT}" stroke-width="6"`) + L(1640, 100, 1668, 112, `stroke="${OUT}" stroke-width="6"`);
+        break;
+      case 'studyo':
+        d += R(0, 0, W, H, 0, `fill="#1d2230"`) + R(0, 0, W, FL, 0, `fill="#252b3c"`);
+        for (let i = 0; i < 14; i++) d += R(60 + i * 135, 120, 110, 470, 8, `fill="${i % 2 ? '#2d3549' : '#29304a'}"`);
+        d += R(0, 600, W, 10, 0, `fill="#e0a458" opacity="0.8"`) + `<text x="960" y="90" text-anchor="middle" font-family="Poppins" font-weight="700" font-size="54" fill="#e0a458" letter-spacing="8">ON AIR</text>`
+          + R(0, FL, W, H - FL, 0, `fill="#141824"`) + E(960, 900, 900, 60, `fill="#e0a458" opacity="0.06"`);
+        break;
+      case 'ofis':
+        d += R(0, 0, W, FL, 0, `fill="#dfe6ea"`) + R(0, FL, W, H - FL, 0, `fill="#9aa4ab"`) + win(120, 110, 620, 440) + R(900, 160, 360, 250, 8, `fill="#fff" stroke="${OUT}" stroke-width="6"`)
+          + Pth('M940,370 L1010,300 L1070,340 L1150,230 L1220,260', `fill="none" stroke="#2e86de" stroke-width="10" stroke-linecap="round"`) + R(1450, 200, 300, 520, 10, `fill="#c9a36b" stroke="${OUT}" stroke-width="6"`)
+          + [0, 1, 2].map(k => R(1470, 230 + k * 160, 260, 130, 6, `fill="#b38a55"`)).join('') + E(1340, 650, 60, 110, `fill="#3e8e5c"`) + R(1310, 680, 60, 80, 8, `fill="#c0392b" stroke="${OUT}" stroke-width="5"`);
+        break;
+      case 'sokak':
+        d += R(0, 0, W, H, 0, `fill="#bfe3f5"`) + C(1650, 160, 70, `fill="#fff1b8"`);
+        [[0, 330, 380, '#d98b6a'], [380, 230, 300, '#e5c07b'], [680, 300, 340, '#8fb3a3'], [1020, 200, 360, '#c97b84'], [1380, 280, 300, '#9aa9d6'], [1680, 240, 260, '#e0a458']].forEach(([x, y, w, c]) => {
+          d += R(x, y, w, FL - y, 0, fill(c, 5));
+          for (let wy = y + 40; wy < FL - 140; wy += 110) for (let wx = x + 40; wx < x + w - 60; wx += 100) d += R(wx, wy, 54, 70, 6, `fill="#f7f1e1" stroke="${OUT}" stroke-width="4"`);
+          d += R(x + w / 2 - 45, FL - 150, 90, 150, 8, `fill="${shade(c, 0.6)}" stroke="${OUT}" stroke-width="5"`);
+        });
+        d += R(0, FL, W, 70, 0, `fill="#a7a9ac"`) + R(0, FL + 70, W, H - FL - 70, 0, `fill="#6f7378"`);
+        for (let x = 40; x < W; x += 260) d += R(x, FL + 175, 140, 14, 4, `fill="#f5f5f5"`);
+        break;
+      case 'sade':
+        d += `<defs>${grad('sade', '#3a4a6b', '#1f2840')}</defs>` + R(0, 0, W, H, 0, `fill="url(#sade)"`) + E(960, 980, 760, 70, `fill="#000" opacity="0.2"`);
+        break;
+      default: // atolye
+        d += R(0, 0, W, FL, 0, `fill="url(#wall)"`) + R(0, FL, W, H - FL, 0, `fill="url(#floor)"`) + floorLines()
+          + R(0, 580, W, FL - 580, 0, `fill="#40525f"`) + R(0, 572, W, 12, 0, `fill="#7f95a6"`) + win(120, 100, 460, 380);
+        d += R(760, 130, 540, 360, 8, `fill="#c79f68" stroke="#8a6a40" stroke-width="7"`);
+        for (let x = 782; x < 1290; x += 26) for (let y = 152; y < 480; y += 26) d += C(x, y, 3, `fill="#9c7a4c"`);
+        for (let i = 0; i < 4; i++) { const x = 810 + i * 48, Lh = 160 - i * 24; d += L(x, 190, x, 190 + Lh, `stroke="#5d6b78" stroke-width="15"`) + C(x, 186, 20, `fill="#5d6b78"`) + C(x, 182, 8, `fill="#c79f68"`); }
+        d += R(1020, 180, 18, 175, 0, `fill="#6b4a2b"`) + R(990, 165, 78, 38, 6, `fill="#5d6b78"`);
+        ['#d64541', '#2e86de', '#f0b429'].forEach((c, j) => { const x = 1120 + j * 50; d += R(x - 12, 172, 24, 76, 8, `fill="${c}"`) + R(x - 4, 248, 8, 105, 0, `fill="#aab4bd"`); });
+        d += R(810, 390, 440, 62, 10, `fill="#3d4b57"`) + `<text x="1030" y="434" text-anchor="middle" font-family="Poppins" font-weight="700" font-size="36" fill="#f0b429">ATÖLYE</text>`;
+        d += R(1540, 225, 38, 535, 0, `fill="#f0b429"`); for (let y = 240; y < 750; y += 52) d += Pth(`M1540,${y} L1578,${y + 22} L1578,${y + 40} L1540,${y + 18} Z`, `fill="${OUT}"`);
+        d += R(1578, 480, 400, 22, 0, `fill="#7d8a96"`) + R(1598, 352, 430, 128, 52, fill('#c0392b')) + R(1695, 285, 290, 105, 45, fill('#c0392b')) + R(1725, 304, 112, 72, 18, `fill="#a9d2ee"`) + R(1856, 304, 110, 72, 18, `fill="#a9d2ee"`)
+          + E(1640, 404, 24, 17, fill('#fff3c4', 4)) + [1718, 1920].map(cx => C(cx, 480, 52, `fill="${OUT}"`) + C(cx, 480, 24, `fill="#9aa5b0"`)).join('');
+        d += R(225, 630, 540, 30, 0, fill('#7a5230', 5)) + R(248, 660, 26, 150, 0, fill('#5e3f25', 4)) + R(718, 660, 26, 150, 0, fill('#5e3f25', 4))
+          + R(322, 518, 248, 112, 20, fill('#8e9aa6', 5)) + [0, 1, 2, 3, 4, 5, 6].map(k => R(352 + k * 28, 529, 17, 90, 6, `fill="#c8782e" stroke="#8a4d17" stroke-width="2.5"`)).join('') + R(570, 564, 76, 18, 0, fill('#c3ccd4', 4));
+        d += lamps([675, 1312]);
+    }
+    if (name !== 'sade' && name !== 'studyo') d += R(0, 0, W, H, 0, `fill="url(#vig)"`);
+    return d;
+  }
+
+  // Rastgele/örnek karakter
+  function sample(k) {
+    const S = [
+      { skin: '#e9b98d', age: 'orta', hair: 'yanlar', hair_color: '#9a9ea4', mustache: 'kalin', hat: 'kasket', hat_color: '#c0392b', outfit: 'tulum', top_color: '#2f4f7f', accent_color: '#e8e2d0' },
+      { skin: '#f3cda6', age: 'genc', hair: 'daginik', hair_color: '#2a211c', outfit: 'tulum', top_color: '#e67e22' },
+      { skin: '#f6d2b0', age: 'genc', hair: 'atkuyrugu', hair_color: '#6b3e26', outfit: 'gomlek', top_color: '#8e44ad', bottom_color: '#2c3e50', glasses: 'yuvarlak' },
+      { skin: '#d9a77c', age: 'yasli', hair: 'kel', beard: 'kisa', hair_color: '#c8c8c8', outfit: 'kazak', top_color: '#27ae60', bottom_color: '#5d4037', glasses: 'kare' },
+    ];
+    return clean(S[k % S.length]);
+  }
+  return { OPTIONS, DEFAULT, BGS, clean, svg, standalone, background, sample, mouth, MOUTHS: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'X'] };
+});
