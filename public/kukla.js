@@ -4,6 +4,7 @@ const $ = s => document.querySelector(s);
 const app = $('#app');
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const K = window.KuklaChar;
+let LIB = { items: [], jobs: [] }, LIBPOLL = 0;
 let S = null, CUR = 0, SPEC = null, DIRTY = false, BG = 'atolye', TALK = true, RAF = 0, REFPOLL = 0;
 
 async function api(path, opts = {}) {
@@ -43,13 +44,14 @@ function frame(t) {
   const bl = (t % 3.7) < 0.14 ? Math.sin(Math.PI * (t % 3.7) / 0.14) : 0;
   const g = talking ? 0.6 + 0.4 * Math.sin(t * 2) : 0;
   const st = { mouth: m, blink: bl, look: [talking && Math.sin(t * 0.7) > 0.5 ? 0 : 0.9, 0.1], tilt: 2 * Math.sin(t * 1.3) + (talking ? 2.5 * Math.sin(t * 2.6) : 0), nod: 2.5 * Math.sin(t * 2), brow: talking ? 0.4 : 0.15, breath: 0.5 + 0.5 * Math.sin(t * 1.6), armL: [15, 6], armR: talking ? [16 + g * 36, 8 + g * 130] : [15, 6] };
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${BG === 'yok' ? '-420 -1000 840 1040' : '530 405 960 600'}" preserveAspectRatio="xMidYMid meet">${BG === 'yok' ? '<rect x="-420" y="-1000" width="840" height="1040" fill="#3a4a6b"/>' : K.background(BG)}<g transform="${BG === 'yok' ? '' : 'translate(1010 1010) scale(0.78)'}">${K.svg(SPEC, st, 1)}</g></svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${BG === 'yok' ? '-420 -1000 840 1040' : '480 350 1060 662'}" preserveAspectRatio="xMidYMid meet">${BG === 'yok' ? '<rect x="-420" y="-1000" width="840" height="1040" fill="#3a4a6b"/>' : /^lib:/.test(BG) ? `<image href="${esc((LIB.items.find(x => 'lib:' + x.id === BG) || {}).url || '')}" width="1920" height="1080" preserveAspectRatio="xMidYMid slice"/>` : K.background(BG)}<g transform="${BG === 'yok' ? '' : 'translate(1010 1010) scale(0.78)'}">${K.svg(SPEC, st, 1)}</g></svg>`;
 }
 let LAST = 0;
 function loop(ts) { const v = $('#view'); if (v && ts - LAST > 45) { LAST = ts; v.innerHTML = frame(ts / 1000); } RAF = requestAnimationFrame(loop); }
 
 async function load() {
   const j = await api('/settings'); S = j.settings;
+  LIB = await api('/kukla/lib').catch(() => ({ items: [], jobs: [] }));
   const m = location.hash.match(/h=(\d+)/); if (m && S.hosts[+m[1]]) CUR = +m[1];
   pick(CUR);
 }
@@ -69,7 +71,7 @@ function draw() {
       <div class="stage card">
         <div class="view" id="view"></div>
         <div class="row tight" style="margin-top:10px;gap:10px;align-items:center">
-          <select id="bg" style="max-width:220px">${Object.entries({ ...K.BGS, yok: 'Arka plansız' }).map(([k, n]) => `<option value="${k}" ${k === BG ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
+          <select id="bg" style="max-width:220px">${Object.entries({ ...K.BGS, ...Object.fromEntries(LIB.items.map(x => ['lib:' + x.id, '★ ' + x.name])), yok: 'Arka plansız' }).map(([k, n]) => `<option value="${k}" ${k === BG ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
           <label class="switch" style="margin:0"><input type="checkbox" id="talk" ${TALK ? 'checked' : ''}> Konuşturarak göster</label>
         </div>
         <div class="acts">
@@ -88,7 +90,21 @@ function draw() {
         </div>
         ${GROUPS.map(([t, fs]) => `<div class="grp"><h3>${t}</h3><div class="fields">${fs.map(field).join('')}</div></div>`).join('')}
       </div>
-    </div>`;
+    </div>
+    <h2 style="margin-top:28px">Arka plan kütüphanesi</h2>
+    <p class="mute">Hazır mekânlara ek olarak kanalınıza özel arka planlar: bir kez üretilir, sonra bütün bölümlerde kullanılır. Podcast videosunda "Senaryoya göre değişsin" seçiliyse Claude bunları da seçer; uygun mekân yoksa (izin verdiyseniz) yenisini kendisi ürettirip buraya ekler.</p>
+    <div class="card" style="margin-bottom:14px">
+      <div class="row" style="gap:12px;align-items:flex-end;flex-wrap:wrap">
+        <div style="min-width:200px;flex:1"><label class="small dim">Mekân adı</label><input id="lname" placeholder="Örn: Togg fabrikası montaj hattı"></div>
+        <div style="min-width:260px;flex:2"><label class="small dim">Tarif (Türkçe, ne görünsün)</label><input id="ldesc" placeholder="Örn: beyaz robot kollar, yarı bitmiş araç gövdeleri, mavi ışıklı geniş hol"></div>
+        <div><label class="small dim">Üretim</label><select id="lq"><option value="ucretsiz">Ücretsiz (Cloudflare / Pollinations)</option>${LIB.fal ? '<option value="fal">Kaliteli (fal.ai, ≈ 0,08 $)</option>' : ''}</select></div>
+        <button class="gold" id="lgo">Üret</button>
+        <input type="file" id="lfile" accept="image/*" hidden><button id="lup" title="Adı yazıp kendi görselinizi ekleyin">Kendi görselimi ekle</button>
+      </div>
+      <p class="small dim" style="margin:8px 0 0">Üretim 1–3 dk sürer (Claude tarifi görsel diline çevirir, sonra görsel çizilir). Görsel, karakterlerle uyumlu düz çizgi film tarzında, insansız ve yazısız üretilir.</p>
+      <div id="ljobs"></div>
+    </div>
+    <div id="lgrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px">${LIB.items.length ? LIB.items.slice().reverse().map(x => `<div class="card" style="padding:8px"><img src="${esc(x.url)}" style="width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:8px;display:block;cursor:pointer" data-lprev="${esc(x.id)}" title="Önizlemede göster"><div style="display:flex;justify-content:space-between;gap:6px;margin-top:6px;align-items:flex-start"><div><b style="font-size:13px">${esc(x.name)}</b><div class="small dim">${esc(x.desc || '')}</div><div class="small dim">${x.src === 'fal' ? 'fal.ai' : x.src === 'yukleme' ? 'yüklenen' : 'ücretsiz'}</div></div><button class="small danger" data-ldel="${esc(x.id)}" title="Sil">✕</button></div></div>`).join('') : '<p class="small dim">Henüz özel arka plan yok.</p>'}</div>`;
   document.querySelectorAll('[data-h]').forEach(c => c.onclick = () => pick(+c.dataset.h));
   const mark = () => { DIRTY = true; $('#dirty').textContent = 'Kaydedilmemiş değişiklik var.'; };
   app.querySelectorAll('[data-k]').forEach(el => el.oninput = el.onchange = () => {
@@ -113,6 +129,16 @@ function draw() {
     const f = $('#ref').files[0]; if (!f) return; if (f.size > 6e6) return toast('Görsel en fazla 6 MB olmalı', true);
     const rd = new FileReader(); rd.onload = async () => { try { await api('/kukla/ref', { method: 'POST', body: { host: CUR, data: rd.result } }); refPoll(); } catch (e) { toast(e.message, true); } }; rd.readAsDataURL(f);
   };
+  const libReload = async () => { LIB = await api('/kukla/lib').catch(() => LIB); const keep = DIRTY; draw(); DIRTY = keep; };
+  const showJobs = () => { const el = $('#ljobs'); if (!el) return; const js = (LIB.jobs || []).filter(j => j.status !== 'done' || Date.now() - j.started < 60000); el.innerHTML = js.map(j => `<div class="small" style="margin-top:6px">${j.status === 'working' ? '⏳' : j.status === 'done' ? '✓' : '⚠'} ${esc(j.name)}${j.status === 'error' ? ': ' + esc(j.error) : j.status === 'working' ? ' üretiliyor…' : ' eklendi'}</div>`).join(''); };
+  showJobs();
+  clearInterval(LIBPOLL);
+  if ((LIB.jobs || []).some(j => j.status === 'working')) LIBPOLL = setInterval(async () => { const before = (LIB.jobs || []).filter(j => j.status === 'working').length; LIB = await api('/kukla/lib').catch(() => LIB); const now_ = (LIB.jobs || []).filter(j => j.status === 'working').length; if (now_ < before) libReload(); else showJobs(); }, 6000);
+  $('#lgo').onclick = async () => { const name = $('#lname').value.trim(); if (!name) return toast('Mekân adı yazın', true); try { await api('/kukla/lib', { method: 'POST', body: { name, desc: $('#ldesc').value, quality: $('#lq').value } }); toast('Üretim başladı (1–3 dk)'); libReload(); } catch (e) { toast(e.message, true); } };
+  $('#lup').onclick = () => { if (!$('#lname').value.trim()) return toast('Önce mekân adını yazın', true); $('#lfile').click(); };
+  $('#lfile').onchange = () => { const f = $('#lfile').files[0]; if (!f) return; if (f.size > 9e6) return toast('Görsel en fazla 9 MB olmalı', true); const rd = new FileReader(); rd.onload = async () => { try { await api('/kukla/lib', { method: 'POST', body: { name: $('#lname').value.trim(), desc: $('#ldesc').value, data: rd.result } }); toast('Eklendi'); libReload(); } catch (e) { toast(e.message, true); } }; rd.readAsDataURL(f); };
+  app.querySelectorAll('[data-ldel]').forEach(b => b.onclick = async () => { if (!confirm('Bu arka plan kütüphaneden silinsin mi? (Daha önce yapılmış videolar etkilenmez)')) return; try { await api('/kukla/lib', { method: 'POST', body: { remove: b.dataset.ldel } }); libReload(); } catch (e) { toast(e.message, true); } });
+  app.querySelectorAll('[data-lprev]').forEach(im => im.onclick = () => { BG = 'lib:' + im.dataset.lprev; $('#bg').value = BG; window.scrollTo({ top: 0, behavior: 'smooth' }); });
   if (DIRTY) $('#dirty').textContent = 'Kaydedilmemiş değişiklik var.';
   refPoll(true);
   RAF = requestAnimationFrame(loop);

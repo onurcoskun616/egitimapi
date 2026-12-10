@@ -178,8 +178,18 @@ export async function render(m, work, onProg = () => {}) {
     await run(FFMPEG, ['-v', 'error', '-y', '-i', src, '-vf', `scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H}`, '-q:v', '3', jpg]);
     bgSVG = `<image width="${W}" height="${H}" xlink:href="data:image/jpeg;base64,${fs.readFileSync(jpg).toString('base64')}"/>`;
   } else bgSVG = K.background((m.bg && m.bg.preset) || 'atolye');
+  // kütüphane görselleri (lib:...) indirilip 1920x1080'e kırpılarak gömülür
+  const libSVG = {};
+  for (const [k, url] of Object.entries((m.bg && m.bg.images) || {})) {
+    try {
+      const n = Object.keys(libSVG).length, src = path.join(work, `kutuphane-${n}`), jpg = src + '.jpg';
+      await fetchTo(url, src);
+      await run(FFMPEG, ['-v', 'error', '-y', '-i', src, '-vf', `scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H}`, '-q:v', '3', jpg]);
+      libSVG[k] = `<image width="${W}" height="${H}" xlink:href="data:image/jpeg;base64,${fs.readFileSync(jpg).toString('base64')}"/>`;
+    } catch (e) { console.error('Kütüphane arka planı alınamadı:', k, e.message); }
+  }
   const BGL = m.bg && Array.isArray(m.bg.segments) && m.bg.segments.length
-    ? m.bg.segments.map(x => ({ t0: +x.t0 || 0, svg: x.preset === 'gorsel' ? bgSVG : K.background(x.preset) })).sort((a, b) => a.t0 - b.t0)
+    ? m.bg.segments.map(x => ({ t0: +x.t0 || 0, svg: x.preset === 'gorsel' ? bgSVG : libSVG[x.preset] || K.background(/^lib:/.test(x.preset) ? 'atolye' : x.preset) })).sort((a, b) => a.t0 - b.t0)
     : [{ t0: 0, svg: bgSVG }];
   BGL[0].t0 = 0;
   await lipsync(m, work, (d, n) => onProg(d, n * 6));
