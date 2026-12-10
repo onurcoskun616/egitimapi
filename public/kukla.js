@@ -4,6 +4,7 @@ const $ = s => document.querySelector(s);
 const app = $('#app');
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const K = window.KuklaChar;
+let HEADS = {}, KAFAPOLL = 0;
 let LIB = { items: [], jobs: [] }, LIBPOLL = 0, FULL = true;
 let S = null, CUR = 0, SPEC = null, DIRTY = false, BG = 'atolye', TALK = true, RAF = 0, REFPOLL = 0;
 
@@ -44,7 +45,7 @@ function frame(t) {
   const bl = (t % 3.7) < 0.14 ? Math.sin(Math.PI * (t % 3.7) / 0.14) : 0;
   const g = talking ? 0.6 + 0.4 * Math.sin(t * 2) : 0;
   const st = { mouth: m, blink: bl, look: [talking && Math.sin(t * 0.7) > 0.5 ? 0 : 0.9, 0.1], tilt: 2 * Math.sin(t * 1.3) + (talking ? 2.5 * Math.sin(t * 2.6) : 0), nod: 2.5 * Math.sin(t * 2), brow: talking ? 0.4 : 0.15, breath: 0.5 + 0.5 * Math.sin(t * 1.6), armL: [15, 6], armR: talking ? [16 + g * 36, 8 + g * 130] : [15, 6] };
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${BG === 'yok' ? '-420 -1000 840 1040' : FULL ? '0 0 1920 1080' : '480 350 1060 662'}" preserveAspectRatio="xMidYMid meet">${BG === 'yok' ? '<rect x="-420" y="-1000" width="840" height="1040" fill="#3a4a6b"/>' : /^lib:/.test(BG) ? `<image href="${esc((LIB.items.find(x => 'lib:' + x.id === BG) || {}).url || '')}" width="1920" height="1080" preserveAspectRatio="xMidYMid slice"/>` : K.background(BG)}<g transform="${BG === 'yok' ? '' : FULL ? 'translate(960 1010) scale(0.78)' : 'translate(1010 1010) scale(0.78)'}">${K.svg(SPEC, st, 1)}</g></svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${BG === 'yok' ? '-420 -1000 840 1040' : FULL ? '0 0 1920 1080' : '480 350 1060 662'}" preserveAspectRatio="xMidYMid meet">${BG === 'yok' ? '<rect x="-420" y="-1000" width="840" height="1040" fill="#3a4a6b"/>' : /^lib:/.test(BG) ? `<image href="${esc((LIB.items.find(x => 'lib:' + x.id === BG) || {}).url || '')}" width="1920" height="1080" preserveAspectRatio="xMidYMid slice"/>` : K.background(BG)}<g transform="${BG === 'yok' ? '' : FULL ? 'translate(960 1010) scale(0.78)' : 'translate(1010 1010) scale(0.78)'}">${K.svg(SPEC, st, 1, { headUrl: SPEC.photo_head ? HEADS[SPEC.photo_head.path] : null, uid: 'p' })}</g></svg>`;
 }
 let LAST = 0;
 function loop(ts) { const v = $('#view'); if (v && ts - LAST > 45) { LAST = ts; v.innerHTML = frame(ts / 1000); } RAF = requestAnimationFrame(loop); }
@@ -52,6 +53,7 @@ function loop(ts) { const v = $('#view'); if (v && ts - LAST > 45) { LAST = ts; 
 async function load() {
   const j = await api('/settings'); S = j.settings;
   LIB = await api('/kukla/lib').catch(() => ({ items: [], jobs: [] }));
+  HEADS = await api('/kukla/heads').catch(() => ({}));
   const m = location.hash.match(/h=(\d+)/); if (m && S.hosts[+m[1]]) CUR = +m[1];
   pick(CUR);
 }
@@ -84,6 +86,16 @@ function draw() {
         <p class="small dim" id="dirty" style="margin-top:6px">${h.kukla ? '' : 'Bu konuşmacının kayıtlı karakteri yok; gördüğünüz örnek karakterdir.'}</p>
       </div>
       <div>
+        <div class="refbox" style="border-style:solid">
+          <b>🗿 Kafa</b>
+          <div class="row tight" style="gap:14px;margin:6px 0">
+            <label style="display:flex;gap:6px;align-items:center;margin:0;cursor:pointer"><input type="radio" name="hm" value="cizim" ${SPEC.head_mode !== 'foto' ? 'checked' : ''} style="width:auto"> Çizim kafa</label>
+            <label style="display:flex;gap:6px;align-items:center;margin:0;cursor:pointer"><input type="radio" name="hm" value="foto" ${SPEC.head_mode === 'foto' ? 'checked' : ''} style="width:auto"> Gerçek fotoğraf kafa (Koca Kafalar tarzı)</label>
+          </div>
+          ${SPEC.head_mode === 'foto' ? `<p class="small mute" style="margin:4px 0 8px">Gerçek yüz fotoğrafı büyük kafa olarak çizgi gövdenin üstüne oturur; konuşurken çene sese göre açılıp kapanır, göz kırpar. Fotoğraftan saç ve yüz otomatik ayrılır (GitHub Actions, ücretsiz, 1–3 dk). En iyi sonuç: önden, yüzü net, ağzı kapalı, sade arka planlı fotoğraf. Fotoğraf yalnızca bu iş için kullanılır, sonra silinir; yalnızca izni olan kişilerin fotoğrafını kullanın (öğrenciler için veli onayı).</p>
+            <input type="file" id="kafaf" accept="image/*" hidden><button class="small gold" id="kafabtn">📷 Fotoğraftan kafa yap</button> <span class="small" id="kafast">${SPEC.photo_head ? '✓ Kafa hazır' : 'Henüz fotoğraf yüklenmedi; önizlemede çizim kafa görünür.'}</span>
+            <p class="small dim" style="margin:6px 0 0">Gerçek kafada saç, gözlük, şapka, bıyık gibi çizim ayarları kullanılmaz; gövde ve kıyafet ayarları geçerlidir.</p>` : ''}
+        </div>
         <div class="refbox">
           <b>📷 Referans görselden üret</b>
           <p class="small mute" style="margin:4px 0 8px">Bir fotoğraf ya da çizim yükleyin; Claude görsele bakıp saç, yüz detayları, kıyafet ve renkleri bu çizim tarzına aktarır (1–3 dk, aboneliğinizden). Sonra istediğiniz ayrıntıyı aşağıdan düzeltirsiniz. Fotoğraf yalnızca bu iş için kullanılır ve sonra silinir. Gerçek kişilerin fotoğraflarını yalnızca izinleriyle, öğrencilerinkini veli onayıyla kullanın.</p>
@@ -143,7 +155,26 @@ function draw() {
   app.querySelectorAll('[data-lprev]').forEach(im => im.onclick = () => { BG = 'lib:' + im.dataset.lprev; $('#bg').value = BG; window.scrollTo({ top: 0, behavior: 'smooth' }); });
   if (DIRTY) $('#dirty').textContent = 'Kaydedilmemiş değişiklik var.';
   refPoll(true);
+  app.querySelectorAll('input[name=hm]').forEach(r => r.onchange = () => { SPEC.head_mode = r.value; DIRTY = true; draw(); });
+  if ($('#kafabtn')) $('#kafabtn').onclick = () => $('#kafaf').click();
+  if ($('#kafaf')) $('#kafaf').onchange = () => {
+    const f = $('#kafaf').files[0]; if (!f) return; if (f.size > 9e6) return toast('Fotoğraf en fazla 9 MB olmalı', true);
+    const rd = new FileReader(); rd.onload = async () => { try { await api('/kukla/kafa', { method: 'POST', body: { host: CUR, data: rd.result } }); kafaPoll(); } catch (e) { toast(e.message, true); } }; rd.readAsDataURL(f);
+  };
+  kafaPoll(true);
   RAF = requestAnimationFrame(loop);
+}
+function kafaPoll(quiet) {
+  clearInterval(KAFAPOLL);
+  const tick = async () => {
+    let r; try { r = await api('/kukla/kafa/' + CUR); } catch { return; }
+    const el = $('#kafast');
+    if (r.status === 'working') { if (el) el.innerHTML = '<span class="spin" style="display:inline-block;width:12px;height:12px;vertical-align:middle"></span> Fotoğraf işleniyor (1–3 dk)…'; if ($('#kafabtn')) $('#kafabtn').disabled = true; return; }
+    clearInterval(KAFAPOLL); if ($('#kafabtn')) $('#kafabtn').disabled = false;
+    if (r.status === 'done' && !quiet && r.head) { HEADS[r.head.path] = r.url; SPEC = K.clean({ ...SPEC, head_mode: 'foto', photo_head: r.head, skin: r.head.skin || SPEC.skin }); DIRTY = true; draw(); toast('Kafa hazır — beğendiyseniz kaydedin'); }
+    else if (r.status === 'error' && el) el.textContent = '⚠ ' + r.error;
+  };
+  KAFAPOLL = setInterval(() => { quiet = false; tick(); }, 5000); tick();
 }
 function refPoll(quiet) {
   clearInterval(REFPOLL);

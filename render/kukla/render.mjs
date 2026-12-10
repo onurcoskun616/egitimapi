@@ -167,7 +167,7 @@ function tvSVG(Y, t) {
   let o = `<rect x="${x - 26}" y="${y - 26}" width="${w + 52}" height="${h + 52}" rx="22" fill="#000" fill-opacity="0.35" transform="translate(10 14)"/>`
     + `<rect x="${x - 22}" y="${y - 22}" width="${w + 44}" height="${h + 44}" rx="20" fill="#16151c" stroke="${OUT}" stroke-width="6"/>`
     + `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#000"/>`;
-  if (file) o += `<image x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid meet" xlink:href="data:image/jpeg;base64,${frameData(file)}"/>`;
+  if (file) o += `<image x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid meet" href="${file}" xlink:href="${file}"/>`;   // çalışma klasörüne göre göreli yol (rsvg dosyadan okur)
   if (state !== 'play') {
     o += `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#000" fill-opacity="${state === 'pause' ? 0.28 : 0.4}"/>`;
     if (state === 'pause') o += `<g opacity="0.9"><rect x="${x + w / 2 - 34}" y="${y + h / 2 - 40}" width="24" height="80" rx="6" fill="#fff"/><rect x="${x + w / 2 + 10}" y="${y + h / 2 - 40}" width="24" height="80" rx="6" fill="#fff"/></g>`;
@@ -192,7 +192,7 @@ async function applyYorum(m, work) {
   for (const [k, c] of cuts.entries()) {
     const dir = path.join(work, `yv${k}`); fs.mkdirSync(dir, { recursive: true });
     await run(FFMPEG, ['-v', 'error', '-y', '-ss', c.from.toFixed(2), '-to', c.to.toFixed(2), '-i', src, '-vf', 'fps=30,scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2:black', '-q:v', '4', path.join(dir, '%05d.jpg')]);
-    const frames = fs.readdirSync(dir).filter(f => f.endsWith('.jpg')).sort().map(f => path.join(dir, f));
+    const frames = fs.readdirSync(dir).filter(f => f.endsWith('.jpg')).sort().map(f => `yv${k}/${f}`);   // göreli yol
     if (!frames.length) throw new Error(`Video parçası ${k + 1} okunamadı (${c.from}–${c.to} sn)`);
     const a = c.T + acc + PAD; wins.push({ a, b: a + (c.to - c.from), frames }); acc += c.D;
   }
@@ -230,7 +230,7 @@ function frameSVG(m, P, BGL, i) {
   const sx = W / vw;
   let chars = '';
   if (m.Y) chars += tvSVG(m.Y, t);
-  m.hosts.forEach((h, k) => { const p = P.L[k]; chars += `<g transform="translate(${p.x} ${p.y}) scale(${p.sc})">${K.svg(h.spec, stateAt(m, P, k, t), p.dir)}</g>`; });
+  m.hosts.forEach((h, k) => { const p = P.L[k]; chars += `<g transform="translate(${p.x} ${p.y}) scale(${p.sc})">${K.svg(h.spec, stateAt(m, P, k, t), p.dir, { headUrl: h.headData, uid: 'h' + k })}</g>`; });
   let ui = '';
   // altyazı
   if (m.captions !== false) {
@@ -256,13 +256,17 @@ function frameSVG(m, P, BGL, i) {
 export async function render(m, work, onProg = () => {}) {
   const t0 = Date.now();
   await fetchTo(m.audio_url, path.join(work, 'ses.mp3'));
+  for (const [k, h] of m.hosts.entries()) if (h.head_url) {   // gerçek fotoğraf kafa: bir kez indirilip gömülür
+    try { const f_ = path.join(work, `kafa-${k}.png`); await fetchTo(h.head_url, f_); h.headData = `kafa-${k}.png`; }   // göreli yol: SVG aynı klasörden okunur
+    catch (e) { console.error('Kafa görseli alınamadı:', e.message); }
+  }
   if (m.yorum && Array.isArray(m.yorum.segs) && m.yorum.segs.length) await applyYorum(m, work);
   let bgSVG;
   if (m.bg && m.bg.url) {   // kullanıcının görseli: 1920x1080'e kırpılıp gömülür
     const src = path.join(work, 'arka-kaynak'); await fetchTo(m.bg.url, src);
     const jpg = path.join(work, 'arka.jpg');
     await run(FFMPEG, ['-v', 'error', '-y', '-i', src, '-vf', `scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H}`, '-q:v', '3', jpg]);
-    bgSVG = `<image width="${W}" height="${H}" xlink:href="data:image/jpeg;base64,${fs.readFileSync(jpg).toString('base64')}"/>`;
+    bgSVG = `<image width="${W}" height="${H}" href="arka.jpg" xlink:href="arka.jpg"/>`;
   } else bgSVG = K.background((m.bg && m.bg.preset) || 'atolye');
   // kütüphane görselleri (lib:...) indirilip 1920x1080'e kırpılarak gömülür
   const libSVG = {};
@@ -271,7 +275,7 @@ export async function render(m, work, onProg = () => {}) {
       const n = Object.keys(libSVG).length, src = path.join(work, `kutuphane-${n}`), jpg = src + '.jpg';
       await fetchTo(url, src);
       await run(FFMPEG, ['-v', 'error', '-y', '-i', src, '-vf', `scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H}`, '-q:v', '3', jpg]);
-      libSVG[k] = `<image width="${W}" height="${H}" xlink:href="data:image/jpeg;base64,${fs.readFileSync(jpg).toString('base64')}"/>`;
+      libSVG[k] = `<image width="${W}" height="${H}" href="${path.basename(jpg)}" xlink:href="${path.basename(jpg)}"/>`;
     } catch (e) { console.error('Kütüphane arka planı alınamadı:', k, e.message); }
   }
   const BGL = m.bg && Array.isArray(m.bg.segments) && m.bg.segments.length
@@ -295,7 +299,9 @@ export async function render(m, work, onProg = () => {}) {
     while (idx < N && !ffClosed) {
       const i = idx++;
       while (i - next > workers * 6) await new Promise(z => setTimeout(z, 5));   // bellek sınırı
-      const png = await run('rsvg-convert', ['-f', 'png'], { input: frameSVG(m, P, BGL, i) });
+      // SVG çalışma klasörüne yazılır: görseller (kafa, arka plan, video kareleri) göreli yolla, tekrar tekrar gömülmeden okunur
+      const sf = path.join(work, `kare-${i}.svg`); fs.writeFileSync(sf, frameSVG(m, P, BGL, i));
+      const png = await run('rsvg-convert', ['-f', 'png', sf]); fs.unlinkSync(sf);
       ready.set(i, png); await flush();
       if (++produced % 150 === 0) { onProg(N / 6 + produced, N / 6 + N); console.log(`  ${produced}/${N} kare (${((Date.now() - t0) / 1000).toFixed(0)} sn)`); }
     }

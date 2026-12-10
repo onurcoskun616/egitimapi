@@ -29,8 +29,19 @@
     hat: 'yok', hat_color: '#c0392b',
     outfit: 'tulum', top_color: '#e67e22', bottom_color: '#34495e', accent_color: '#2b2835', shoes_color: '#2b2835',
     cheeks: true, mole: false,
+    head_mode: 'cizim', photo_head: null,   // 'foto': gerçek fotoğraf kafa (Koca Kafalar tarzı büyük kafa)
   };
   const COLORS = /^#[0-9a-f]{6}$/i;
+  const n01 = v => { v = +v; return isFinite(v) ? Math.max(0, Math.min(1, +v.toFixed(4))) : null; };
+  function cleanHead(h) {
+    if (!h || typeof h !== 'object' || !/^(r2:)?podcast\/kukla-kafa\/[\w.-]+\.png$/.test(String(h.path || ''))) return null;
+    const o = { path: String(h.path), w: Math.max(1, Math.min(4000, Math.round(+h.w) || 0)), h: Math.max(1, Math.min(4000, Math.round(+h.h) || 0)) };
+    for (const k of ['mx', 'my', 'mw', 'chin', 'face_w']) { o[k] = n01(h[k]); if (o[k] == null) return null; }
+    o.eyes = (Array.isArray(h.eyes) ? h.eyes : []).slice(0, 2).map(e => (Array.isArray(e) ? e : []).slice(0, 4).map(n01)).filter(e => e.length === 4 && e.every(x => x != null));
+    o.skin = COLORS.test(String(h.skin || '')) ? String(h.skin).toLowerCase() : '#e0b090';
+    if (o.mw < 0.01 || o.face_w < 0.05) return null;
+    return o;
+  }
   function clean(s) {
     const o = Object.assign({}, DEFAULT);
     s = s || {};
@@ -41,6 +52,8 @@
       else if (/color|skin/.test(k)) { if (COLORS.test(String(v))) o[k] = String(v).toLowerCase(); }
       else if (k === 'height') { const n = +v; if (isFinite(n)) o[k] = Math.max(0.85, Math.min(1.12, n)); }
       else if (typeof DEFAULT[k] === 'boolean') o[k] = !!v;
+      else if (k === 'head_mode') o[k] = v === 'foto' ? 'foto' : 'cizim';
+      else if (k === 'photo_head') o[k] = cleanHead(v);
     }
     return o;
   }
@@ -216,19 +229,46 @@
     return o;
   }
 
+  /* ---------- gerçek fotoğraf kafa (Koca Kafalar tarzı): çene ayrı parça, ağız açılınca aşağı iner ---------- */
+  const JAW = { A: 0, B: 0.25, C: 0.55, D: 0.85, E: 0.6, F: 0.3, G: 0.3, H: 0.5, X: 0 };
+  function photoHead(s, st, url, uid) {
+    const h = s.photo_head, W = h.w, H = h.h;
+    const mx = h.mx * W, my = h.my * H, mwh = h.mw * W / 2, chin = h.chin * H, yb = Math.min(H, chin + 0.06 * H);
+    const k = 360 / (h.face_w * W);   // yüz genişliği ≈ 360 birim: gövdeye göre büyük kafa
+    const d = (JAW[st.mouth] || 0) * 0.55 * mwh;
+    // çene parçası: dudak çizgisinden çeneye; kenarları yumuşak (maske + bulanıklık), böylece yanaklarla dikişsiz kaynaşır
+    const x1 = mx - 1.15 * mwh, x2 = mx + 1.15 * mwh, cy = my + (yb - my) * 0.62;
+    const U = `M${f(x1)},${f(my)} L${f(x2)},${f(my)} C${f(mx + 1.3 * mwh)},${f(cy)} ${f(mx + 0.9 * mwh)},${f(yb)} ${f(mx)},${f(yb)} C${f(mx - 0.9 * mwh)},${f(yb)} ${f(mx - 1.3 * mwh)},${f(cy)} ${f(x1)},${f(my)} Z`;
+    const img = `<use href="#i${uid}" xlink:href="#i${uid}"/>`;   // görsel bir kez tanımlanır, iki kez kullanılır
+    let o = `<defs><image id="i${uid}" width="${W}" height="${H}" href="${url}" xlink:href="${url}"/>`
+      + `<filter id="b${uid}" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="${f(0.09 * mwh)}"/></filter>`
+      + `<mask id="m${uid}" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><path d="${U}" fill="#fff" filter="url(#b${uid})"/></mask></defs>`;
+    o += img;   // kafanın tamamı
+    if (d > 0.5) {
+      o += E(mx, my + d * 0.55, mwh * 0.8, d * 0.55 + mwh * 0.07, `fill="#3a1418"`);   // ağız içi (eski alt dudağı da örter)
+      if (d > 0.22 * mwh) o += R(mx - 0.55 * mwh, my - 1, 1.1 * mwh, Math.min(d * 0.3, 0.2 * mwh), 3, `fill="#f2ede4"`);
+      o += `<g transform="translate(0 ${f(d)})" mask="url(#m${uid})">${img}</g>`;   // aşağı inen çene
+    }
+    if (st.blink > 0.05) for (const [ex, ey, ew, eh] of h.eyes) o += E(ex * W, ey * H, ew * W * 0.62, Math.max(1, eh * H * 0.85 * st.blink), `fill="${h.skin}"`) + (st.blink > 0.6 ? L(ex * W - ew * W * 0.5, ey * H + eh * H * 0.2, ex * W + ew * W * 0.5, ey * H + eh * H * 0.2, `stroke="#3a2a24" stroke-width="${f(Math.max(1.5, eh * H * 0.18))}" stroke-linecap="round"`) : '');
+    return `<g transform="scale(${f(k * 1000) / 1000}) translate(${f(-mx)} ${f(-chin)})">${o}</g>`;
+  }
   // Tam karakter: ayak noktası (0,0), yükseklik ≈ 760 birim. dir: 1 sağa, -1 sola bakar.
-  function svg(spec, state, dir) {
+  // opts.headUrl: gerçek kafa görselinin adresi (tarayıcıda imzalı bağlantı, render'da data: adresi); opts.uid: sahnede benzersiz kimlik
+  function svg(spec, state, dir, opts) {
+    opts = opts || {};
     const s = clean(spec); dir = dir || 1;
     const st = Object.assign({ mouth: 'X', blink: 0, look: [dir * 0.9, 0.1], tilt: 0, nod: 0, brow: 0.15, breath: 0.5, armL: [16, 6], armR: [16, 6] }, state || {});
     const kid = s.age === 'cocuk', sc = (kid ? 0.74 : 1) * s.height;
     const top = -600 - st.breath * 6, hy = top - 120 - (kid ? -10 : 0);
     const hs = kid ? 1.12 : 1;
-    const head = `<g transform="translate(0 ${f(hy + st.nod)}) rotate(${f(st.tilt)} 0 140) scale(${hs})">${headSVG(s, st, dir)}</g>`;
+    const foto = s.head_mode === 'foto' && s.photo_head && opts.headUrl;
+    const head = foto ? `<g transform="translate(0 ${f(top + 26 + st.nod * 0.6)}) rotate(${f(st.tilt * 0.8)})">${photoHead(s, st, opts.headUrl, opts.uid || 'k')}</g>`
+      : `<g transform="translate(0 ${f(hy + st.nod)}) rotate(${f(st.tilt)} 0 140) scale(${hs})">${headSVG(s, st, dir)}</g>`;
     return `<g transform="scale(${f(sc * 1000) / 1000})">${bodySVG(s, st, dir)}${head}</g>`;
   }
-  function standalone(spec, state, dir, w, h) {
+  function standalone(spec, state, dir, w, h, opts) {
     w = w || 420; h = h || 560;
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-380 -1000 760 1030" width="${w}" height="${h}">${svg(spec, state, dir)}</svg>`;
+    return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="-380 -1100 760 1130" width="${w}" height="${h}">${svg(spec, state, dir, opts)}</svg>`;
   }
 
   /* ---------------- hazır arka planlar (1920x1080) ---------------- */
