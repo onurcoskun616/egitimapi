@@ -33,7 +33,7 @@ def make_head(img):
     fx0, fx1, fy0, fy1 = xs.min(), xs.max(), ys.min(), ys.max(); fw, fh = fx1 - fx0, fy1 - fy0
     # saç + yüz maskesi
     sg = vision.ImageSegmenter.create_from_options(vision.ImageSegmenterOptions(base_options=BaseOptions(model_asset_path=model('seg'), delegate=BaseOptions.Delegate.CPU), output_category_mask=True))
-    cat = sg.segment(mimg).category_mask.numpy_view().astype(np.int32)
+    cat = np.squeeze(np.asarray(sg.segment(mimg).category_mask.numpy_view())).astype(np.int32)
     if cat.shape != (H, W): cat = np.asarray(Image.fromarray(cat.astype(np.uint8)).resize((W, H), Image.NEAREST)).astype(np.int32)
     yy, xx = np.mgrid[0:H, 0:W]
     near = (xx > fx0 - fw * 0.9) & (xx < fx1 + fw * 0.9) & (yy > fy0 - fh * 0.9) & (yy < fy1 + fh * 0.18)
