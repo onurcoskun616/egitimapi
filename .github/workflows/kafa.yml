@@ -31,7 +31,8 @@ jobs:
       - name: Kütüphaneler
         timeout-minutes: 6
         run: |
-          timeout 150 sudo apt-get install -y -q --no-install-recommends libgles2 libegl1 >/dev/null 2>&1 || echo "apt tamamlanamadı; devam"
+          timeout 150 sudo apt-get install -y -q --no-install-recommends libgles2 libegl1 >/dev/null 2>&1 || (timeout 200 sudo apt-get update -qq && timeout 150 sudo apt-get install -y -q --no-install-recommends libgles2 libegl1) || echo "apt tamamlanamadı"
+          ls /usr/lib/x86_64-linux-gnu/ | grep -i libGLESv2 || echo "UYARI: libGLESv2 yok"
           pip install -q "mediapipe>=0.10.14,<0.11" pillow numpy
       - name: Model önbelleği
         uses: actions/cache@v4
