@@ -232,7 +232,7 @@
   }
 
   /* ---------------- hazır arka planlar (1920x1080) ---------------- */
-  const BGS = { atolye: 'Otomotiv atölyesi', sinif: 'Sınıf', studyo: 'Podcast stüdyosu', ofis: 'Ofis', sokak: 'Sokak', sade: 'Sade renk' };
+  const BGS = { atolye: 'Otomotiv atölyesi', sinif: 'Sınıf', studyo: 'Podcast stüdyosu', ofis: 'Ofis', sokak: 'Sokak', salon: 'Ev / salon', sarj: 'Şarj istasyonu', fabrika: 'Fabrika / üretim hattı', park: 'Park / doğa', sade: 'Sade renk' };
   function grad(id, c1, c2) { return `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient>`; }
   function background(name) {
     const W = 1920, H = 1080, FL = 760;
@@ -274,6 +274,40 @@
         d += R(0, FL, W, 70, 0, `fill="#a7a9ac"`) + R(0, FL + 70, W, H - FL - 70, 0, `fill="#6f7378"`);
         for (let x = 40; x < W; x += 260) d += R(x, FL + 175, 140, 14, 4, `fill="#f5f5f5"`);
         break;
+      case 'salon':
+        d += R(0, 0, W, FL, 0, `fill="#eadbc4"`) + R(0, FL - 30, W, 30, 0, `fill="#d4c0a2"`) + R(0, FL, W, H - FL, 0, `fill="#b07c4f"`);
+        for (let x = -200; x < W; x += 150) d += L(x, FL, x - 120, H, `stroke="#9a6a40" stroke-width="3"`);
+        d += win(1300, 120, 420, 420) + R(1255, 95, 70, 520, 20, fill('#c0392b', 5)) + R(1695, 95, 70, 520, 20, fill('#c0392b', 5)) + R(1230, 82, 560, 18, 8, `fill="#7a5a35"`);
+        d += R(250, 170, 300, 210, 6, `fill="#f7f1e1" stroke="#8a6a40" stroke-width="14"`) + Pth('M280,350 L360,250 L420,310 L470,240 L520,350 Z', `fill="#7fb3a3"`) + C(470, 215, 22, `fill="#f5c542"`);
+        d += R(120, 560, 540, 140, 18, fill('#7a5a35', 5)) + R(170, 410, 440, 160, 12, fill('#2b2835', 6)) + R(185, 425, 410, 130, 6, `fill="#4a6a8a"`);
+        d += R(700, 470, 560, 200, 60, fill('#2e8b8b', 6)) + R(660, 520, 100, 190, 40, fill('#277a7a', 6)) + R(1200, 520, 100, 190, 40, fill('#277a7a', 6)) + R(760, 560, 440, 110, 30, fill('#33a0a0', 5));
+        d += E(980, 900, 640, 110, `fill="#c97b84" opacity="0.55"`) + R(1830, 520, 50, 220, 10, fill('#8a6a40', 4)) + E(1855, 470, 70, 110, `fill="#3e8e5c"`);
+        break;
+      case 'sarj':
+        d += `<defs>${grad('sky2', '#9fd3f2', '#e7f5fc')}</defs>` + R(0, 0, W, FL, 0, `fill="url(#sky2)"`);
+        [[0, 520, 260], [240, 470, 200], [420, 540, 240], [1480, 500, 220], [1680, 450, 260]].forEach(([x, y, w]) => { d += R(x, y, w, FL - y, 0, `fill="#b9cfdc"`); });
+        d += R(0, FL, W, H - FL, 0, `fill="#5f656b"`) + [300, 760, 1220, 1680].map(x => L(x, FL + 20, x - 60, H, `stroke="#f5f5f5" stroke-width="8"`)).join('');
+        d += R(140, 150, 1640, 70, 14, fill('#2b2835', 6)) + R(160, 170, 1600, 14, 6, `fill="#7ee0a1"`) + R(230, 220, 34, 540, 0, fill('#9aa5b0', 4)) + R(1660, 220, 34, 540, 0, fill('#9aa5b0', 4));
+        d += R(820, 60, 280, 80, 16, fill('#27ae60', 6)) + `<text x="960" y="114" text-anchor="middle" font-family="Poppins" font-weight="700" font-size="42" fill="#fff">⚡ ŞARJ</text>`;
+        for (const x of [420, 900, 1380]) d += R(x, 430, 120, 330, 22, fill('#ecf0f1', 6)) + R(x + 18, 460, 84, 70, 8, `fill="#1f3b4d"`) + R(x + 30, 480, 60, 8, 4, `fill="#7ee0a1"`) + C(x + 60, 590, 20, fill('#27ae60', 4)) + Pth(`M${x + 120},620 C${x + 190},640 ${x + 190},760 ${x + 150},770`, `fill="none" stroke="${OUT}" stroke-width="12" stroke-linecap="round"`);
+        break;
+      case 'fabrika':
+        d += R(0, 0, W, FL, 0, `fill="#4e5d6c"`) + R(0, FL, W, H - FL, 0, `fill="#7b8389"`);
+        for (let x = 60; x < W; x += 300) { d += R(x, 70, 240, 200, 6, `fill="#2c3742"`); for (let k = 0; k < 4; k++) d += R(x + 8 + (k % 2) * 116, 78 + Math.floor(k / 2) * 96, 108, 88, 2, `fill="#a9c7da"`); }
+        d += Pth(`M0,${FL + 40} L${W},${FL + 40}`, `stroke="#f1c40f" stroke-width="14" stroke-dasharray="40 30"`);
+        d += R(140, 560, 1640, 60, 18, fill('#3d4b57', 6)) + [0, 1, 2, 3, 4, 5, 6, 7].map(k => C(200 + k * 220, 590, 22, `fill="#9aa5b0" stroke="${OUT}" stroke-width="4"`)).join('');
+        d += [260, 620, 980, 1340].map((x, k) => R(x, 470, 130, 90, 8, fill(['#c8782e', '#d4a35a', '#c8782e', '#b9763b'][k], 5)) + L(x + 20, 515, x + 110, 515, `stroke="#8a4d17" stroke-width="5"`)).join('');
+        d += R(1560, 420, 120, 140, 14, fill('#e67e22', 6)) + `<polyline points="1620,430 1560,300 1440,260 1420,330" fill="none" stroke="${OUT}" stroke-width="58" stroke-linecap="round" stroke-linejoin="round"/>` + `<polyline points="1620,430 1560,300 1440,260 1420,330" fill="none" stroke="#e67e22" stroke-width="44" stroke-linecap="round" stroke-linejoin="round"/>` + C(1560, 300, 20, fill('#2b2835', 4)) + C(1440, 260, 18, fill('#2b2835', 4));
+        d += lamps([560, 1360]);
+        break;
+      case 'park':
+        d += `<defs>${grad('sky3', '#7fc4ec', '#d8f0fb')}</defs>` + R(0, 0, W, H, 0, `fill="url(#sky3)"`) + C(1650, 170, 80, `fill="#fff1b8"`);
+        for (const [x, y, k] of [[300, 150, 1], [900, 110, 1.3], [1300, 220, 0.9]]) d += E(x, y, 90 * k, 40 * k, `fill="#fff"`) + E(x + 60 * k, y - 25 * k, 70 * k, 45 * k, `fill="#fff"`) + E(x - 60 * k, y + 5, 60 * k, 32 * k, `fill="#fff"`);
+        d += Pth(`M0,560 Q480,430 960,540 T1920,500 L1920,${FL} L0,${FL} Z`, `fill="#8cc78a"`) + R(0, FL, W, H - FL, 0, `fill="#6fb36b"`) + Pth(`M760,${H} C820,940 900,840 960,${FL} L1010,${FL} C1000,840 1120,940 1260,${H} Z`, `fill="#e3c99c"`);
+        for (const [x, y, r] of [[180, 520, 150], [520, 560, 110], [1480, 540, 130], [1780, 520, 160]]) d += R(x - 22, y, 44, FL - y + 20, 8, fill('#7a5230', 5)) + C(x, y - r * 0.4, r, fill('#3e8e5c', 6)) + C(x - r * 0.5, y - r * 0.1, r * 0.6, `fill="#46a066"`);
+        d += R(1120, 640, 260, 30, 6, fill('#a0522d', 5)) + R(1120, 600, 260, 26, 6, fill('#a0522d', 5)) + R(1140, 670, 18, 70, 0, fill('#5e3f25', 4)) + R(1342, 670, 18, 70, 0, fill('#5e3f25', 4));
+        d += R(952, 300, 16, 460, 0, fill('#2b2835', 4)) + E(960, 290, 34, 24, fill('#fff1b8', 5));
+        break;
       case 'sade':
         d += `<defs>${grad('sade', '#3a4a6b', '#1f2840')}</defs>` + R(0, 0, W, H, 0, `fill="url(#sade)"`) + E(960, 980, 760, 70, `fill="#000" opacity="0.2"`);
         break;
@@ -293,7 +327,7 @@
           + R(322, 518, 248, 112, 20, fill('#8e9aa6', 5)) + [0, 1, 2, 3, 4, 5, 6].map(k => R(352 + k * 28, 529, 17, 90, 6, `fill="#c8782e" stroke="#8a4d17" stroke-width="2.5"`)).join('') + R(570, 564, 76, 18, 0, fill('#c3ccd4', 4));
         d += lamps([675, 1312]);
     }
-    if (name !== 'sade' && name !== 'studyo') d += R(0, 0, W, H, 0, `fill="url(#vig)"`);
+    if (!['sade', 'studyo', 'park', 'sarj'].includes(name)) d += R(0, 0, W, H, 0, `fill="url(#vig)"`);
     return d;
   }
 

@@ -80,6 +80,12 @@ function prepare(m) {
     if (d >= 2.2) { k++; const kind = hosts.length > 1 && k % 4 === 0 ? 'wide' : 'close'; if (!(last.kind === kind && last.h === l.h)) shots.push({ t: Math.max(0, l.t0 - 0.12), kind, h: l.h }); }
   }
   shots.push({ t: Math.max(0, total - 2.5), kind: 'wide' });
+  // arka plan değişince önce yeni mekânı geniş açıyla göster (kuruluş planı)
+  for (const b of ((m.bg && m.bg.segments) || []).slice(1)) {
+    for (let j = shots.length - 1; j >= 0; j--) if (shots[j].t > b.t0 - 0.2 && shots[j].t < b.t0 + 2.4) shots.splice(j, 1);
+    shots.push({ t: b.t0, kind: 'wide' });
+  }
+  shots.sort((a, b) => a.t - b.t);
   // altyazı grupları: satır içinde ≤ 6 kelime, noktalamada biter
   const groups = [];
   for (const l of m.timeline) {
@@ -129,8 +135,13 @@ function camera(m, P, t) {
   return [cx - w / 2, cy - h / 2, w, h];
 }
 
-function frameSVG(m, P, bgSVG, i) {
-  const t = i / FPS;
+function bgAt(BGL, t) {   // sahneye göre arka plan; geçişte 0,6 sn çapraz geçiş
+  let k = 0; for (let j = 0; j < BGL.length; j++) if (BGL[j].t0 <= t) k = j;
+  const a = k > 0 ? (t - BGL[k].t0) / 0.6 : 1;
+  return a < 1 ? `${BGL[k - 1].svg}<g opacity="${a.toFixed(3)}">${BGL[k].svg}</g>` : BGL[k].svg;
+}
+function frameSVG(m, P, BGL, i) {
+  const t = i / FPS; const bgSVG = bgAt(BGL, t);
   const [vx, vy, vw, vh] = camera(m, P, t);
   const sx = W / vw;
   let chars = '';
@@ -167,6 +178,10 @@ export async function render(m, work, onProg = () => {}) {
     await run(FFMPEG, ['-v', 'error', '-y', '-i', src, '-vf', `scale=${W}:${H}:force_original_aspect_ratio=increase,crop=${W}:${H}`, '-q:v', '3', jpg]);
     bgSVG = `<image width="${W}" height="${H}" xlink:href="data:image/jpeg;base64,${fs.readFileSync(jpg).toString('base64')}"/>`;
   } else bgSVG = K.background((m.bg && m.bg.preset) || 'atolye');
+  const BGL = m.bg && Array.isArray(m.bg.segments) && m.bg.segments.length
+    ? m.bg.segments.map(x => ({ t0: +x.t0 || 0, svg: x.preset === 'gorsel' ? bgSVG : K.background(x.preset) })).sort((a, b) => a.t0 - b.t0)
+    : [{ t0: 0, svg: bgSVG }];
+  BGL[0].t0 = 0;
   await lipsync(m, work, (d, n) => onProg(d, n * 6));
   const P = prepare(m);
   const N = Math.ceil(m.sec * FPS);
@@ -183,7 +198,7 @@ export async function render(m, work, onProg = () => {}) {
     while (idx < N) {
       const i = idx++;
       while (i - next > workers * 6) await new Promise(z => setTimeout(z, 5));   // bellek sınırı
-      const png = await run('rsvg-convert', ['-f', 'png'], { input: frameSVG(m, P, bgSVG, i) });
+      const png = await run('rsvg-convert', ['-f', 'png'], { input: frameSVG(m, P, BGL, i) });
       ready.set(i, png); await flush();
       if (++produced % 150 === 0) { onProg(N / 6 + produced, N / 6 + N); console.log(`  ${produced}/${N} kare (${((Date.now() - t0) / 1000).toFixed(0)} sn)`); }
     }
