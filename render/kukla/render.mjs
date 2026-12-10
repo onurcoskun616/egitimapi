@@ -13,7 +13,13 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const K = require(path.join(HERE, '..', '..', 'public', 'kukla-char.js'));
 const FFMPEG = process.env.FFMPEG || 'ffmpeg';
 const RHUBARB = process.env.RHUBARB || 'rhubarb';
-const W = 1920, H = 1080, FPS = 30;
+const W = 1920, H = 1080, FPS = 30;   // sahne (dünya) koordinatları hep 1920x1080; kamera bunun bir penceresini çeker
+let OW = W, OH = H, VERT = false;      // çıktı boyutu: yatay 1920x1080 ya da dikey 1080x1920
+function fitView(cx, cy, vh) {   // merkez + yükseklik → çıktı oranında, sahne içinde kalan pencere
+  let vw = vh * OW / OH; if (vw > W) { vw = W; vh = vw * OH / OW; } if (vh > H) { vh = H; vw = vh * OW / OH; }
+  cx = Math.min(Math.max(cx, vw / 2), W - vw / 2); cy = Math.min(Math.max(cy, vh / 2), H - vh / 2);
+  return [cx - vw / 2, cy - vh / 2, vw, vh];
+}
 const OUT = '#2b2835';
 
 const run = (cmd, args, opt = {}) => new Promise((ok, no) => {
@@ -56,14 +62,15 @@ function layout(n, yorum) {
     const xs = { 1: [300], 2: [320, 1600], 3: [250, 520, 1640], 4: [230, 490, 1430, 1690] }[Math.min(4, Math.max(1, n))];
     return xs.map(x => ({ x, y: 1010, sc: n > 2 ? 0.6 : 0.68, dir: x < 960 ? 1 : -1 }));
   }
-  const xs = { 1: [960], 2: [600, 1320], 3: [420, 960, 1500], 4: [330, 750, 1170, 1590] }[Math.min(4, Math.max(1, n))];
-  const sc = { 1: 0.82, 2: 0.78, 3: 0.68, 4: 0.6 }[Math.min(4, Math.max(1, n))];
+  const xs = (VERT ? { 1: [960], 2: [810, 1110], 3: [730, 960, 1190], 4: [690, 870, 1050, 1230] } : { 1: [960], 2: [600, 1320], 3: [420, 960, 1500], 4: [330, 750, 1170, 1590] })[Math.min(4, Math.max(1, n))];
+  const sc = (VERT ? { 1: 0.7, 2: 0.6, 3: 0.5, 4: 0.42 } : { 1: 0.82, 2: 0.78, 3: 0.68, 4: 0.6 })[Math.min(4, Math.max(1, n))];
   return xs.map((x, k) => ({ x, y: 1010, sc, dir: n === 1 ? 1 : x < 960 ? 1 : x > 960 ? -1 : 1 }));
 }
 const OPEN = { A: 0, B: 0.35, C: 0.75, D: 1, E: 0.7, F: 0.4, G: 0.4, H: 0.6, X: 0 };
 function rng(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
 
 function prepare(m) {
+  if (m.story) return storyPrepare(m);
   const hosts = m.hosts; const L = layout(hosts.length, !!m.Y);
   const total = m.sec;
   // her konuşmacı için göz kırpma zamanları
@@ -138,9 +145,14 @@ function stateAt(m, P, i, t) {
 }
 
 function camera(m, P, t) {
+  if (m.story) return storyCamera(m, P, t);
   let s = P.shots[0]; for (const x of P.shots) if (x.t <= t) s = x;
   const nx = P.shots.find(x => x.t > s.t); const u = nx ? Math.min(1, (t - s.t) / Math.max(1, nx.t - s.t)) : 0;
   let z, cx, cy;
+  if (VERT) {   // dikey: geniş = iki karakter boy boy, yakın = konuşanın üst gövdesi
+    if (s.kind === 'close') { const p = P.L[s.h]; return fitView(p.x, p.y - 640 * p.sc, 600 * (1 - 0.05 * u)); }
+    return fitView(W / 2, H / 2, H * (1 - 0.04 * u));
+  }
   if (s.kind === 'close' && m.hosts.length > 1) { const p = P.L[s.h]; z = 1.55 + 0.07 * u; cx = p.x + p.dir * 170; cy = 560; }
   else if (s.kind === 'close') { const p = P.L[s.h]; z = 1.35 + 0.06 * u; cx = p.x; cy = 600; }
   else if (s.kind === 'screen') { z = 1.72 + 0.04 * u; cx = SCR.x + SCR.w / 2; cy = SCR.y + SCR.h / 2 + 18; }
@@ -148,6 +160,85 @@ function camera(m, P, t) {
   const w = W / z, h = H / z;
   cx = Math.min(Math.max(cx, w / 2), W - w / 2); cy = Math.min(Math.max(cy, h / 2), H - h / 2);
   return [cx - w / 2, cy - h / 2, w, h];
+}
+
+/* ---------- hikâye anlatımı: her cümle ayrı çekim (mekân, karakterler, ifade, jest, nesne, çekim türü) ---------- */
+const norm = w => String(w).toLocaleLowerCase('tr').replace(/[^\p{L}\p{N}]/gu, '');
+function storyPrepare(m) {
+  const hosts = m.hosts, total = m.sec, N = Math.ceil(total * FPS) + 2;
+  const shots = m.story.shots.slice().sort((a, b) => a.t0 - b.t0); shots[0].t0 = 0;
+  shots.forEach((x, k) => { x.t1 = k + 1 < shots.length ? shots[k + 1].t0 : total; x.emphSet = new Set((x.emph || []).map(norm).filter(Boolean)); });
+  const shotAt = t => { let s = shots[0]; for (const x of shots) if (x.t0 <= t + 1e-6) s = x; return s; };
+  const blinks = hosts.map((_, i) => { const r = rng(17 + i * 31); const out = []; let t = 0.6 + r() * 1.5; while (t < total) { out.push(t); t += 2.3 + r() * 2.6; } return out; });
+  const energy = hosts.map(() => new Float32Array(N));
+  for (const l of m.timeline) for (const c of l.cues || []) {
+    const a = l.cue0 + c.start, sp = shotAt(a).speaker; if (sp == null || !energy[sp]) continue;
+    for (let i = Math.max(0, Math.floor(a * FPS)); i < Math.min(N, Math.ceil((l.cue0 + c.end) * FPS)); i++) energy[sp][i] = Math.max(energy[sp][i], OPEN[c.value] || 0);
+  }
+  const smooth = energy.map(e => { const o = new Float32Array(N); let v = 0; for (let i = 0; i < N; i++) { v += (e[i] - v) * 0.08; o[i] = v; } return o; });
+  // altyazı: 2 satırlık kısa gruplar; o çekimin vurgu kelimeleri sarı
+  const words = m.timeline.flatMap(l => (l.w || []).map(w => ({ w: w[0], t0: w[1], t1: w[2] }))).sort((a, b) => a.t0 - b.t0);
+  words.forEach(w => { w.e = shotAt(w.t0).emphSet.has(norm(w.w)); });
+  const groups = []; let cur = [];
+  words.forEach((w, j) => { cur.push(w); const nx = words[j + 1]; const chars = cur.map(x => x.w).join(' ').length;
+    if (!nx || cur.length >= 7 || chars > (VERT ? 30 : 44) || (/[.!?…]$/.test(w.w) && cur.length >= 2) || nx.t0 - w.t1 > 0.6 || shotAt(nx.t0) !== shotAt(w.t0)) { groups.push({ words: cur.map(x => [x.w, x.t0, x.t1, x.e]), t0: cur[0].t0, t1: w.t1 }); cur = []; } });
+  return { shots, shotAt, blinks, smooth, groups, N };
+}
+function storyLayout(sh, t) {   // o çekimdeki karakterlerin yeri
+  const n = Math.min(3, sh.chars.length);
+  const xs = (VERT ? { 1: [960], 2: [820, 1100], 3: [720, 960, 1200] } : { 1: [960], 2: [640, 1280], 3: [460, 960, 1460] })[Math.max(1, n)] || [960];
+  const sc = (VERT ? { 1: 0.8, 2: 0.66, 3: 0.55 } : { 1: 0.86, 2: 0.8, 3: 0.7 })[Math.max(1, n)] || 0.7;
+  const u = Math.min(1, Math.max(0, (t - sh.t0) / Math.max(0.5, sh.t1 - sh.t0)));
+  return sh.chars.slice(0, 3).map((i, k) => {
+    let x = xs[k], dir = n === 1 ? 1 : x < 960 ? 1 : x > 960 ? -1 : (sh.chars.indexOf(sh.focus) === 0 ? -1 : 1), walk = null;
+    if (sh.move && sh.move !== 'yok' && i === sh.focus) { const dm = sh.move === 'yuru_sol' ? -1 : 1; x += dm * (u - 0.5) * (VERT ? 460 : 760); dir = dm; walk = t * 8; }
+    return { i, x, y: 1010, sc, dir, walk };
+  });
+}
+function storyState(m, P, sh, pos, t) {
+  const i = pos.i, h = m.hosts[i], f = Math.min(P.N - 1, Math.floor(t * FPS)), g = P.smooth[i] ? P.smooth[i][f] : 0;
+  let mouth = 'X';
+  if (sh.speaker === i) { const l = m.timeline.find(x => t >= x.t0 - 0.02 && t <= x.t1 + 0.05); if (l) { const u = t - l.cue0; const c = (l.cues || []).find(c => u >= c.start && u < c.end); mouth = c ? c.value : 'X'; } }
+  let blink = 0; for (const b of P.blinks[i]) if (t >= b && t < b + 0.14) blink = Math.sin(Math.PI * (t - b) / 0.14);
+  const expr = (sh.expr && sh.expr[i]) || 'normal', prop = (sh.prop && sh.prop[i]) || h.prop || null, gesture = (sh.gesture && sh.gesture[i]) || 'yok';
+  const others = storyLayout(sh, t).filter(p => p.i !== i), tgt = others.find(p => p.i === sh.speaker) || others[0];
+  let look = tgt ? [Math.sign(tgt.x - pos.x) * 0.9, 0.1] : [0, 0.1];
+  if (sh.speaker === i && Math.sin(t * 0.6 + i * 2) > 0.3) look = [0, 0.15];   // anlatan arada kameraya bakar
+  if (expr === 'uzgun' || expr === 'utangac') look = [look[0] * 0.4, 0.7];
+  const speaking = mouth !== 'X' || g > 0.15, walking = pos.walk != null;
+  let arms = K.gestureArms(gesture, t, pos.dir, prop);
+  if (!arms) {
+    const rest = [15 + 2 * Math.sin(t * 1.1 + i), 6], hold = [8, 160], holdIt = prop && prop !== 'yok' && !['canta', 'tesbih'].includes(prop);
+    const front = pos.dir > 0 ? 'armR' : 'armL', back = front === 'armR' ? 'armL' : 'armR';
+    const gs = 0.5 + 0.5 * Math.sin(t * 1.8 + i);
+    arms = { [front]: speaking && sh.speaker === i ? [16 + g * (30 + 12 * gs), 8 + g * (115 + 30 * gs)] : walking ? [15 + 18 * Math.sin(pos.walk), 6] : rest, [back]: holdIt ? hold : walking ? [15 - 18 * Math.sin(pos.walk), 6] : rest };
+  }
+  const tilt = 2 * Math.sin(t * 1.2 + i * 1.7) + (sh.speaker === i ? 3 * Math.sin(t * 2.5 + i) * g : 0) + (expr === 'gururlu' ? -4 : 0);
+  const nod = 2.5 * Math.sin(t * 2 + i) + (expr === 'korkmus' ? 1.5 * Math.sin(t * 30) : 0);
+  return { mouth, blink, look, tilt, nod, brow: 0.15 + 0.5 * g, breath: 0.5 + 0.5 * Math.sin(t * 1.6 + i), ...arms, expr, prop, gesture, walk: pos.walk, t };
+}
+function storyCamera(m, P, t) {
+  const sh = P.shotAt(t), u = Math.min(1, Math.max(0, (t - sh.t0) / Math.max(0.5, sh.t1 - sh.t0)));
+  const L = storyLayout(sh, t), fp = L.find(p => p.i === sh.focus) || L[0];
+  if (!fp || sh.shot === 'genis') {
+    const cx = VERT ? (L.length ? (fp && fp.walk != null ? fp.x : L.reduce((a, p) => a + p.x, 0) / L.length) : W / 2) + (L.length ? 0 : (u - 0.5) * 300) : W / 2;
+    return fitView(cx, H / 2, H * (1 - 0.05 * u));
+  }
+  const h = m.hosts[fp.i], st = storyState(m, P, sh, fp, t), [hx, hy] = K.headPos(h.spec);
+  if (sh.shot === 'detay') {
+    const prop = st.prop && st.prop !== 'yok';
+    const [px, py] = prop ? K.handPos(h.spec, st, fp.dir, -fp.dir) : [hx, hy];
+    return fitView(fp.x + px * fp.sc, fp.y + (py + (prop ? (['tesbih', 'canta'].includes(st.prop) ? 70 : -40) : 0)) * fp.sc, (VERT ? 380 : 420) * (prop ? 1 : 0.95) * (1 - 0.06 * u));
+  }
+  return fitView(fp.x, fp.y + hy * fp.sc + (VERT ? 190 : 200), (VERT ? 640 : 640) * (1 - 0.05 * u));   // yakın: kafa + üst gövde
+}
+// altyazı: satırlara sarılmış, ortalanmış; vurgu kelimeleri sarı (hikâye) ya da söylenen kelime sarı (sohbet)
+function captionSVG(words, t, y, size, karaoke) {
+  const maxC = VERT ? 20 : 40, lines = [[]]; let len = 0;
+  for (const w of words) { if (len && len + w[0].length > maxC) { lines.push([]); len = 0; } lines[lines.length - 1].push(w); len += w[0].length + 1; }
+  const lh = size * 1.18, y0 = y - (lines.length - 1) * lh;
+  return lines.map((ln, k) => `<text xml:space="preserve" x="${OW / 2}" y="${(y0 + k * lh).toFixed(1)}" text-anchor="middle" font-family="Poppins" font-weight="800" font-size="${size}" stroke="#14121a" stroke-width="${Math.round(size * 0.2)}" stroke-linejoin="round" paint-order="stroke">`
+    + ln.map((w, j) => `<tspan fill="${w[3] || (karaoke && t >= w[1] && t < w[2] + 0.05) ? '#f5c542' : '#ffffff'}">${esc(w[0])}${j < ln.length - 1 ? ' ' : ''}</tspan>`).join('') + '</text>').join('');
 }
 
 /* ---------- video yorumu: stüdyo ekranı ---------- */
@@ -219,21 +310,29 @@ async function applyYorum(m, work) {
   console.log(`Video yorumu: ${wins.length} parça, toplam ${acc.toFixed(1)} sn eklendi`);
 }
 
-function bgAt(BGL, t) {   // sahneye göre arka plan; geçişte 0,6 sn çapraz geçiş
-  let k = 0; for (let j = 0; j < BGL.length; j++) if (BGL[j].t0 <= t) k = j;
-  const a = k > 0 ? (t - BGL[k].t0) / 0.6 : 1;
+function bgAt(BGL, t, cut) {   // sahneye göre arka plan; geçişte 0,6 sn çapraz geçiş (hikâyede keskin kesme)
+  let k = 0; for (let j = 0; j < BGL.length; j++) if (BGL[j].t0 <= t + 1e-6) k = j;
+  const a = k > 0 && !cut ? (t - BGL[k].t0) / 0.6 : 1;
   return a < 1 ? `${BGL[k - 1].svg}<g opacity="${a.toFixed(3)}">${BGL[k].svg}</g>` : BGL[k].svg;
 }
 function frameSVG(m, P, BGL, i) {
-  const t = i / FPS; const bgSVG = bgAt(BGL, t);
+  const t = i / FPS; const bgSVG = bgAt(BGL, t, !!m.story);
   const [vx, vy, vw, vh] = camera(m, P, t);
-  const sx = W / vw;
+  const sx = OW / vw;
   let chars = '';
   if (m.Y) chars += tvSVG(m.Y, t);
-  m.hosts.forEach((h, k) => { const p = P.L[k]; chars += `<g transform="translate(${p.x} ${p.y}) scale(${p.sc})">${K.svg(h.spec, stateAt(m, P, k, t), p.dir, { headUrl: h.headData, uid: 'h' + k })}</g>`; });
+  if (m.story) {
+    const sh = P.shotAt(t);
+    for (const p of storyLayout(sh, t)) { const h = m.hosts[p.i]; if (!h) continue; const bob = p.walk != null ? -Math.abs(Math.sin(p.walk)) * 14 : 0;
+      chars += `<g transform="translate(${p.x.toFixed(1)} ${(p.y + bob).toFixed(1)}) scale(${p.sc})">${K.svg(h.spec, storyState(m, P, sh, p, t), p.dir, { headUrl: h.headData, uid: 'h' + p.i })}</g>`; }
+  } else m.hosts.forEach((h, k) => { const p = P.L[k]; chars += `<g transform="translate(${p.x} ${p.y}) scale(${p.sc})">${K.svg(h.spec, stateAt(m, P, k, t), p.dir, { headUrl: h.headData, uid: 'h' + k })}</g>`; });
   let ui = '';
   // altyazı
-  if (m.captions !== false) {
+  if (m.captions !== false && (m.story || VERT)) {   // hikâye ve dikey: büyük, ortada, 2 satır
+    const g = P.groups.find(g => t >= g.t0 - 0.1 && t <= g.t1 + 0.35);
+    if (g) { const pop = Math.min(1, (t - g.t0 + 0.1) / 0.12), s = 0.86 + 0.14 * pop, cy = VERT ? 1420 : 960;
+      ui += `<g transform="translate(${OW / 2} ${cy}) scale(${s.toFixed(3)}) translate(${-OW / 2} ${-cy})">${captionSVG(g.words.map(w => [w[0], w[1], w[2], m.story ? w[3] : false]), t, cy, VERT ? 76 : 60, !m.story)}</g>`; }
+  } else if (m.captions !== false) {
     const g = P.groups.find(g => t >= g.t0 - 0.1 && t <= g.t1 + 0.35);
     if (g) {
       const host = m.hosts[g.h] || {}; const col = host.color || '#e0a458';
@@ -243,18 +342,24 @@ function frameSVG(m, P, BGL, i) {
     }
   }
   // köşede podcast adı (sürekli, küçük); açılışta bölüm başlığı
+  const tEnd = m.story && P.shots[1] ? Math.min(4.5, Math.max(2.2, P.shots[1].t0 - 0.05)) : 4.5;   // hikâyede başlık ilk kesmede kalkar
   const show = [m.show, m.episode ? `Bölüm ${m.episode}` : ''].filter(Boolean).join(' · ');
-  if (show) ui += `<g opacity="${Math.min(1, t / 0.6).toFixed(3)}"><rect x="${W - 60 - show.length * 17}" y="36" width="${show.length * 17 + 30}" height="50" rx="12" fill="#14121a" fill-opacity="0.6"/><text x="${W - 45}" y="70" text-anchor="end" font-family="Poppins" font-weight="700" font-size="28" fill="#ffffff">${esc(show)}</text></g>`;
-  if (m.title && t < 4.5) { const a = Math.min(1, t / 0.4, (4.5 - t) / 0.4); ui += `<g opacity="${a.toFixed(3)}"><rect x="40" y="36" width="${Math.min(1840 - (show ? show.length * 17 + 60 : 0), 60 + m.title.length * 24)}" height="70" rx="16" fill="#14121a" fill-opacity="0.72"/><text x="70" y="83" font-family="Poppins" font-weight="700" font-size="40" fill="#f5c542">${esc(m.title)}</text></g>`; }
+  if (show) ui += `<g opacity="${Math.min(1, t / 0.6).toFixed(3)}"><rect x="${OW - 60 - show.length * 17}" y="${VERT ? 90 : 36}" width="${show.length * 17 + 30}" height="50" rx="12" fill="#14121a" fill-opacity="0.6"/><text x="${OW - 45}" y="${VERT ? 124 : 70}" text-anchor="end" font-family="Poppins" font-weight="700" font-size="28" fill="#ffffff">${esc(show)}</text></g>`;
+  if (m.title && t < tEnd && VERT) {   // dikey: başlık üstte ortada, en fazla 2 satır
+    const a = Math.min(1, t / 0.4, (tEnd - t) / 0.3); const ws = String(m.title).split(/\s+/), ls = [[]]; for (const w of ws) { if (ls[ls.length - 1].join(' ').length + w.length > 24 && ls[ls.length - 1].length) { if (ls.length === 2) { ls[1].push('…'); break; } ls.push([]); } ls[ls.length - 1].push(w); }
+    ui += `<g opacity="${a.toFixed(3)}"><rect x="60" y="170" width="${OW - 120}" height="${40 + ls.length * 64}" rx="22" fill="#14121a" fill-opacity="0.72"/>${ls.map((l, k) => `<text x="${OW / 2}" y="${232 + k * 64}" text-anchor="middle" font-family="Poppins" font-weight="800" font-size="52" fill="#f5c542">${esc(l.join(' '))}</text>`).join('')}</g>`;
+  } else if (m.title && t < tEnd) { const a = Math.min(1, t / 0.4, (tEnd - t) / 0.3); ui += `<g opacity="${a.toFixed(3)}"><rect x="40" y="36" width="${Math.min(1840 - (show ? show.length * 17 + 60 : 0), 60 + m.title.length * 24)}" height="70" rx="16" fill="#14121a" fill-opacity="0.72"/><text x="70" y="83" font-family="Poppins" font-weight="700" font-size="40" fill="#f5c542">${esc(m.title)}</text></g>`; }
   const fade = t < 0.4 ? 1 - t / 0.4 : t > m.sec - 0.6 ? Math.min(1, (t - (m.sec - 0.6)) / 0.6) : 0;
-  if (fade > 0) ui += `<rect width="${W}" height="${H}" fill="#000" fill-opacity="${fade.toFixed(3)}"/>`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">`
+  if (fade > 0) ui += `<rect width="${OW}" height="${OH}" fill="#000" fill-opacity="${fade.toFixed(3)}"/>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${OW}" height="${OH}" viewBox="0 0 ${OW} ${OH}">`
     + `<g transform="scale(${sx.toFixed(5)}) translate(${(-vx).toFixed(2)} ${(-vy).toFixed(2)})">${bgSVG}${chars}</g>${ui}</svg>`;
 }
 
 /* ---------------- ana akış ---------------- */
 export async function render(m, work, onProg = () => {}) {
   const t0 = Date.now();
+  VERT = m.format === 'dikey'; OW = VERT ? 1080 : W; OH = VERT ? 1920 : H;
+  if (VERT && m.yorum) { console.log('Dikey videoda video yorumu ekranı yok; yorum parçaları atlandı'); m.yorum = null; }
   await fetchTo(m.audio_url, path.join(work, 'ses.mp3'));
   for (const [k, h] of m.hosts.entries()) if (h.head_url) {   // gerçek fotoğraf kafa: bir kez indirilip gömülür
     try { const f_ = path.join(work, `kafa-${k}.png`); await fetchTo(h.head_url, f_); h.headData = `kafa-${k}.png`; }   // göreli yol: SVG aynı klasörden okunur
@@ -285,7 +390,7 @@ export async function render(m, work, onProg = () => {}) {
   await lipsync(m, work, (d, n) => onProg(d, n * 6));
   const P = prepare(m);
   const N = Math.ceil(m.sec * FPS);
-  console.log(`Kareler: ${N} (${m.sec.toFixed(1)} sn), ${m.hosts.length} karakter, dudak senkronu ${((Date.now() - t0) / 1000).toFixed(0)} sn`);
+  console.log(`Kareler: ${N} (${m.sec.toFixed(1)} sn), ${OW}x${OH}, ${m.hosts.length} karakter${m.story ? ', ' + m.story.shots.length + ' çekim (hikâye)' : ''}, dudak senkronu ${((Date.now() - t0) / 1000).toFixed(0)} sn`);
   const video = path.join(work, 'kukla.mp4');
   const ff = spawn(FFMPEG, ['-v', 'error', '-y', '-f', 'image2pipe', '-framerate', String(FPS), '-c:v', 'png', '-i', '-', '-i', path.join(work, 'ses.mp3'),
     '-map', '0:v', '-map', '1:a', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', video], { stdio: ['pipe', 'inherit', 'inherit'] });
@@ -308,7 +413,7 @@ export async function render(m, work, onProg = () => {}) {
   }));
   await flush(); if (!ffClosed) ff.stdin.end(); await ffDone;
   const cover = path.join(work, 'kapak.jpg');
-  const best = (P.shots.find(s => s.kind === 'close') || { t: Math.min(3, m.sec / 2) }).t + 1.2;
+  const best = m.story ? ((P.shots.find(s => s.shot === 'yakin' && s.t0 > 1) || P.shots[Math.min(1, P.shots.length - 1)]).t0 + 0.8) : (P.shots.find(s => s.kind === 'close') || { t: Math.min(3, m.sec / 2) }).t + 1.2;
   await run(FFMPEG, ['-v', 'error', '-y', '-ss', Math.min(m.sec - 0.5, best).toFixed(2), '-i', video, '-frames:v', '1', '-q:v', '3', cover]);
   console.log(`Bitti: ${((Date.now() - t0) / 1000).toFixed(0)} sn`);
   return { video, cover };
@@ -328,10 +433,10 @@ async function taskMain() {
     const work = fs.mkdtempSync(path.join(os.tmpdir(), 'kukla-'));
     let last = 0;
     const { video, cover } = await render(m, work, (d, t) => { if (Date.now() - last > 5000) { last = Date.now(); post('/progress', { done: Math.round(d), total: Math.round(t) }).catch(() => {}); } });
-    const u = m.uploads.yatay;
+    const fk = m.format === 'dikey' ? 'dikey' : 'yatay', u = m.uploads[fk] || m.uploads.yatay;
     await http(u.video.url, { method: 'PUT', headers: { 'Content-Type': 'video/mp4' }, body: fs.readFileSync(video) });
     await http(u.cover.url, { method: 'PUT', headers: { 'Content-Type': 'image/jpeg' }, body: fs.readFileSync(cover) });
-    await post('/result', { results: [{ yatay: { video: u.video.path, cover: u.cover.path, mb: +(fs.statSync(video).size / 1048576).toFixed(1) } }] });
+    await post('/result', { results: [{ [fk]: { video: u.video.path, cover: u.cover.path, mb: +(fs.statSync(video).size / 1048576).toFixed(1) } }] });
   } catch (e) {
     console.error(e);
     await post('/result', { error: String(e.message || e).slice(0, 800) }).catch(() => {});

@@ -22,6 +22,10 @@
     hat: { yok: 'Yok', kasket: 'Kasket', bere: 'Bere', baret: 'Baret', basortusu: 'Başörtüsü', fotr: 'Fötr şapka', asci: 'Aşçı şapkası' },
     outfit: { tulum: 'İş tulumu', onluk: 'İş önlüğü', gomlek: 'Gömlek + pantolon', takim: 'Takım elbise', kazak: 'Kazak', tisort: 'Tişört', doktor: 'Doktor önlüğü', forma: 'Okul forması', elbise: 'Elbise' },
   };
+  // Hikâye anlatımında sahneye göre değişen ifade, jest ve eldeki nesne
+  const EXPRS = { normal: 'Normal', mutlu: 'Mutlu', gururlu: 'Gururlu / kendinden emin', kizgin: 'Kızgın', saskin: 'Şaşkın', korkmus: 'Korkmuş', uzgun: 'Üzgün', terli: 'Terlemiş / gergin', utangac: 'Utangaç (yanaklar kızarık)', kizarmis: 'Yüzü kıpkırmızı (öfke, acı, sıcak)' };
+  const GESTURES = { yok: 'Yok', isaret: 'İşaret ediyor', el_salla: 'El sallıyor', eller_belde: 'Eller belde', dusunme: 'Düşünüyor (el çenede)', el_agizda: 'Eli ağzında (şaşkın)', omuz_silk: 'Omuz silkiyor', sevinc: 'İki kol havada (sevinç)', yumruk: 'Yumruk sallıyor (öfke)', tutma: 'Elindekini gösteriyor' };
+  const PROPS = { yok: 'Yok', cay: 'Çay bardağı', kahve: 'Kahve fincanı', telefon: 'Telefon', kitap: 'Kitap / defter', anahtar: 'İngiliz anahtarı', canta: 'Çanta', tesbih: 'Tesbih', mikrofon: 'Mikrofon', kalem: 'Kalem', simit: 'Simit' };
   const DEFAULT = {
     skin: '#f3cda6', age: 'genc', build: 'normal', head: 'yuvarlak', height: 1,
     hair: 'kisa', hair_color: '#2a211c', eyes: 'yuvarlak', eye_color: '#2b2835', brows: 'normal',
@@ -108,6 +112,8 @@
     let face = '';
     if (s.hat !== 'basortusu') face += E(-rx * 0.98, ry * 0.12, 26, 32, fill(skin)) + E(rx * 0.98, ry * 0.12, 26, 32, fill(skin));
     face += E(0, 0, rx, ry, fill(skin));
+    const ex = st.expr || 'normal', T = st.t || 0;
+    if (ex === 'kizarmis' || ex === 'kizgin') face += E(0, ry * 0.12, rx * 0.93, ry * 0.86, `fill="#e8412c" fill-opacity="${ex === 'kizarmis' ? 0.5 : 0.16}"`);
     if (s.age === 'yasli') face += Pth(`M${-rx * 0.35},${-ry * 0.52} Q0,${-ry * 0.58} ${rx * 0.35},${-ry * 0.52} M${-rx * 0.28},${-ry * 0.44} Q0,${-ry * 0.5} ${rx * 0.28},${-ry * 0.44}`, `fill="none" stroke="${sd}" stroke-width="5" stroke-linecap="round"`);
     // sakal (ağızdan önce, ağız üstte kalır)
     if (s.beard === 'kirli') face += Pth(`M${-rx * 0.86},${ry * 0.2} C${-rx * 0.8},${ry * 0.95} ${rx * 0.8},${ry * 0.95} ${rx * 0.86},${ry * 0.2} C${rx * 0.5},${ry * 0.55} ${-rx * 0.5},${ry * 0.55} ${-rx * 0.86},${ry * 0.2} Z`, `fill="${hair}" opacity="0.28"`);
@@ -127,19 +133,31 @@
     if (s.hat !== 'basortusu' && s.hat !== 'bere' && s.hat !== 'baret' && s.hat !== 'asci') face += hairTop();
     else if (s.hat !== 'basortusu' && !['kel'].includes(s.hair)) face += E(-rx * 0.92, ry * 0.02, rx * 0.12, ry * 0.2, `fill="${hair}"`) + E(rx * 0.92, ry * 0.02, rx * 0.12, ry * 0.2, `fill="${hair}"`);
     // kaşlar
-    const bw = s.brows === 'kalin' ? 16 : s.brows === 'ince' ? 7 : 11, by = -ry * 0.42 - st.brow * 12;
+    const wide = ex === 'saskin' || ex === 'korkmus', worried = ex === 'korkmus' || ex === 'uzgun' || ex === 'terli', angry = ex === 'kizgin' || ex === 'kizarmis';
+    const bw = s.brows === 'kalin' ? 16 : s.brows === 'ince' ? 7 : 11, by = -ry * 0.42 - st.brow * 12 - (wide ? 20 : ex === 'mutlu' ? 6 : 0) + (ex === 'gururlu' ? 4 : 0);
     const bcol = s.hair === 'kel' || s.age === 'yasli' ? shade(hair === '#2a211c' ? '#777' : hair, 0.85) : hair;
-    for (const sx of [-1, 1]) face += Pth(`M${f(sx * 88)},${f(by + 6)} Q${f(sx * 58)},${f(by - 8)} ${f(sx * 28)},${f(by + 2)}`, `fill="none" stroke="${s.age === 'yasli' ? '#8c8f95' : bcol}" stroke-width="${bw}" stroke-linecap="round"`);
+    for (const sx of [-1, 1]) {
+      const d = angry ? `M${f(sx * 92)},${f(by - 10)} Q${f(sx * 60)},${f(by - 4)} ${f(sx * 24)},${f(by + 18)}`
+        : worried ? `M${f(sx * 90)},${f(by + 12)} Q${f(sx * 60)},${f(by - 2)} ${f(sx * 26)},${f(by - 14)}`
+        : `M${f(sx * 88)},${f(by + 6)} Q${f(sx * 58)},${f(by - 8)} ${f(sx * 28)},${f(by + 2)}`;
+      face += Pth(d, `fill="none" stroke="${s.age === 'yasli' ? '#8c8f95' : bcol}" stroke-width="${bw}" stroke-linecap="round"`);
+    }
     // gözler
     const [lx, ly] = st.look;
-    const ew = s.eyes === 'badem' ? 31 : s.eyes === 'kucuk' ? 17 : 27, eh = s.eyes === 'badem' ? 24 : s.eyes === 'kucuk' ? 19 : 34;
+    const ek = wide ? 1.3 : 1, small = s.eyes === 'kucuk' && !wide;
+    const ew = (s.eyes === 'badem' ? 31 : s.eyes === 'kucuk' ? (wide ? 24 : 17) : 27) * ek, eh = (s.eyes === 'badem' ? 24 : s.eyes === 'kucuk' ? (wide ? 26 : 19) : 34) * ek;
     for (const sx of [-1, 1]) {
       const x = sx * 58, y = -ry * 0.1, h = eh * (1 - st.blink);
       if (h > 4) {
-        if (s.eyes !== 'kucuk') face += E(x, y, ew, h, `fill="#fff" stroke="${OUT}" stroke-width="4.5"`);
-        const pr = s.eyes === 'kucuk' ? 12 : 13, px = x + lx * (s.eyes === 'kucuk' ? 3 : 9), py = y + ly * (s.eyes === 'kucuk' ? 3 : 8);
-        if (h > pr) face += C(px, py, pr, `fill="${s.eye_color}"`) + C(px - 3, py - 5, 4, `fill="#fff"`);
+        if (!small) face += E(x, y, ew, h, `fill="#fff" stroke="${OUT}" stroke-width="4.5"`);
+        const pr = small ? 12 : wide ? 9 : 13, px = x + lx * (small ? 3 : 9), py = y + ly * (small ? 3 : 8);
+        if (h > pr) face += C(px, py, pr, `fill="${s.eye_color}"`) + C(px - 3, py - 4, pr * 0.3, `fill="#fff"`);
         else face += E(px, py, pr, h * 0.8, `fill="${s.eye_color}"`);
+        if (!small && (ex === 'gururlu' || ex === 'kizgin')) {   // üst göz kapağı: yarı kapalı, kendinden emin / sert bakış
+          const ly2 = y - h * (ex === 'gururlu' ? 0.05 : 0.35);
+          face += Pth(`M${f(x - ew - 4)},${f(ly2)} A${f(ew + 4)},${f(h + 4)} 0 0 1 ${f(x + ew + 4)},${f(ly2)} Z`, `fill="${skin}"`) + L(x - ew, ly2, x + ew, ly2 + (ex === 'kizgin' ? -sx * 6 : 0), `stroke="${OUT}" stroke-width="5" stroke-linecap="round"`);
+        }
+        if (!small && (ex === 'mutlu' || ex === 'utangac')) { const ly2 = y + h * 0.45; face += Pth(`M${f(x - ew - 4)},${f(ly2)} A${f(ew + 4)},${f(h + 4)} 0 0 0 ${f(x + ew + 4)},${f(ly2)} Z`, `fill="${skin}"`) + Pth(`M${f(x - ew)},${f(ly2 + 2)} Q${f(x)},${f(ly2 - 10)} ${f(x + ew)},${f(ly2 + 2)}`, `fill="none" stroke="${OUT}" stroke-width="4.5" stroke-linecap="round"`); }
       } else face += Pth(`M${f(x - 25)},${f(y)} Q${f(x)},${f(y + 12)} ${f(x + 25)},${f(y)}`, `fill="none" stroke="${OUT}" stroke-width="5" stroke-linecap="round"`);
     }
     // gözlük
@@ -150,11 +168,12 @@
     }
     // burun, yanaklar, ben
     face += E(dir * 4, ry * 0.17, 21, 18, `fill="${sd}" stroke="${OUT}" stroke-width="4"`);
-    if (s.cheeks) face += E(-92, ry * 0.3, 22, 11, `fill="#f08c82" fill-opacity="0.35"`) + E(92, ry * 0.3, 22, 11, `fill="#f08c82" fill-opacity="0.35"`);
+    if (ex === 'utangac') face += [-1, 1].map(sx => E(sx * 90, ry * 0.3, 34, 17, `fill="#ec5f5f" fill-opacity="0.55"`) + [0, 1, 2].map(k => L(sx * 90 - 18 + k * 14, ry * 0.36, sx * 90 - 10 + k * 14, ry * 0.22, `stroke="#c0392b" stroke-width="3.5" stroke-linecap="round"`)).join('')).join('');
+    else if (s.cheeks) face += E(-92, ry * 0.3, 22, 11, `fill="#f08c82" fill-opacity="0.35"`) + E(92, ry * 0.3, 22, 11, `fill="#f08c82" fill-opacity="0.35"`);
     if (s.mole) face += C(dir * 70, ry * 0.42, 5, `fill="#5a3a2e"`);
     // ağız + bıyık
     const my = ry * (s.mustache !== 'yok' ? 0.6 : 0.55);
-    face += mouth(st.mouth || 'X', 0, my, 44);
+    face += (!st.mouth || st.mouth === 'X') && restMouth(ex, 0, my, 44) || mouth(st.mouth || 'X', 0, my, 44);
     if (s.mustache === 'ince') face += Pth(`M-52,${f(ry * 0.4)} Q0,${f(ry * 0.3)} 52,${f(ry * 0.4)}`, `fill="none" stroke="${hair}" stroke-width="10" stroke-linecap="round"`);
     else if (s.mustache === 'kalin') face += Pth(`M-66,${f(ry * 0.5)} C-60,${f(ry * 0.26)} 60,${f(ry * 0.26)} 66,${f(ry * 0.5)} C30,${f(ry * 0.4)} -30,${f(ry * 0.4)} -66,${f(ry * 0.5)} Z`, fill(s.age === 'yasli' ? '#9a9ea4' : hair, 4));
     else if (s.mustache === 'pala') face += Pth(`M-86,${f(ry * 0.68)} C-70,${f(ry * 0.22)} 70,${f(ry * 0.22)} 86,${f(ry * 0.68)} C50,${f(ry * 0.42)} -50,${f(ry * 0.42)} -86,${f(ry * 0.68)} Z`, fill(s.age === 'yasli' ? '#9a9ea4' : hair, 4));
@@ -168,7 +187,26 @@
       case 'asci': front += C(-rx * 0.45, -ry * 1.18, rx * 0.42, fill('#ffffff')) + C(rx * 0.45, -ry * 1.18, rx * 0.42, fill('#ffffff')) + C(0, -ry * 1.36, rx * 0.48, fill('#ffffff')) + R(-rx * 0.85, -ry * 1.02, rx * 1.7, ry * 0.58, 16, fill('#ffffff')); break;
       case 'basortusu': front += Pth(`M${-rx * 1.05},${-ry * 0.05} C${-rx * 1.1},${-ry * 1.3} ${rx * 1.1},${-ry * 1.3} ${rx * 1.05},${-ry * 0.05} C${rx * 0.9},${-ry * 0.62} ${-rx * 0.9},${-ry * 0.62} ${-rx * 1.05},${-ry * 0.05} Z`, fill(hc)); break;
     }
+    if (ex === 'terli' || ex === 'korkmus' || ex === 'kizarmis') front += sweat([[-rx * 0.8, -ry * 0.42], [rx * 0.82, -ry * 0.55], [rx * 0.66, ry * 0.12], [-rx * 0.62, ry * 0.2]], 15, T, ry * 0.32);
     return back + face + front;
+  }
+  // ifadeye göre dinlenme ağzı (konuşmuyorken)
+  function restMouth(ex, mx, my, u) {
+    const dark = '#4a1f24', ln = `fill="none" stroke="${OUT}" stroke-width="${f(u * 0.16)}" stroke-linecap="round"`;
+    if (ex === 'kizgin' || ex === 'uzgun') return Pth(`M${f(mx - u * 0.7)},${f(my + u * 0.28)} Q${f(mx)},${f(my - u * 0.22)} ${f(mx + u * 0.7)},${f(my + u * 0.28)}`, ln);
+    if (ex === 'saskin') return E(mx, my + u * 0.12, u * 0.34, u * 0.44, `fill="${dark}" stroke="${OUT}" stroke-width="${f(u * 0.12)}"`);
+    if (ex === 'korkmus' || ex === 'terli') return Pth(`M${f(mx - u * 0.75)},${f(my + u * 0.05)} Q${f(mx - u * 0.37)},${f(my - u * 0.2)} ${f(mx)},${f(my + u * 0.05)} T${f(mx + u * 0.75)},${f(my + u * 0.05)}`, ln);
+    if (ex === 'kizarmis') return R(mx - u * 0.8, my - u * 0.2, u * 1.6, u * 0.42, u * 0.15, `fill="#fbf7ef" stroke="${OUT}" stroke-width="${f(u * 0.12)}"`) + L(mx - u * 0.8, my, mx + u * 0.8, my, `stroke="${OUT}" stroke-width="3"`) + [-0.4, 0, 0.4].map(k => L(mx + u * k, my - u * 0.2, mx + u * k, my + u * 0.22, `stroke="${OUT}" stroke-width="3"`)).join('');
+    if (ex === 'mutlu') return Pth(`M${f(mx - u * 0.8)},${f(my - u * 0.08)} Q${f(mx)},${f(my + u * 0.75)} ${f(mx + u * 0.8)},${f(my - u * 0.08)} Z`, `fill="${dark}" stroke="${OUT}" stroke-width="${f(u * 0.12)}" stroke-linejoin="round"`) + R(mx - u * 0.55, my - u * 0.04, u * 1.1, u * 0.16, 3, `fill="#fbf7ef"`);
+    if (ex === 'gururlu') return Pth(`M${f(mx - u * 0.75)},${f(my + u * 0.02)} Q${f(mx + u * 0.1)},${f(my + u * 0.3)} ${f(mx + u * 0.8)},${f(my - u * 0.2)}`, ln);
+    return '';
+  }
+  // ter damlaları: aşağı kayarak akar (T: saniye)
+  function sweat(pts, r, T, fall) {
+    return pts.map(([x, y], k) => {
+      const ph = ((T * 0.9 + k * 0.37) % 1), dy = ph * fall, a = ph < 0.8 ? 1 : (1 - ph) / 0.2;
+      return `<g opacity="${f(a)}">` + Pth(`M${f(x)},${f(y + dy - r * 1.5)} C${f(x + r * 0.95)},${f(y + dy - r * 0.2)} ${f(x + r)},${f(y + dy + r * 0.9)} ${f(x)},${f(y + dy + r)} C${f(x - r)},${f(y + dy + r * 0.9)} ${f(x - r * 0.95)},${f(y + dy - r * 0.2)} ${f(x)},${f(y + dy - r * 1.5)} Z`, `fill="#8fd3ff" stroke="${OUT}" stroke-width="${f(r * 0.22)}"`) + E(x - r * 0.3, y + dy + r * 0.1, r * 0.22, r * 0.34, `fill="#fff" fill-opacity="0.8"`) + '</g>';
+    }).join('');
   }
 
   /* ---------------- gövde + kollar (ayak noktası 0,0) ---------------- */
@@ -182,11 +220,15 @@
     o += E(0, 4, 175 * W, 22, `fill="#000" fill-opacity="0.22"`);
     // bacaklar
     for (const sx of [-1, 1]) {
-      if (s.outfit === 'elbise') o += R(sx * 52 - 26, -300, 52, 290, 24, fill(s.skin));
-      else o += R(sx * 62 * W - 42, -330, 84, 312, 30, fill(pants));
-      o += E(sx * 62 * W + sx * 12, -16, 56, 26, `fill="${s.shoes_color}" stroke="${OUT}" stroke-width="5"`);
+      const a = st.walk != null ? Math.max(0, sx * Math.sin(st.walk)) * 34 : 0, hx = sx * 62 * W;   // yürürken bacaklar sırayla kalkar (önden görünüm)
+      let g = '';
+      if (s.outfit === 'elbise') g += R(sx * 52 - 26, -300, 52, 290, 24, fill(s.skin));
+      else g += R(hx - 42, -330, 84, 312, 30, fill(pants));
+      g += E(hx + sx * 12, -16, 56, 26, `fill="${s.shoes_color}" stroke="${OUT}" stroke-width="5"`);
+      o += a ? `<g transform="translate(0 ${f(-a)})">${g}</g>` : g;
     }
     // kollar (gövdeden önce: omuz arkada kalsın)
+    const propSide = st.prop && st.prop !== 'yok' ? -(dir || 1) : 0;   // nesne arka eldedir; öndeki el jest için serbest
     const arm = (side, au, al) => {
       const sx0 = side * (tw - 12), sy0 = top + 70;
       const a1 = au * Math.PI / 180, ex = sx0 + side * Math.sin(a1) * 150, ey = sy0 + Math.cos(a1) * 150;
@@ -195,9 +237,11 @@
       let a = `<polyline points="${f(sx0)},${f(sy0)} ${f(ex)},${f(ey)} ${f(hx)},${f(hy)}" fill="none" stroke="${OUT}" stroke-width="62" stroke-linecap="round" stroke-linejoin="round"/>`;
       if (short) a += `<polyline points="${f(ex)},${f(ey)} ${f(hx)},${f(hy)}" fill="none" stroke="${s.skin}" stroke-width="50" stroke-linecap="round"/>` + `<polyline points="${f(sx0)},${f(sy0)} ${f(sx0 + (ex - sx0) * 0.55)},${f(sy0 + (ey - sy0) * 0.55)}" fill="none" stroke="${sc}" stroke-width="50" stroke-linecap="round"/>`;
       else a += `<polyline points="${f(sx0)},${f(sy0)} ${f(ex)},${f(ey)} ${f(hx)},${f(hy)}" fill="none" stroke="${sc}" stroke-width="50" stroke-linecap="round" stroke-linejoin="round"/>`;
-      return a + C(hx, hy, 33, fill(s.skin));
+      return a + (side === propSide ? propSVG(st.prop, hx, hy, side, s) : '') + C(hx, hy, 33, fill(s.skin));
     };
-    o += arm(-1, st.armL[0], st.armL[1]) + arm(1, st.armR[0], st.armR[1]);
+    const frontSide = (dir || 1) > 0 ? 1 : -1, overHead = st.gesture === 'dusunme' || st.gesture === 'el_agizda';   // el yüze gidiyorsa kafanın önünde çizilir
+    o += (overHead && frontSide < 0 ? '' : arm(-1, st.armL[0], st.armL[1])) + (overHead && frontSide > 0 ? '' : arm(1, st.armR[0], st.armR[1]));
+    if (overHead) st._over = frontSide < 0 ? arm(-1, st.armL[0], st.armL[1]) : arm(1, st.armR[0], st.armR[1]);
     // gövde (kıyafete göre)
     const torso = (color, bottom) => R(-tw, top, tw * 2, (bottom || -290) - top, 70 * W, fill(color));
     const collar = (c) => Pth(`M-46,${f(top + 4)} L46,${f(top + 4)} L0,${f(top + 70)} Z`, fill(c, 5));
@@ -229,6 +273,57 @@
     return o;
   }
 
+  /* ---------- eldeki nesneler (el merkezi x,y) ---------- */
+  function propSVG(p, x, y, side, s) {
+    const o = (c, w) => `fill="${c}" stroke="${OUT}" stroke-width="${w || 5}" stroke-linejoin="round"`;
+    switch (p) {
+      case 'cay': return Pth(`M${f(x - 24)},${f(y - 100)} C${f(x - 32)},${f(y - 72)} ${f(x - 12)},${f(y - 58)} ${f(x - 19)},${f(y - 30)} L${f(x + 19)},${f(y - 30)} C${f(x + 12)},${f(y - 58)} ${f(x + 32)},${f(y - 72)} ${f(x + 24)},${f(y - 100)} Z`, o('#fdf6ec', 4))
+        + Pth(`M${f(x - 25)},${f(y - 84)} C${f(x - 28)},${f(y - 70)} ${f(x - 12)},${f(y - 58)} ${f(x - 17)},${f(y - 34)} L${f(x + 17)},${f(y - 34)} C${f(x + 12)},${f(y - 58)} ${f(x + 28)},${f(y - 70)} ${f(x + 25)},${f(y - 84)} Z`, `fill="#b4401c"`) + E(x, y - 26, 34, 9, o('#e8e2d0', 4));
+      case 'kahve': return R(x - 30, y - 92, 60, 66, 10, o('#fdfdfd')) + Pth(`M${f(x + side * 30)},${f(y - 80)} q${f(side * 26)},4 ${f(side * 4)},40`, `fill="none" stroke="${OUT}" stroke-width="7"`) + R(x - 22, y - 86, 44, 10, 4, `fill="#6b3e26"`);
+      case 'telefon': return R(x - 28, y - 104, 56, 104, 12, o('#22252c')) + R(x - 21, y - 96, 42, 80, 5, `fill="#5dade2"`) + R(x - 14, y - 86, 28, 6, 3, `fill="#d6eaf8"`);
+      case 'kitap': return R(x - 58, y - 118, 116, 128, 8, o(s && s.accent_color !== '#2b2835' ? s.accent_color : '#c0392b')) + R(x - 50, y - 108, 8, 108, 2, `fill="#fdf6ec"`) + L(x - 30, y - 80, x + 40, y - 80, `stroke="#fdf6ec" stroke-width="5"`);
+      case 'anahtar': return R(x - 11, y - 150, 22, 190, 8, o('#9aa5b0')) + C(x, y - 160, 30, o('#9aa5b0')) + R(x - 10, y - 196, 20, 40, 3, `fill="${OUT}"`) + C(x, y + 44, 14, o('#9aa5b0', 4));
+      case 'canta': return Pth(`M${f(x - 26)},${f(y + 30)} C${f(x - 26)},${f(y - 10)} ${f(x + 26)},${f(y - 10)} ${f(x + 26)},${f(y + 30)}`, `fill="none" stroke="${OUT}" stroke-width="9"`) + R(x - 80, y + 28, 160, 110, 14, o('#8a5a32')) + R(x - 80, y + 56, 160, 8, 0, `fill="#6b4224"`) + R(x - 10, y + 50, 20, 22, 4, o('#f1c40f', 3));
+      case 'tesbih': { let b = ''; for (let k = 0; k <= 18; k++) { const u = k / 18, a = Math.PI * u; b += C(x + Math.cos(a) * 26 * -1 + (u - 0.5) * 6, y + 18 + Math.sin(a) * 120, 9, o('#e0a030', 2.5)); }
+        return b + Pth(`M${f(x)},${f(y + 140)} l-10,40 h20 Z`, o('#c0392b', 3)); }
+      case 'mikrofon': return R(x - 13, y - 96, 26, 130, 10, o('#2b2835')) + C(x, y - 112, 30, o('#9aa5b0')) + L(x - 22, y - 120, x + 22, y - 104, `stroke="#6c7680" stroke-width="3"`) + L(x - 22, y - 104, x + 22, y - 120, `stroke="#6c7680" stroke-width="3"`);
+      case 'kalem': return R(x - 9, y - 130, 18, 140, 3, o('#f1c40f', 4)) + Pth(`M${f(x - 9)},${f(y - 130)} L${f(x)},${f(y - 158)} L${f(x + 9)},${f(y - 130)} Z`, o('#f5d6a0', 4)) + R(x - 9, y + 4, 18, 14, 3, o('#e8a0a0', 4));
+      case 'simit': return Pth(`M${f(x - 52)},${f(y - 52)} a52,52 0 1,0 104,0 a52,52 0 1,0 -104,0 Z M${f(x - 20)},${f(y - 52)} a20,20 0 1,1 40,0 a20,20 0 1,1 -40,0 Z`, `fill="#c8843a" fill-rule="evenodd" stroke="${OUT}" stroke-width="5"`) + [0, 1, 2, 3, 4, 5, 6, 7].map(k => C(x + Math.cos(k * 0.8) * 36, y - 52 + Math.sin(k * 0.8) * 36, 3, `fill="#fff3c4"`)).join('');
+    }
+    return '';
+  }
+  // Jest → kol açıları ([üst kol, ön kol] derece). Ön kol = baktığı taraftaki kol.
+  function gestureArms(g, t, dir, prop) {
+    const rest = [15 + 2 * Math.sin(t * 1.1), 6], hold = [8, 160];
+    const w = x => x + 0;
+    let F = null, B = null;
+    switch (g) {
+      case 'isaret': F = [88, 92]; break;
+      case 'el_salla': F = [150, 150 + 22 * Math.sin(t * 10)]; break;
+      case 'eller_belde': F = B = [40, -78]; break;
+      case 'dusunme': F = [-53, 160]; break;
+      case 'el_agizda': F = [170, -73]; break;
+      case 'omuz_silk': F = B = [42 + 6 * Math.sin(t * 6), -92]; break;
+      case 'sevinc': F = [165, 178 + 10 * Math.sin(t * 8)]; B = [165, 178 - 10 * Math.sin(t * 8)]; break;
+      case 'yumruk': F = [125, 165 + 16 * Math.sin(t * 13)]; break;
+      case 'tutma': F = hold; break;
+      default: return null;
+    }
+    const front = (dir || 1) > 0 ? 'armR' : 'armL', back = front === 'armR' ? 'armL' : 'armR';
+    const holdIt = prop && prop !== 'yok' && !['canta', 'tesbih'].includes(prop);
+    return { [front]: F.map(w), [back]: B || (holdIt ? hold : rest) };
+  }
+  // elin karakter içindeki konumu (ayak noktası 0,0; ölçek dahil) — detay planında kamera buraya yaklaşır
+  function handPos(spec, state, dir, side) {
+    const s = clean(spec), st = Object.assign({ breath: 0.5, armL: [16, 6], armR: [16, 6] }, state || {});
+    const W = s.build === 'zayif' ? 0.86 : s.build === 'iri' ? 1.22 : 1, top = -600 - st.breath * 6, tw = 140 * W;
+    const [au, al] = side < 0 ? st.armL : st.armR, sx0 = side * (tw - 12), sy0 = top + 70;
+    const a1 = au * Math.PI / 180, ex = sx0 + side * Math.sin(a1) * 150, ey = sy0 + Math.cos(a1) * 150, a2 = al * Math.PI / 180;
+    const sc = (s.age === 'cocuk' ? 0.74 : 1) * s.height;
+    return [(ex + side * Math.sin(a2) * 140) * sc, (ey + Math.cos(a2) * 140) * sc];
+  }
+  function headPos(spec) { const s = clean(spec); const sc = (s.age === 'cocuk' ? 0.74 : 1) * s.height; return [0, (s.head_mode === 'foto' && s.photo_head ? -760 : -726) * sc]; }
+
   /* ---------- gerçek fotoğraf kafa (Koca Kafalar tarzı): çene ayrı parça, ağız açılınca aşağı iner ---------- */
   const JAW = { A: 0, B: 0.25, C: 0.55, D: 0.85, E: 0.6, F: 0.3, G: 0.3, H: 0.5, X: 0 };
   function photoHead(s, st, url, uid) {
@@ -249,7 +344,11 @@
       if (d > 0.22 * mwh) o += R(mx - 0.55 * mwh, my - 1, 1.1 * mwh, Math.min(d * 0.3, 0.2 * mwh), 3, `fill="#f2ede4"`);
       o += `<g transform="translate(0 ${f(d)})" mask="url(#m${uid})">${img}</g>`;   // aşağı inen çene
     }
+    const ex0 = st.expr || 'normal', fw = h.face_w * W, ecy = h.eyes.length ? h.eyes.reduce((a, e) => a + e[1], 0) / h.eyes.length * H : my - fw * 0.3;
+    if (ex0 === 'kizarmis' || ex0 === 'kizgin') o += E(mx, (ecy + my) / 2, fw * 0.46, (chin - ecy) * 0.85 + fw * 0.12, `fill="#e8412c" fill-opacity="${ex0 === 'kizarmis' ? 0.42 : 0.15}"`);
+    if (ex0 === 'utangac') for (const e of h.eyes) o += E(e[0] * W, (ecy + my) / 2, fw * 0.12, fw * 0.06, `fill="#ec5f5f" fill-opacity="0.55"`);
     if (st.blink > 0.05) for (const [ex, ey, ew, eh] of h.eyes) o += E(ex * W, ey * H, ew * W * 0.62, Math.max(1, eh * H * 0.85 * st.blink), `fill="${h.skin}"`) + (st.blink > 0.6 ? L(ex * W - ew * W * 0.5, ey * H + eh * H * 0.2, ex * W + ew * W * 0.5, ey * H + eh * H * 0.2, `stroke="#3a2a24" stroke-width="${f(Math.max(1.5, eh * H * 0.18))}" stroke-linecap="round"`) : '');
+    if (ex0 === 'terli' || ex0 === 'korkmus' || ex0 === 'kizarmis') o += sweat([[mx - fw * 0.42, ecy - fw * 0.25], [mx + fw * 0.44, ecy - fw * 0.32], [mx + fw * 0.4, my - fw * 0.05], [mx - fw * 0.36, my]], fw * 0.045, st.t || 0, fw * 0.18);
     return `<g transform="scale(${f(k * 1000) / 1000}) translate(${f(-mx)} ${f(-chin)})">${o}</g>`;
   }
   // Tam karakter: ayak noktası (0,0), yükseklik ≈ 760 birim. dir: 1 sağa, -1 sola bakar.
@@ -257,14 +356,15 @@
   function svg(spec, state, dir, opts) {
     opts = opts || {};
     const s = clean(spec); dir = dir || 1;
-    const st = Object.assign({ mouth: 'X', blink: 0, look: [dir * 0.9, 0.1], tilt: 0, nod: 0, brow: 0.15, breath: 0.5, armL: [16, 6], armR: [16, 6] }, state || {});
+    const st = Object.assign({ mouth: 'X', blink: 0, look: [dir * 0.9, 0.1], tilt: 0, nod: 0, brow: 0.15, breath: 0.5, armL: [16, 6], armR: [16, 6], expr: 'normal', t: 0, prop: null, walk: null }, state || {});
     const kid = s.age === 'cocuk', sc = (kid ? 0.74 : 1) * s.height;
     const top = -600 - st.breath * 6, hy = top - 120 - (kid ? -10 : 0);
     const hs = kid ? 1.12 : 1;
     const foto = s.head_mode === 'foto' && s.photo_head && opts.headUrl;
     const head = foto ? `<g transform="translate(0 ${f(top + 26 + st.nod * 0.6)}) rotate(${f(st.tilt * 0.8)})">${photoHead(s, st, opts.headUrl, opts.uid || 'k')}</g>`
       : `<g transform="translate(0 ${f(hy + st.nod)}) rotate(${f(st.tilt)} 0 140) scale(${hs})">${headSVG(s, st, dir)}</g>`;
-    return `<g transform="scale(${f(sc * 1000) / 1000})">${bodySVG(s, st, dir)}${head}</g>`;
+    const body = bodySVG(s, st, dir);
+    return `<g transform="scale(${f(sc * 1000) / 1000})">${body}${head}${st._over || ''}</g>`;
   }
   function standalone(spec, state, dir, w, h, opts) {
     w = w || 420; h = h || 560;
@@ -381,5 +481,5 @@
     ];
     return clean(S[k % S.length]);
   }
-  return { OPTIONS, DEFAULT, BGS, clean, svg, standalone, background, sample, mouth, MOUTHS: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'X'] };
+  return { OPTIONS, DEFAULT, BGS, EXPRS, GESTURES, PROPS, gestureArms, handPos, headPos, clean, svg, standalone, background, sample, mouth, MOUTHS: ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'X'] };
 });

@@ -91,7 +91,7 @@ async function newView() {
       <input id="nexttopic" placeholder="Örn: 1476 — Vlad'ın üçüncü kez tahta çıkışı ve ölümü">
       <p class="help">Her bölüm doğrudan bir karakter sahnesiyle (soğuk açılış) başlar ve bir sonraki bölüme merak bırakan kancayla biter. Önceki bölüm seçilirse "Geçen bölümde…" hatırlatması yapılır ve önceki kanca bu bölümde sürdürülür.</p>
     </div>
-    <div class="chips" id="mode" style="margin-top:12px"><span class="chip on" data-m="konu">✍️ Konu ver, Claude yazsın</span><span class="chip" data-m="metin">📋 Hazır metnim var</span></div>
+    <div class="chips" id="mode" style="margin-top:12px"><span class="chip on" data-m="konu">✍️ Konu ver, Claude yazsın</span><span class="chip" data-m="metin">📋 Hazır metnim var</span><span class="chip" data-m="ses">🎙️ Ses kaydım var</span></div>
     <div class="card" style="margin-top:14px">
       <div class="row">
         <div><label>Podcast adı (videoda görünür)</label><input id="show" value="${esc(S.settings.show || '')}" placeholder="Örn: Elektrikli Gündem"></div>
@@ -115,6 +115,13 @@ async function newView() {
         <label class="switch"><input type="checkbox" id="tags" ${/v3/.test(S.settings.model) ? 'checked' : ''}> Gülme, kıkırdama, iç çekme gibi doğal sesler ekle ${/v3/.test(S.settings.model) ? '' : '<span class="dim">(Ayarlar\'da Eleven v3 modeli seçilmeli)</span>'}</label>
         <p class="help">Konuşma her zaman doğal sohbet gibi yazılır: kısa tepkiler, hızlı atışmalar, ara sıra kısa araya girmeler ve hafif mizah.</p>
       </div>
+      <div id="sesbox" hidden>
+        <label>Bölüm başlığı (isteğe bağlı)</label>
+        <input id="stitle" placeholder="Örn: Ben Erzurumlu Değilem">
+        <label>Ses kaydı</label>
+        <input type="file" id="sfile" accept="audio/*,video/mp4,video/quicktime,video/webm,.mp3,.wav,.m4a,.ogg,.opus,.aac,.flac,.mp4,.mov,.webm"> <span class="small" id="sfst"></span>
+        <p class="help">Kendi sesinizle okuduğunuz bir fıkra, hikâye, ders anlatımı ya da sohbet kaydı (MP3, WAV, M4A; video da olur, sesi alınır; en fazla 30 dk). Kayıt kelime kelime zamanlı olarak yazıya dökülür (ElevenLabs, kayıt süresi kadar kredi), ses olduğu gibi kullanılır, yeniden seslendirilmez. Sonra <b>Video → Kukla animasyonu → Anlatım: Hikâye</b> ile Claude her cümleyi bir sahneye çevirir. Yukarıda kayıtta konuşan kişileri seçin: kayıtta ilk konuşan, listede ilk seçilen kişi olur. Başkasının sesini yalnızca izniyle kullanın.</p>
+      </div>
       <div id="metin" hidden>
         <label>Bölüm başlığı</label>
         <input id="mtitle" placeholder="Örn: Togg'da OBC arızası">
@@ -124,7 +131,7 @@ async function newView() {
       </div>
       <div class="bar"><button class="gold" id="go">Oluştur</button></div>
     </div>`;
-  $('#mode').onclick = e => { const c = e.target.closest('.chip'); if (!c) return; mode = c.dataset.m; document.querySelectorAll('#mode .chip').forEach(x => x.classList.toggle('on', x === c)); $('#konu').hidden = mode !== 'konu'; $('#metin').hidden = mode !== 'metin'; $('#go').textContent = mode === 'konu' ? 'Claude senaryoyu yazsın' : 'Metni satırlara ayır'; };
+  $('#mode').onclick = e => { const c = e.target.closest('.chip'); if (!c) return; mode = c.dataset.m; document.querySelectorAll('#mode .chip').forEach(x => x.classList.toggle('on', x === c)); $('#konu').hidden = mode !== 'konu'; $('#metin').hidden = mode !== 'metin'; $('#sesbox').hidden = mode !== 'ses'; $('#go').textContent = mode === 'konu' ? 'Claude senaryoyu yazsın' : mode === 'ses' ? 'Kaydı yükle ve yazıya dök' : 'Metni satırlara ayır'; };
   $('#go').textContent = 'Claude senaryoyu yazsın';
   bindCast(); FORMAT = 'sohbet';
   const FH = { sohbet: 'Sunucular konuyu sohbet ederek anlatır.', tarih: 'Anlatıcı sahneyi kurar, tarihî karakterler kendi ağızlarından konuşur. Açılışta merak kancası, arada "Biliyor muydunuz?", sonda kısa soru-cevap. Diyaloglar tarihî kaynaklara dayalı canlandırmadır. Ayarlar\'dan karakter ekleyip ses atayın, sonra burada işaretleyin.' };
@@ -132,7 +139,23 @@ async function newView() {
   const setFmt = f => { FORMAT = f; document.querySelectorAll('#fmt .chip').forEach(x => x.classList.toggle('on', x.dataset.f === f)); $('#fmthelp').textContent = FH[f]; $('#topic').placeholder = PH[f]; const cur = collectCast(); $('#castwrap').innerHTML = castEditor(hs, cur.cast.length ? cur.cast : [0, 1], {}, S.role_list || {}); bindCast(); if (f === 'tarih' && $('#aud').value === 'genel') $('#aud').value = 'lise'; };
   $('#fmt').onclick = e => { const c = e.target.closest('.chip'); if (c) setFmt(c.dataset.f); }; $('#fmthelp').textContent = FH.sohbet;
   $('#go').onclick = async () => {
-    const { cast, roles } = collectCast(); if (cast.length < 2) return toast('En az iki konuşmacı seçin', true);
+    const { cast, roles } = collectCast();
+    if (mode === 'ses') {   // kayıt doğrudan depoya yüklenir, sonra sunucu yazıya döker
+      const f = $('#sfile').files[0]; if (!f) return toast('Ses kaydını seçin', true); if (!cast.length) return toast('Kayıtta konuşan kişiyi seçin', true);
+      if (f.size > 300 * 1048576) return toast('Ses kaydı en fazla 300 MB olmalı', true);
+      $('#go').disabled = true;
+      try {
+        const tg = await api('/ses/target', { method: 'POST', body: { name: f.name, size: f.size } });
+        await new Promise((ok, no) => { const x = new XMLHttpRequest(); x.open('PUT', tg.url); x.setRequestHeader('Content-Type', f.type || 'audio/mpeg');
+          x.upload.onprogress = e => { if (e.lengthComputable) $('#sfst').textContent = 'Yükleniyor… %' + Math.round(e.loaded / e.total * 100); };
+          x.onload = () => x.status < 300 ? ok() : no(new Error('Kayıt yüklenemedi: HTTP ' + x.status)); x.onerror = () => no(new Error('Kayıt yüklenemedi (bağlantı)')); x.send(f); });
+        $('#sfst').textContent = '✓ Yüklendi';
+        const r = await api('/projects', { method: 'POST', body: { mode: 'ses', cast, roles, topic: $('#stitle').value, ses_path: tg.path, ses_name: f.name, show: $('#show').value, episode: $('#episode').value } });
+        location.hash = '#/p/' + r.id;
+      } catch (e) { toast(e.message, true); $('#go').disabled = false; }
+      return;
+    }
+    if (cast.length < 2) return toast('En az iki konuşmacı seçin', true);
     const b = mode === 'konu'
       ? { cast, roles, format: FORMAT, audience: $('#aud').value, narr: +$('#narr').value, prev_id: $('#prev').value || null, next_topic: $('#nexttopic').value, mode, topic: $('#topic').value, minutes: +$('#minutes').value, show: $('#show').value, episode: $('#episode').value, notes: $('#notes').value, web: $('#web').checked, tags: $('#tags').checked }
       : { cast, roles, format: FORMAT, audience: $('#aud').value, narr: +$('#narr').value, prev_id: $('#prev').value || null, next_topic: $('#nexttopic').value, mode, topic: $('#mtitle').value, text: $('#mtext').value };
@@ -243,11 +266,16 @@ async function settingsView() {
 }
 
 /* ---------- bölüm ---------- */
+let KAYIT = false;
+const EXN = { mutlu: 'mutlu', gururlu: 'gururlu', kizgin: 'kızgın', saskin: 'şaşkın', korkmus: 'korkmuş', uzgun: 'üzgün', terli: 'terli', utangac: 'utangaç', kizarmis: 'kıpkırmızı' };
+const GEN = { isaret: 'işaret ediyor', el_salla: 'el sallıyor', eller_belde: 'eller belde', dusunme: 'düşünüyor', el_agizda: 'eli ağzında', omuz_silk: 'omuz silkiyor', sevinc: 'sevinçle kollar havada', yumruk: 'yumruk sallıyor', tutma: 'elindekini gösteriyor' };
+const PRN = { cay: 'çay', kahve: 'kahve', telefon: 'telefon', kitap: 'kitap', anahtar: 'İngiliz anahtarı', canta: 'çanta', tesbih: 'tesbih', mikrofon: 'mikrofon', kalem: 'kalem', simit: 'simit' };
 async function projectView(id) {
   const p = await api('/projects/' + id); CUR = p;
   const working = p.status === 'working', sc = p.script, hosts = p.hosts;
   const si = p.stage === 'video' ? 3 : STEPS.findIndex(s => s[0] === p.stage);
   const clips = (p.audio && p.audio.clips) || [];
+  KAYIT = !!(p.audio && p.audio.engine === 'kayit');
   const lexTxt = sc ? (sc.lexicon || []).map(e => `${e.w} = ${e.say}`).join('\n') : '';
   app.innerHTML = `
     <div class="row" style="align-items:flex-end"><div><h1>${esc(p.title || p.topic)}</h1><p class="mute small">${esc(p.topic)}</p></div>
@@ -255,7 +283,7 @@ async function projectView(id) {
     <div class="steps">${STEPS.map(([k, n], i) => `<div class="step ${i < si ? 'done' : i === si ? 'cur' : ''}"><b>${i + 1}</b>${n}</div>`).join('')}</div>
     ${working ? `<div class="status"><div class="spin"></div><div>${esc(p.progress || 'Çalışıyor…')}</div></div>` : ''}
     ${p.status === 'error' ? `<div class="status error"><div><b>Hata:</b> ${esc(p.error)}</div><button class="small" id="retry" style="margin-left:auto">Tekrar dene</button></div>` : ''}
-    ${!hosts.every(h => h.ready) ? `<div class="warn" style="margin-bottom:12px">${hosts.filter(h => !h.ready).map(h => esc(h.name)).join(' ve ')} için ses seçilmemiş → <a href="#/ayarlar">Sunucular ve ayarlar</a></div>` : ''}
+    ${!(p.audio && p.audio.engine === 'kayit') && p.opts.mode !== 'ses' && !hosts.every(h => h.ready) ? `<div class="warn" style="margin-bottom:12px">${hosts.filter(h => !h.ready).map(h => esc(h.name)).join(' ve ')} için ses seçilmemiş → <a href="#/ayarlar">Sunucular ve ayarlar</a></div>` : ''}
     ${p.audio && p.audio.url ? `
       <div class="card final" style="margin-bottom:14px">
         <h2>🎧 Bölüm hazır</h2>
@@ -278,13 +306,14 @@ async function projectView(id) {
       <label>Bölüm başlığı</label><input id="title" value="${esc(sc.title || p.title || '')}" ${working ? 'disabled' : ''}>
       <h2 style="margin-top:18px">Senaryo <span class="small mute">· ${sc.lines.length} konuşma · ≈ ${p.est_min} dk · ≈ ${p.est_chars.toLocaleString('tr')} karakter</span></h2>
       <div id="lines">${sc.lines.map((l, i) => lineRow(l, i, hosts, clips[i], working, p.stage, (p.spoken || [])[i])).join('')}</div>
-      ${working ? '' : '<button class="small" id="addEnd">+ Konuşma ekle</button>'}
+      ${working || KAYIT ? '' : '<button class="small" id="addEnd">+ Konuşma ekle</button>'}
+      ${KAYIT ? '<p class="help">Bu bölüm ses kaydınızdan yazıya döküldü. Yazım hatalarını ve konuşanı düzeltip <b>Kaydet</b>\'e basabilirsiniz (altyazı buna göre değişir); ses aynı kalır, satır eklenip silinmez.</p>' : ''}
       <details style="margin-top:16px" open><summary>Telaffuz sözlüğü (${(sc.lexicon || []).length})</summary>
         <p class="help">Her satıra <code>Yazılış = Okunuş</code> yazın. Örn: <code>OBC = O-Be-Ce</code>, <code>T10X = Te on İks</code>, <code>kW = kilovat</code>. Metinde yazılış kalır, ses okunuşu söyler. Sayılar zaten yazıyla okunur.</p>
         <textarea id="lex" rows="6" ${working ? 'disabled' : ''}>${esc(lexTxt)}</textarea>
         ${working ? '' : '<div class="row tight" style="margin-top:6px"><button class="small" id="lexrun">🔤 Telaffuzu Claude kontrol etsin</button><span class="help">Yabancı adları (Vlahovic → Vlahoviç) ve kısaltmaları bulup sözlüğe ekler. Seslendirmeden önce yeni ad varsa bu kontrol kendiliğinden yapılır.</span></div>'}</details>
       ${sc.sources && sc.sources.length ? `<details style="margin-top:10px"><summary>Kaynaklar (${sc.sources.length})</summary><ul class="src small">${sc.sources.map(s => `<li>${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title)}</a>` : esc(s.title)}</li>`).join('')}</ul></details>` : ''}
-      ${working ? '' : `
+      ${working ? '' : KAYIT ? `<div class="bar"><button id="txt">⬇ Metni indir (.txt)</button><button class="gold" id="save">Kaydet</button></div>` : `
         <div class="card" style="margin-top:16px;border-color:#6b4e2a">
           <h3 style="margin-bottom:4px">✨ Doğal sohbete çevir</h3>
           <p class="small mute" style="margin:0 0 6px">Claude bilgileri değiştirmeden konuşmayı gerçek bir sohbete çevirir: kısa tepkiler ("Hı hı.", "Vay be."), ara sıra "yani / şey", hızlı atışmalar, kısa araya girmeler ve hafif mizah.</p>
@@ -339,17 +368,26 @@ function videoCard(p, working) {
       <select id="vtheme">${Object.entries(p.themes || {}).map(([k, n]) => `<option value="${k}" ${k === ((p.opts.video && p.opts.video.theme) || v.theme || (p.opts.yorum ? 'kukla' : 'izometrik')) ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
       <p class="help" id="vthelp"></p>
       <div id="kbox" style="display:none;margin-top:8px" class="card">
+        <div class="row tight" style="gap:12px;align-items:flex-end;flex-wrap:wrap;margin-bottom:8px">
+          <div style="min-width:260px"><label class="small dim">Anlatım</label><select id="kmode">${[['sohbet', '🎙️ Sohbet: sunucular stüdyoda konuşur'], ['hikaye', '📖 Hikâye: her cümle ayrı sahne (Claude canlandırır)']].map(([k, n]) => `<option value="${k}" ${k === ((p.opts.video && p.opts.video.kukla_mode) || (p.audio && p.audio.engine === 'kayit' ? 'hikaye' : 'sohbet')) ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+          <div style="min-width:200px"><label class="small dim">Ekran</label><select id="kfmt">${[['dikey', '📱 Dikey 9:16 (Shorts, Reels)'], ['yatay', '🖥️ Yatay 16:9 (YouTube)']].map(([k, n]) => `<option value="${k}" ${k === ((p.opts.video && p.opts.video.kukla_format) || (p.audio && p.audio.engine === 'kayit' ? 'dikey' : 'yatay')) ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+        </div>
+        <p class="help" id="kmhelp" style="margin:0 0 8px"></p>
         <div class="row tight" style="gap:12px;align-items:flex-end;flex-wrap:wrap">
-          <div style="min-width:220px"><label class="small dim">Arka plan</label><select id="kbg">${Object.entries({ otomatik: '🎬 Senaryoya göre değişsin (Claude seçer)', ...(p.kukla_bgs || {}), gorsel: 'Kendi görselim (tek arka plan)' }).map(([k, n]) => `<option value="${k}" ${k === ((p.opts.video && p.opts.video.kukla_bg) || 'otomatik') ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>
+          <div style="min-width:220px" id="kbgbox"><label class="small dim">Arka plan</label><select id="kbg">${Object.entries({ otomatik: '🎬 Senaryoya göre değişsin (Claude seçer)', ...(p.kukla_bgs || {}), gorsel: 'Kendi görselim (tek arka plan)' }).map(([k, n]) => `<option value="${k}" ${k === ((p.opts.video && p.opts.video.kukla_bg) || 'otomatik') ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>
           <span id="kbgup" style="display:none"><input type="file" id="kbgf" accept="image/*" hidden><button class="small" id="kbgbtn">${p.kukla_bg_url ? 'Görseli değiştir' : 'Arka plan görseli yükle'}</button>${p.kukla_bg_url ? ` <a class="small" href="${esc(p.kukla_bg_url)}" target="_blank">yüklü görsel</a>` : ''}</span>
           <div id="knewbox" style="min-width:220px"><label class="small dim">Uygun mekân yoksa</label><select id="knew">${[['ucretsiz', 'Yenisini üret (ücretsiz)'], ['fal', 'Yenisini üret (kaliteli, fal ≈ 0,08 $)'], ['yok', 'Üretme, en yakını seç']].map(([k, n]) => `<option value="${k}" ${k === ((p.opts.video && p.opts.video.kukla_new) || 'ucretsiz') ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
           <label class="switch" style="margin:0"><input type="checkbox" id="kcap" ${!(p.opts.video && p.opts.video.captions === false) ? 'checked' : ''}> Altyazı</label>
           <a class="btn small" href="/kukla" target="_blank">🎭 Karakterleri düzenle</a>
         </div>
+        ${p.video && p.video.kukla_story ? `<details id="kstory" style="margin-top:10px"><summary class="small">📖 Claude'un sahne planı: ${p.video.kukla_story.shots.length} çekim · ${p.video.kukla_story.cast.map(c => esc(c.name)).join(', ')}</summary>
+          <ol class="small" style="margin:6px 0 0 18px;padding:0">${p.video.kukla_story.shots.map(x => { const nm = i => esc((p.video.kukla_story.cast[i] || {}).name || '?'); const ex = Object.entries(x.expr || {}).map(([i, v]) => nm(i) + ': ' + (EXN[v] || v)), ge = Object.entries(x.gesture || {}).map(([i, v]) => nm(i) + ': ' + (GEN[v] || v)), pr = Object.entries(x.prop || {}).map(([i, v]) => nm(i) + ' elinde ' + (PRN[v] || v));
+            return `<li>${String(Math.floor(x.t / 60)).padStart(2, '0')}:${String(Math.floor(x.t % 60)).padStart(2, '0')} · <b>${({ genis: 'Geniş', yakin: 'Yakın', detay: 'Detay' })[x.shot]}</b> · ${esc((p.kukla_bgs || {})[x.bg] || x.bg)} · ${x.chars.map(nm).join(', ')}${x.move !== 'yok' ? ' · yürüyor' : ''}${[...ex, ...ge, ...pr].length ? ' <span class="dim">(' + [...ex, ...ge, ...pr].join('; ') + ')</span>' : ''}</li>`; }).join('')}</ol>
+          <button class="small" id="kreplan" style="margin-top:8px">🔁 Claude sahneleri yeniden planlasın ve videoyu oluştursun</button></details>` : ''}
         ${p.video && p.video.kukla_plan ? `<div id="kplan" style="margin-top:10px"><label class="small dim">Claude'un seçtiği mekânlar (değiştirip kaydedin, sonra videoyu yeniden oluşturun)</label>
           ${p.video.kukla_plan.map((x, k) => `<div class="row tight" style="gap:8px;align-items:center;margin-top:4px"><span class="small" style="min-width:110px">${String(Math.floor(x.t / 60)).padStart(2, '0')}:${String(x.t % 60).padStart(2, '0')} · satır ${x.from + 1}</span><select data-kp="${k}" style="max-width:220px">${Object.entries({ ...(p.kukla_bgs || {}), ...(p.kukla_bg_url ? { gorsel: 'Kendi görselim' } : {}) }).map(([a, n]) => `<option value="${a}" ${a === x.bg ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select><span class="small dim">${esc(x.why || '')}</span></div>`).join('')}
           <button class="small" id="kpsave" style="margin-top:8px">Mekânları kaydet</button></div>` : ''}
-        <p class="small mute" style="margin:8px 0 0">${(p.hosts || []).map((h, k) => (p.cast || []).includes(k) ? `${esc(h.name)}: ${p.kukla_ready && p.kukla_ready[k] ? '✓ karakteri hazır' : 'karakteri yok (örnek karakter kullanılır)'}` : '').filter(Boolean).join(' · ')}. Yalnızca 16:9 yatay üretilir; en fazla 4 karakter. Render GitHub Actions'ta, ücretsiz (4 dakikalık bölüm ≈ 8–15 dk).</p>
+        <p class="small mute" style="margin:8px 0 0">${(p.hosts || []).map((h, k) => (p.cast || []).includes(k) ? `${esc(h.name)}: ${p.kukla_ready && p.kukla_ready[k] ? '✓ karakteri hazır' : 'karakteri yok (örnek karakter kullanılır)'}` : '').filter(Boolean).join(' · ')}. Sohbette en fazla 4 karakter; hikâyede Claude kişileri kendisi tasarlar ya da kayıtlı karakterlerinizi kullanır. Render GitHub Actions'ta, ücretsiz (4 dakikalık bölüm ≈ 8–15 dk).</p>
       </div>
       <div class="row tight" style="margin-top:10px;gap:14px">
       <label class="switch" style="margin:0"><input type="checkbox" id="vf_yatay" ${fm.includes('yatay') ? 'checked' : ''}> 16:9 yatay</label>
@@ -374,8 +412,8 @@ function lineRow(l, i, hosts, clip, working, stage, spoken) {
     <div><textarea data-k="t" rows="${Math.min(6, Math.max(2, Math.ceil(l.t.length / 95)))}" ${dis}>${esc(l.t)}</textarea>${spoken && spoken !== l.t ? `<div class="say" title="Sesin okuyacağı biçim">🔊 ${esc(spoken)}</div>` : ''}</div>
     <div class="acts">
       ${clip && clip.url ? `<button data-a="play" data-url="${esc(clip.url)}" title="Bu satırı dinle">▶</button>` : ''}
-      ${!working && stage === 'done' && (clip || (CUR && CUR.audio && CUR.audio.engine === 'diyalog')) ? `<button data-a="revoice" title="${clip ? 'Bu satırı' : 'Bu satırın bulunduğu bölümü'} yeniden seslendir">↻</button>` : ''}
-      ${working ? '' : `<button data-a="add" title="Altına konuşma ekle">+</button><button data-a="rm" title="Sil" class="danger">×</button>`}
+      ${!working && !KAYIT && stage === 'done' && (clip || (CUR && CUR.audio && CUR.audio.engine === 'diyalog')) ? `<button data-a="revoice" title="${clip ? 'Bu satırı' : 'Bu satırın bulunduğu bölümü'} yeniden seslendir">↻</button>` : ''}
+      ${working || KAYIT ? '' : `<button data-a="add" title="Altına konuşma ekle">+</button><button data-a="rm" title="Sil" class="danger">×</button>`}
     </div>
   </div>`;
 }
@@ -410,17 +448,19 @@ function bindProject(p) {
   };
   const upCost = () => { const e = est(); if ($('#vcost')) $('#vcost').textContent = `≈ ${e.usd.toFixed(2).replace('.', ',')} $ (${e.n} sahne × ≈ 0,035 $)`; };
   const mkv = (mode, replan) => async () => {
-    const formats = ['yatay', 'dikey'].filter(f => $('#vf_' + f) && $('#vf_' + f).checked); if (!formats.length) return toast('En az bir format seçin', true);
+    const isK = $('#vtheme') && $('#vtheme').value === 'kukla';
+    const formats = isK ? [$('#kfmt').value] : ['yatay', 'dikey'].filter(f => $('#vf_' + f) && $('#vf_' + f).checked); if (!formats.length) return toast('En az bir format seçin', true);
     const imgs = !!($('#vimg') && $('#vimg').checked);
     if (mode === 'ucretli' && imgs) { const e = est(); if (!confirm(`Ücretli video: fal.ai ile ${e.n} kadar sahne görseli çizilecek, tahmini maliyet ≈ ${e.usd.toFixed(2)} $. Devam edilsin mi?`)) return; }
     const th = $('#vtheme') ? $('#vtheme').value : 'studyo';
-    try { await act('video', { formats, images: imgs, mode, theme: th, replan, kukla_bg: $('#kbg') ? $('#kbg').value : undefined, captions: $('#kcap') ? $('#kcap').checked : true, kukla_new: $('#knew') ? $('#knew').value : undefined }); render(); } catch (e) { toast(e.message, true); }
+    try { await act('video', { formats, images: imgs, mode, theme: th, replan, kukla_bg: $('#kbg') ? $('#kbg').value : undefined, captions: $('#kcap') ? $('#kcap').checked : true, kukla_new: $('#knew') ? $('#knew').value : undefined, kukla_mode: $('#kmode') ? $('#kmode').value : undefined, kukla_format: $('#kfmt') ? $('#kfmt').value : undefined }); render(); } catch (e) { toast(e.message, true); }
   };
-  on('#mkfree', mkv('ucretsiz', false)); on('#mkpaid', mkv('ucretli', false)); on('#replan', mkv((p.opts.video && p.opts.video.mode) || 'ucretsiz', true));
+  on('#mkfree', mkv('ucretsiz', false)); on('#mkpaid', mkv('ucretli', false)); on('#replan', mkv((p.opts.video && p.opts.video.mode) || 'ucretsiz', true)); on('#kreplan', mkv('ucretsiz', true));
   const TH = { studyo: 'Sunucu kartları + grafik paneli; konuşan sunucu öne çıkar.', izometrik: 'Örnekteki apartman videosu gibi: tam ekran 3D izometrik maket sahneleri (aynı nesne aşama aşama değişir), üstte sabit iki satır başlık, lacivert bilgi kartları, ortada sarı vurgulu kısa altyazı.', cizgi: 'Örnekteki uçak videosu gibi: kâğıt kesik çizgi film sahneleri, krem kâğıt başlık kartı ve bilgi kartları, tırnaklı yazı.', arayuz: 'Örnekteki ev yatırımı videosu gibi: koyu turkuaz arayüz zemini, parlayan çerçeveli bilgi kartları, rakam ve akışlarla anlatım. Görselsiz de güzel durur (fotoğrafı kapatabilirsiniz).' };
   TH.kukla = 'Konuşmacılar, Kukla Stüdyosu\'nda tasarladığınız çizgi film karakterleri olarak sahnede durur; konuşan karakterin dudakları sese göre hareket eder (Rhubarb), göz kırpar, jest yapar; kamera konuşana yaklaşır, kelime kelime altyazı akar. Tamamen ücretsiz.';
-  const vt = $('#vtheme'); if (vt) { const up = () => { $('#vthelp').textContent = TH[vt.value] || ''; upCost(); const k = vt.value === 'kukla'; if ($('#kbox')) $('#kbox').style.display = k ? '' : 'none'; document.querySelectorAll('.modes .paid, #vimg, #vf_dikey').forEach(el => { const w = el.closest('label') || el; w.style.display = k ? 'none' : ''; }); }; vt.onchange = up; up(); }
-  const kbg = $('#kbg'); if (kbg) { const u = () => { $('#kbgup').style.display = ['gorsel', 'otomatik'].includes(kbg.value) ? '' : 'none'; if ($('#kplan')) $('#kplan').style.display = kbg.value === 'otomatik' ? '' : 'none'; if ($('#knewbox')) $('#knewbox').style.display = kbg.value === 'otomatik' ? '' : 'none'; }; kbg.onchange = u; u(); }
+  const vt = $('#vtheme'); if (vt) { const up = () => { $('#vthelp').textContent = TH[vt.value] || ''; upCost(); const k = vt.value === 'kukla'; if ($('#kbox')) $('#kbox').style.display = k ? '' : 'none'; document.querySelectorAll('.modes .paid, #vimg, #vf_dikey, #vf_yatay').forEach(el => { const w = el.closest('label') || el; w.style.display = k ? 'none' : ''; }); }; vt.onchange = up; up(); }
+  const kbg = $('#kbg'); if (kbg) { const u = () => { const hk = $('#kmode') && $('#kmode').value === 'hikaye'; $('#kbgbox').style.display = hk ? 'none' : ''; $('#kbgup').style.display = !hk && ['gorsel', 'otomatik'].includes(kbg.value) ? '' : 'none'; if ($('#kplan')) $('#kplan').style.display = !hk && kbg.value === 'otomatik' ? '' : 'none'; if ($('#kstory')) $('#kstory').style.display = hk ? '' : 'none'; if ($('#knewbox')) $('#knewbox').style.display = hk || kbg.value === 'otomatik' ? '' : 'none';
+    $('#kmhelp').textContent = hk ? 'Claude her cümleyi bir çekime çevirir: mekân, sahnedeki kişiler, ifade (şaşkın, terli, kıpkırmızı…), jest, eldeki nesne ve geniş / yakın / detay plan. Uygun mekân yoksa yenisini üretip kütüphaneye ekler. Vurgu kelimeleri altyazıda sarı olur.' : 'Sunucular stüdyoda yan yana durur, konuşan yakın planda gösterilir.'; }; kbg.onchange = u; if ($('#kmode')) $('#kmode').onchange = u; u(); }
   const ysRead = () => [...document.querySelectorAll('[data-ys]')].map(r => ({ before: (+r.querySelector('[data-f=before]').value || 1) - 1, from: +r.querySelector('[data-f=from]').value, to: +r.querySelector('[data-f=to]').value, what: (p.opts.yorum.segs[+r.dataset.ys] || {}).what || '' }));
   on('#yssave', async () => { try { await act('yorum_segs', { segs: ysRead() }); toast('Parçalar kaydedildi; videoyu yeniden oluşturun'); render(); } catch (e) { toast(e.message, true); } });
   on('#ysadd', async () => { const s = ysRead(); const last = s[s.length - 1] || { before: 0, to: 0 }; s.push({ before: Math.min(((p.script && p.script.lines.length) || 1), last.before + 3), from: last.to, to: Math.min(p.opts.yorum.sec || last.to + 10, last.to + 10), what: '' }); try { await act('yorum_segs', { segs: s }); render(); } catch (e) { toast(e.message, true); } });
