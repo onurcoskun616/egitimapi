@@ -4,7 +4,7 @@ const $ = s => document.querySelector(s);
 const app = $('#app');
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const K = window.KuklaChar;
-let LIB = { items: [], jobs: [] }, LIBPOLL = 0;
+let LIB = { items: [], jobs: [] }, LIBPOLL = 0, FULL = true;
 let S = null, CUR = 0, SPEC = null, DIRTY = false, BG = 'atolye', TALK = true, RAF = 0, REFPOLL = 0;
 
 async function api(path, opts = {}) {
@@ -44,7 +44,7 @@ function frame(t) {
   const bl = (t % 3.7) < 0.14 ? Math.sin(Math.PI * (t % 3.7) / 0.14) : 0;
   const g = talking ? 0.6 + 0.4 * Math.sin(t * 2) : 0;
   const st = { mouth: m, blink: bl, look: [talking && Math.sin(t * 0.7) > 0.5 ? 0 : 0.9, 0.1], tilt: 2 * Math.sin(t * 1.3) + (talking ? 2.5 * Math.sin(t * 2.6) : 0), nod: 2.5 * Math.sin(t * 2), brow: talking ? 0.4 : 0.15, breath: 0.5 + 0.5 * Math.sin(t * 1.6), armL: [15, 6], armR: talking ? [16 + g * 36, 8 + g * 130] : [15, 6] };
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${BG === 'yok' ? '-420 -1000 840 1040' : '480 350 1060 662'}" preserveAspectRatio="xMidYMid meet">${BG === 'yok' ? '<rect x="-420" y="-1000" width="840" height="1040" fill="#3a4a6b"/>' : /^lib:/.test(BG) ? `<image href="${esc((LIB.items.find(x => 'lib:' + x.id === BG) || {}).url || '')}" width="1920" height="1080" preserveAspectRatio="xMidYMid slice"/>` : K.background(BG)}<g transform="${BG === 'yok' ? '' : 'translate(1010 1010) scale(0.78)'}">${K.svg(SPEC, st, 1)}</g></svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${BG === 'yok' ? '-420 -1000 840 1040' : FULL ? '0 0 1920 1080' : '480 350 1060 662'}" preserveAspectRatio="xMidYMid meet">${BG === 'yok' ? '<rect x="-420" y="-1000" width="840" height="1040" fill="#3a4a6b"/>' : /^lib:/.test(BG) ? `<image href="${esc((LIB.items.find(x => 'lib:' + x.id === BG) || {}).url || '')}" width="1920" height="1080" preserveAspectRatio="xMidYMid slice"/>` : K.background(BG)}<g transform="${BG === 'yok' ? '' : FULL ? 'translate(960 1010) scale(0.78)' : 'translate(1010 1010) scale(0.78)'}">${K.svg(SPEC, st, 1)}</g></svg>`;
 }
 let LAST = 0;
 function loop(ts) { const v = $('#view'); if (v && ts - LAST > 45) { LAST = ts; v.innerHTML = frame(ts / 1000); } RAF = requestAnimationFrame(loop); }
@@ -73,6 +73,7 @@ function draw() {
         <div class="row tight" style="margin-top:10px;gap:10px;align-items:center">
           <select id="bg" style="max-width:220px">${Object.entries({ ...K.BGS, ...Object.fromEntries(LIB.items.map(x => ['lib:' + x.id, '★ ' + x.name])), yok: 'Arka plansız' }).map(([k, n]) => `<option value="${k}" ${k === BG ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
           <label class="switch" style="margin:0"><input type="checkbox" id="talk" ${TALK ? 'checked' : ''}> Konuşturarak göster</label>
+          <label class="switch" style="margin:0" title="Videodaki geniş açı gibi tüm kareyi göster"><input type="checkbox" id="full" ${FULL ? 'checked' : ''}> Tam kare</label>
         </div>
         <div class="acts">
           <button class="gold" id="save">💾 ${esc(h.name)} için kaydet</button>
@@ -116,6 +117,7 @@ function draw() {
   app.querySelectorAll('[data-sw]').forEach(el => el.onclick = () => { SPEC[el.dataset.sw] = el.dataset.c; const inp = app.querySelector(`input[data-k="${el.dataset.sw}"]`); if (inp) inp.value = el.dataset.c; mark(); });
   $('#bg').onchange = e => { BG = e.target.value; };
   $('#talk').onchange = e => { TALK = e.target.checked; };
+  $('#full').onchange = e => { FULL = e.target.checked; };
   $('#save').onclick = async () => { try { const r = await api('/kukla', { method: 'POST', body: { host: CUR, spec: SPEC } }); S.hosts[CUR].kukla = r.spec; DIRTY = false; toast('Kaydedildi'); draw(); } catch (e) { toast(e.message, true); } };
   $('#rand').onclick = () => {
     const r = a => a[Math.floor(Math.random() * a.length)], ks = o => Object.keys(K.OPTIONS[o]);
