@@ -1,0 +1,61 @@
+name: kafa
+on:
+  workflow_dispatch:
+    inputs:
+      task_id:
+        description: Kukla gerçek kafa görevi (gen_tasks)
+        required: true
+      api_base:
+        description: Uygulama adresi
+        required: true
+      token:
+        description: Tek kullanımlık görev jetonu
+        required: true
+      test_url:
+        description: (isteğe bağlı) deneme fotoğrafı adresi; verilirse görev yerine yalnızca deneme yapılır
+        required: false
+        default: ''
+jobs:
+  kafa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Jetonu gizle
+        env:
+          TASK_TOKEN: ${{ inputs.token }}
+        run: echo "::add-mask::$TASK_TOKEN"
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Kütüphaneler
+        timeout-minutes: 6
+        run: |
+          timeout 150 sudo apt-get install -y -q --no-install-recommends libgles2 libegl1 >/dev/null 2>&1 || echo "apt tamamlanamadı; devam"
+          pip install -q "mediapipe>=0.10.14,<0.11" pillow numpy
+      - name: Model önbelleği
+        uses: actions/cache@v4
+        with:
+          path: render/kukla/.cache
+          key: kukla-kafa-modeller-1
+      - name: Kafa hazırla
+        if: ${{ inputs.test_url == '' }}
+        env:
+          TASK_ID: ${{ inputs.task_id }}
+          API_BASE: ${{ inputs.api_base }}
+          TASK_TOKEN: ${{ inputs.token }}
+        run: python3 render/kukla/kafa.py
+      - name: Deneme
+        if: ${{ inputs.test_url != '' }}
+        env:
+          TEST_URL: ${{ inputs.test_url }}
+        run: |
+          curl -fsSL -o /tmp/foto.jpg "$TEST_URL"
+          python3 render/kukla/kafa.py /tmp/foto.jpg /tmp/kafa.png
+      - name: Deneme çıktısı
+        if: ${{ inputs.test_url != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: kafa-deneme
+          path: /tmp/kafa.png
+          retention-days: 1
