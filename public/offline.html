@@ -1,3 +1,13 @@
 <!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Bağlantı yok · Eğitim Stüdyosu</title>
 <style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#05070e;color:#eef1f7;font:500 16px/1.5 system-ui,sans-serif;text-align:center;padding:24px}img{width:84px;border-radius:18px}h1{font-size:22px;margin:16px 0 8px}button{margin-top:16px;font:700 15px system-ui;background:#ffc93c;color:#111;border:0;border-radius:12px;padding:12px 18px}</style></head>
-<body><div><img src="/icons/icon-192.png" alt=""><h1>İnternet bağlantısı yok</h1><p>Dersleri izlemek için bağlantı gerekiyor. Bağlandığında tekrar dene.</p><button onclick="location.reload()">Tekrar dene</button></div></body></html>
+<body><div><img src="/icons/icon-192.png" alt=""><h1 id="h">İnternet bağlantısı yok</h1><p id="p">Dersleri izlemek için bağlantı gerekiyor. Bağlandığında tekrar dene.</p><button onclick="location.reload()">Tekrar dene</button><p id="t" style="opacity:.6;font-size:13px"></p></div>
+<script>
+// İnternet varsa sorun sunucudadır (güncelleme sırasında kısa yeniden başlatma olabilir): mesajı değiştir, kendiliğinden yeniden dene
+if (navigator.onLine) {
+  document.getElementById('h').textContent = 'Sunucuya şu an ulaşılamıyor';
+  document.getElementById('p').textContent = 'İnternetin var; sunucu birkaç saniyeliğine yeniden başlıyor olabilir. Sayfa kendiliğinden yeniden denenecek.';
+  var n = 10, el = document.getElementById('t');
+  setInterval(function () { n--; el.textContent = n > 0 ? n + ' sn sonra yeniden deneniyor…' : 'Deneniyor…'; if (n <= 0) { n = 15; fetch('/', { cache: 'no-store' }).then(function (r) { if (r.ok) location.reload(); }).catch(function () {}); } }, 1000);
+}
+window.addEventListener('online', function () { location.reload(); });
+</script></body></html>
