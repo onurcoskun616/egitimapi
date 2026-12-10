@@ -104,6 +104,11 @@ async function newView() {
         <div class="row">
           <div><label>Hedef süre</label><select id="minutes">${[3, 5, 8, 12, 15, 20, 30].map(m => `<option value="${m}" ${m === 8 ? 'selected' : ''}>${m} dakika</option>`).join('')}</select></div>
         </div>
+        <div class="card" style="margin:10px 0;padding:12px 14px">
+          <label style="margin:0">🎬 Yorumlanacak video (isteğe bağlı)</label>
+          <p class="help" style="margin:4px 0 8px">Bir video yüklerseniz Claude videoya bakar (kareler + konuşma dökümü) ve senaryoyu videoyu parça parça yorumlayan bir sohbet olarak yazar. <b>Kukla animasyonu</b>nda video stüdyodaki büyük ekranda oynar, durur, karakterler o parçayı yorumlar, sonra devam eder. MP4, en fazla 15 dk / 500 MB. Başkasına ait videoları yalnızca kullanma hakkınız varsa kullanın.</p>
+          <input type="file" id="yvid" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm,.m4v"> <span class="small" id="yvst"></span>
+        </div>
         <label>Notlar ve istekler (isteğe bağlı)</label>
         <textarea id="notes" rows="3" placeholder="Örn: Teknik kısmı otomotiv öğrencilerinin anlayacağı dille anlat; sonunda Togg sahiplerine 4 pratik öneri ver; kanıtsız suçlama olmasın."></textarea>
         <label class="switch"><input type="checkbox" id="web" checked> Güncel bilgileri web aramasıyla doğrula ve kaynak listesi ver (önerilen)</label>
@@ -132,6 +137,17 @@ async function newView() {
       ? { cast, roles, format: FORMAT, audience: $('#aud').value, narr: +$('#narr').value, prev_id: $('#prev').value || null, next_topic: $('#nexttopic').value, mode, topic: $('#topic').value, minutes: +$('#minutes').value, show: $('#show').value, episode: $('#episode').value, notes: $('#notes').value, web: $('#web').checked, tags: $('#tags').checked }
       : { cast, roles, format: FORMAT, audience: $('#aud').value, narr: +$('#narr').value, prev_id: $('#prev').value || null, next_topic: $('#nexttopic').value, mode, topic: $('#mtitle').value, text: $('#mtext').value };
     $('#go').disabled = true;
+    const yf = mode === 'konu' && $('#yvid') && $('#yvid').files[0];
+    if (yf) {   // video doğrudan depoya yüklenir (ilerleme gösterilir)
+      if (yf.size > 500 * 1048576) { $('#go').disabled = false; return toast('Video en fazla 500 MB olmalı', true); }
+      try {
+        const tg = await api('/yorum/target', { method: 'POST', body: { name: yf.name, size: yf.size } });
+        await new Promise((ok, no) => { const x = new XMLHttpRequest(); x.open('PUT', tg.url); x.setRequestHeader('Content-Type', yf.type || 'video/mp4');
+          x.upload.onprogress = e => { if (e.lengthComputable) $('#yvst').textContent = 'Yükleniyor… %' + Math.round(e.loaded / e.total * 100); };
+          x.onload = () => x.status < 300 ? ok() : no(new Error('Video yüklenemedi: HTTP ' + x.status)); x.onerror = () => no(new Error('Video yüklenemedi (bağlantı)')); x.send(yf); });
+        $('#yvst').textContent = '✓ Yüklendi'; b.yorum_path = tg.path; b.yorum_name = yf.name;
+      } catch (e) { toast(e.message, true); $('#go').disabled = false; return; }
+    }
     try { const r = await api('/projects', { method: 'POST', body: b }); location.hash = '#/p/' + r.id; }
     catch (e) { toast(e.message, true); $('#go').disabled = false; }
   };
@@ -250,6 +266,7 @@ async function projectView(id) {
     ${sc && !working ? `<details class="card" style="margin-bottom:14px"><summary><b>👥 Konuşmacılar ve roller</b> <span class="dim small">· ${(p.cast || []).map(i => esc((p.hosts[i] || {}).name || '?') + ((p.roles || {})[i] && (p.roles[i].key || p.roles[i].note) ? ' (' + esc(p.roles[i].key ? (p.role_list || {})[p.roles[i].key] : p.roles[i].note) + ')' : '')).join(', ')}</span></summary>
       ${(FORMAT = (p.opts && p.opts.format) || 'sohbet', castEditor(p.hosts, p.cast || [0, 1], p.roles || {}, p.role_list || {}))}
       <div class="row tight" style="margin-top:10px"><button class="small" id="rsave">Rolleri kaydet</button><button class="small gold" id="rrewrite">Kaydet ve Claude senaryoyu yeni rollere göre yeniden yazsın</button></div></details>` : ''}
+    ${yorumCard(p, working)}
     ${p.audio && p.audio.url ? videoCard(p, working) : ''}
     ${sc ? `
       ${sc.summary ? `<div class="card" style="margin-bottom:14px"><label style="margin-top:0">Bölüm açıklaması</label><textarea id="summary" rows="3">${esc(sc.summary)}</textarea>
@@ -287,6 +304,28 @@ async function projectView(id) {
   if (working) pollTimer = setTimeout(render, 4000);
 }
 
+function yorumCard(p, working) {
+  const y = p.opts && p.opts.yorum; if (!y) return '';
+  const T = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+  const n = (p.script && p.script.lines.length) || 0;
+  return `<div class="card" style="margin-bottom:14px">
+    <h2>🎬 Yorumlanan video</h2>
+    <div class="row" style="gap:14px;align-items:flex-start;flex-wrap:wrap">
+      ${p.yorum_url ? `<video src="${esc(p.yorum_url)}" controls preload="metadata" style="width:320px;max-width:100%;border-radius:10px;background:#000"></video>` : ''}
+      <div style="flex:1;min-width:260px">
+        <p class="small mute" style="margin-top:0">${esc(y.name || 'video')}${y.sec ? ' · ' + T(y.sec) : ''}${y.transcript ? ' · konuşma dökümü çıkarıldı' : y.sec ? ' · konuşma dökümü yok' + (y.tnote ? ' (' + esc(y.tnote) + ')' : '') : ''}</p>
+        ${y.segs && y.segs.length ? `<label class="small dim">Oynatılacak parçalar (satır no: parça o satırdan ÖNCE oynar; süreler saniye)</label>
+        <div id="ysegs">${y.segs.map((s, k) => `<div class="row tight" style="gap:6px;align-items:center;margin-top:4px" data-ys="${k}">
+          <span class="small" style="min-width:18px">${k + 1}.</span>
+          <label class="small dim" style="margin:0">satır</label><input type="number" min="1" max="${n + 1}" value="${s.before + 1}" data-f="before" style="width:64px">
+          <input type="number" step="0.5" min="0" value="${s.from}" data-f="from" style="width:74px"><span class="small">–</span><input type="number" step="0.5" min="0" value="${s.to}" data-f="to" style="width:74px">
+          <span class="small dim">${esc(s.what || '')}</span><button class="small danger" data-ysdel="${k}">✕</button></div>`).join('')}</div>
+        <div class="row tight" style="gap:8px;margin-top:8px"><button class="small" id="ysadd">+ Parça</button><button class="small gold" id="yssave" ${working ? 'disabled' : ''}>Parçaları kaydet</button></div>
+        <p class="help">Video yalnızca <b>Kukla animasyonu</b> tarzında gösterilir; diğer tarzlarda ve MP3'te yalnızca konuşmalar yer alır.</p>` : '<p class="small dim">Parçalar senaryo yazılınca belirlenir.</p>'}
+      </div>
+    </div></div>`;
+}
+
 function videoCard(p, working) {
   const v = p.video || {}; const files = v.files || {}; const fm = (p.opts.video && p.opts.video.formats) || ['yatay', 'dikey'];
   const segs = v.segments || [];
@@ -297,7 +336,7 @@ function videoCard(p, working) {
       <div class="row tight small" style="margin-top:6px"><a class="btn small gold" href="${esc(files[f].video_url)}" download target="_blank">⬇ ${f === 'yatay' ? '16:9 YouTube' : '9:16 Shorts/Reels'} (${files[f].mb} MB)</a><a class="btn small" href="${esc(files[f].cover_url)}" target="_blank">Kapak</a></div></div>`).join('')}</div>` : '<p class="small mute">Eray ve Onur\'un kartları, konuşan tarafta ses dalgası, kelime kelime akan altyazı ve konuya göre değişen grafiklerle (madde listesi, rakam, çubuk grafik, karşılaştırma, adım akışı) video üretilir; maddeler konuşmada söylendikleri anda gelir. Render GitHub Actions\'ta yapılır (4 dakikalık bölüm ≈ 5–10 dk).</p>'}
     ${segs.length ? `<details style="margin-top:10px"><summary>Ara görseller (${segs.length})</summary><ol class="small">${segs.map(x => `<li>${esc(x.title)} <span class="dim">· ${x.from + 1}. konuşmadan itibaren${x.gtype ? ' · grafik: ' + ({ list: 'madde listesi', stat: 'büyük rakam', bars: 'çubuk grafik', compare: 'karşılaştırma', steps: 'adım akışı', quote: 'alıntı' }[x.gtype] || x.gtype) : ''}${x.has_img ? ' · fal.ai görseli' : ''}${x.has_svg ? ' · Claude çizimi' : ''}${x.err ? ' · görsel çizilemedi' : ''}</span></li>`).join('')}</ol></details>` : ''}
     ${working ? '' : `<label style="margin-top:10px">Video tarzı</label>
-      <select id="vtheme">${Object.entries(p.themes || {}).map(([k, n]) => `<option value="${k}" ${k === ((p.opts.video && p.opts.video.theme) || v.theme || 'izometrik') ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
+      <select id="vtheme">${Object.entries(p.themes || {}).map(([k, n]) => `<option value="${k}" ${k === ((p.opts.video && p.opts.video.theme) || v.theme || (p.opts.yorum ? 'kukla' : 'izometrik')) ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
       <p class="help" id="vthelp"></p>
       <div id="kbox" style="display:none;margin-top:8px" class="card">
         <div class="row tight" style="gap:12px;align-items:flex-end;flex-wrap:wrap">
@@ -382,6 +421,10 @@ function bindProject(p) {
   TH.kukla = 'Konuşmacılar, Kukla Stüdyosu\'nda tasarladığınız çizgi film karakterleri olarak sahnede durur; konuşan karakterin dudakları sese göre hareket eder (Rhubarb), göz kırpar, jest yapar; kamera konuşana yaklaşır, kelime kelime altyazı akar. Tamamen ücretsiz.';
   const vt = $('#vtheme'); if (vt) { const up = () => { $('#vthelp').textContent = TH[vt.value] || ''; upCost(); const k = vt.value === 'kukla'; if ($('#kbox')) $('#kbox').style.display = k ? '' : 'none'; document.querySelectorAll('.modes .paid, #vimg, #vf_dikey').forEach(el => { const w = el.closest('label') || el; w.style.display = k ? 'none' : ''; }); }; vt.onchange = up; up(); }
   const kbg = $('#kbg'); if (kbg) { const u = () => { $('#kbgup').style.display = ['gorsel', 'otomatik'].includes(kbg.value) ? '' : 'none'; if ($('#kplan')) $('#kplan').style.display = kbg.value === 'otomatik' ? '' : 'none'; if ($('#knewbox')) $('#knewbox').style.display = kbg.value === 'otomatik' ? '' : 'none'; }; kbg.onchange = u; u(); }
+  const ysRead = () => [...document.querySelectorAll('[data-ys]')].map(r => ({ before: (+r.querySelector('[data-f=before]').value || 1) - 1, from: +r.querySelector('[data-f=from]').value, to: +r.querySelector('[data-f=to]').value, what: (p.opts.yorum.segs[+r.dataset.ys] || {}).what || '' }));
+  on('#yssave', async () => { try { await act('yorum_segs', { segs: ysRead() }); toast('Parçalar kaydedildi; videoyu yeniden oluşturun'); render(); } catch (e) { toast(e.message, true); } });
+  on('#ysadd', async () => { const s = ysRead(); const last = s[s.length - 1] || { before: 0, to: 0 }; s.push({ before: Math.min(((p.script && p.script.lines.length) || 1), last.before + 3), from: last.to, to: Math.min(p.opts.yorum.sec || last.to + 10, last.to + 10), what: '' }); try { await act('yorum_segs', { segs: s }); render(); } catch (e) { toast(e.message, true); } });
+  document.querySelectorAll('[data-ysdel]').forEach(b => b.onclick = async () => { const s = ysRead(); s.splice(+b.dataset.ysdel, 1); try { await act('yorum_segs', { segs: s }); render(); } catch (e) { toast(e.message, true); } });
   on('#kpsave', async () => { const bgs = [...document.querySelectorAll('[data-kp]')].map(el => el.value); try { await act('kukla_plan', { bgs }); toast('Mekânlar kaydedildi; videoyu yeniden oluşturun'); render(); } catch (e) { toast(e.message, true); } });
   on('#kbgbtn', () => $('#kbgf').click());
   if ($('#kbgf')) $('#kbgf').onchange = () => { const f = $('#kbgf').files[0]; if (!f) return; if (f.size > 9e6) return toast('Görsel en fazla 9 MB olmalı', true); const rd = new FileReader(); rd.onload = async () => { try { await api(`/projects/${CUR.id}/kukla-bg`, { method: 'POST', body: { data: rd.result } }); toast('Arka plan yüklendi'); render(); } catch (e) { toast(e.message, true); } }; rd.readAsDataURL(f); };

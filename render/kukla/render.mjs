@@ -50,7 +50,12 @@ async function lipsync(m, work, onProg) {
 }
 
 /* ---------------- sahne düzeni ---------------- */
-function layout(n) {
+// Video yorumunda ekran ortada: karakterler iki yana, ekrana dönük
+function layout(n, yorum) {
+  if (yorum) {
+    const xs = { 1: [300], 2: [320, 1600], 3: [250, 520, 1640], 4: [230, 490, 1430, 1690] }[Math.min(4, Math.max(1, n))];
+    return xs.map(x => ({ x, y: 1010, sc: n > 2 ? 0.6 : 0.68, dir: x < 960 ? 1 : -1 }));
+  }
   const xs = { 1: [960], 2: [600, 1320], 3: [420, 960, 1500], 4: [330, 750, 1170, 1590] }[Math.min(4, Math.max(1, n))];
   const sc = { 1: 0.82, 2: 0.78, 3: 0.68, 4: 0.6 }[Math.min(4, Math.max(1, n))];
   return xs.map((x, k) => ({ x, y: 1010, sc, dir: n === 1 ? 1 : x < 960 ? 1 : x > 960 ? -1 : 1 }));
@@ -59,7 +64,7 @@ const OPEN = { A: 0, B: 0.35, C: 0.75, D: 1, E: 0.7, F: 0.4, G: 0.4, H: 0.6, X: 
 function rng(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
 
 function prepare(m) {
-  const hosts = m.hosts; const L = layout(hosts.length);
+  const hosts = m.hosts; const L = layout(hosts.length, !!m.Y);
   const total = m.sec;
   // her konuşmacı için göz kırpma zamanları
   const blinks = hosts.map((_, i) => { const r = rng(17 + i * 31); const out = []; let t = 0.6 + r() * 1.5; while (t < total) { out.push(t); t += 2.3 + r() * 2.6; } return out; });
@@ -86,6 +91,13 @@ function prepare(m) {
     shots.push({ t: b.t0, kind: 'wide' });
   }
   shots.sort((a, b) => a.t - b.t);
+  if (m.Y) {   // video oynarken kamera ekrana yaklaşır; bitince geniş açıyla karakterlere döner
+    for (const w of m.Y.wins) {
+      for (let j = shots.length - 1; j >= 0; j--) if (shots[j].t > w.a - 0.3 && shots[j].t < w.b + 2.2) shots.splice(j, 1);
+      shots.push({ t: w.a, kind: 'screen' }, { t: w.b + 0.15, kind: 'wide' });
+    }
+    shots.sort((a, b) => a.t - b.t);
+  }
   // altyazı grupları: satır içinde ≤ 6 kelime, noktalamada biter
   const groups = [];
   for (const l of m.timeline) {
@@ -110,6 +122,8 @@ function stateAt(m, P, i, t) {
   if (speakerNow === i || speakerNow == null) { const others = P.L.filter((_, j) => j !== i); if (others.length) target = others.reduce((a, b) => Math.abs(b.x - me.x) < Math.abs(a.x - me.x) ? b : a).x; }
   let look = [target == null ? 0 : Math.sign(target - me.x) * 0.9, 0.1];
   if (l && Math.sin(t * 0.6 + i * 2) > 0.6) look = [0, 0.15];
+  const playing = m.Y && m.Y.wins.some(w => t >= w.a && t < w.b + 0.3);
+  if (playing) look = [Math.sign(960 - me.x) * 0.8, -0.35];
   const speaking = !!l;
   const tilt = 2.2 * Math.sin(t * 1.2 + i * 1.7) + (speaking ? 3.5 * Math.sin(t * 2.5 + i) * g : 0);
   let nod = 2.5 * Math.sin(t * 2 + i);
@@ -129,10 +143,80 @@ function camera(m, P, t) {
   let z, cx, cy;
   if (s.kind === 'close' && m.hosts.length > 1) { const p = P.L[s.h]; z = 1.55 + 0.07 * u; cx = p.x + p.dir * 170; cy = 560; }
   else if (s.kind === 'close') { const p = P.L[s.h]; z = 1.35 + 0.06 * u; cx = p.x; cy = 600; }
+  else if (s.kind === 'screen') { z = 1.72 + 0.04 * u; cx = SCR.x + SCR.w / 2; cy = SCR.y + SCR.h / 2 + 18; }
   else { z = 1.0 + 0.035 * u; cx = W / 2; cy = H / 2; }
   const w = W / z, h = H / z;
   cx = Math.min(Math.max(cx, w / 2), W - w / 2); cy = Math.min(Math.max(cy, h / 2), H - h / 2);
   return [cx - w / 2, cy - h / 2, w, h];
+}
+
+/* ---------- video yorumu: stüdyo ekranı ---------- */
+const SCR = { x: 560, y: 96, w: 800, h: 450 };
+const frameCache = new Map();
+function frameData(file) {
+  if (!frameCache.has(file)) { if (frameCache.size > 8) frameCache.delete(frameCache.keys().next().value); frameCache.set(file, fs.readFileSync(file).toString('base64')); }
+  return frameCache.get(file);
+}
+function tvSVG(Y, t) {
+  // hangi kare: oynayan parçanın karesi; aralarda son oynayan parçanın son karesi (duraklatılmış); başta ilk parçanın ilk karesi
+  let file = null, state = 'wait', k = -1;
+  for (let j = 0; j < Y.wins.length; j++) if (t >= Y.wins[j].a - 0.4) k = j;
+  if (k < 0) { file = Y.wins[0].frames[0]; }
+  else { const w = Y.wins[k]; if (t < w.a) { file = w.frames[0]; state = 'ready'; } else if (t < w.b) { file = w.frames[Math.min(w.frames.length - 1, Math.floor((t - w.a) * FPS))]; state = 'play'; } else { file = w.frames[w.frames.length - 1]; state = 'pause'; } }
+  const { x, y, w, h } = SCR;
+  let o = `<rect x="${x - 26}" y="${y - 26}" width="${w + 52}" height="${h + 52}" rx="22" fill="#000" fill-opacity="0.35" transform="translate(10 14)"/>`
+    + `<rect x="${x - 22}" y="${y - 22}" width="${w + 44}" height="${h + 44}" rx="20" fill="#16151c" stroke="${OUT}" stroke-width="6"/>`
+    + `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#000"/>`;
+  if (file) o += `<image x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid meet" xlink:href="data:image/jpeg;base64,${frameData(file)}"/>`;
+  if (state !== 'play') {
+    o += `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#000" fill-opacity="${state === 'pause' ? 0.28 : 0.4}"/>`;
+    if (state === 'pause') o += `<g opacity="0.9"><rect x="${x + w / 2 - 34}" y="${y + h / 2 - 40}" width="24" height="80" rx="6" fill="#fff"/><rect x="${x + w / 2 + 10}" y="${y + h / 2 - 40}" width="24" height="80" rx="6" fill="#fff"/></g>`;
+    else o += `<g opacity="0.92"><circle cx="${x + w / 2}" cy="${y + h / 2}" r="52" fill="#000" fill-opacity="0.4"/><path d="M${x + w / 2 - 18},${y + h / 2 - 30} L${x + w / 2 + 32},${y + h / 2} L${x + w / 2 - 18},${y + h / 2 + 30} Z" fill="#fff"/></g>`;
+  } else o += `<g><circle cx="${x + 28}" cy="${y + 28}" r="9" fill="#e74c3c"/><text x="${x + 46}" y="${y + 37}" font-family="Poppins" font-weight="700" font-size="24" fill="#fff" stroke="#000" stroke-width="4" paint-order="stroke">İZLİYORUZ</text></g>`;
+  return o + `<rect x="${x + w / 2 - 70}" y="${y + h + 22}" width="140" height="14" rx="6" fill="#16151c" stroke="${OUT}" stroke-width="4"/>`;
+}
+// Video parçalarını sesin arasına yerleştirir: konuşma zamanlarını kaydırır, yeni ses dosyası ve parça karelerini hazırlar
+async function applyYorum(m, work) {
+  const Y = m.yorum; const tl = m.timeline; const n = tl.length;
+  const src = path.join(work, 'yorum-video'); await fetchTo(Y.url, src);
+  const PAD = 0.45;
+  const segs = Y.segs.slice().sort((a, b) => a.before - b.before || a.from - b.from);
+  const cuts = segs.map(s => {
+    const i = Math.max(0, Math.min(n, s.before));
+    const T = i === 0 ? 0 : i >= n ? m.sec : Math.min(tl[i].t0, Math.max(tl[i - 1].t1, (tl[i - 1].t1 + tl[i].t0) / 2));
+    return { ...s, T, D: (s.to - s.from) + 2 * PAD };
+  });
+  const shift = t => t + cuts.filter(c => c.T <= t + 1e-6).reduce((a, c) => a + c.D, 0);
+  // kareler (30 kare/sn, 1280x720 içine sığdırılmış)
+  const wins = []; let acc = 0;
+  for (const [k, c] of cuts.entries()) {
+    const dir = path.join(work, `yv${k}`); fs.mkdirSync(dir, { recursive: true });
+    await run(FFMPEG, ['-v', 'error', '-y', '-ss', c.from.toFixed(2), '-to', c.to.toFixed(2), '-i', src, '-vf', 'fps=30,scale=1280:720:force_original_aspect_ratio=decrease,pad=1280:720:(ow-iw)/2:(oh-ih)/2:black', '-q:v', '4', path.join(dir, '%05d.jpg')]);
+    const frames = fs.readdirSync(dir).filter(f => f.endsWith('.jpg')).sort().map(f => path.join(dir, f));
+    if (!frames.length) throw new Error(`Video parçası ${k + 1} okunamadı (${c.from}–${c.to} sn)`);
+    const a = c.T + acc + PAD; wins.push({ a, b: a + (c.to - c.from), frames }); acc += c.D;
+  }
+  // ses: konuşma parçaları + video parçaları sırayla
+  const ins = ['-i', path.join(work, 'ses.mp3'), '-i', src]; const parts = []; const flt = []; let prev = 0;
+  cuts.forEach((c, k) => {
+    if (c.T > prev + 0.01) { flt.push(`[0:a]atrim=${prev.toFixed(3)}:${c.T.toFixed(3)},asetpts=PTS-STARTPTS,aresample=44100,aformat=channel_layouts=stereo[p${k}]`); parts.push(`[p${k}]`); }
+    const dur = c.to - c.from;
+    if (Y.audio !== false) flt.push(`[1:a]atrim=${c.from.toFixed(3)}:${c.to.toFixed(3)},asetpts=PTS-STARTPTS,aresample=44100,aformat=channel_layouts=stereo,afade=t=in:d=0.15,afade=t=out:st=${Math.max(0, dur - 0.35).toFixed(3)}:d=0.35,adelay=${Math.round(PAD * 1000)}|${Math.round(PAD * 1000)},apad=whole_dur=${c.D.toFixed(3)},atrim=0:${c.D.toFixed(3)}[v${k}]`);
+    else flt.push(`anullsrc=r=44100:cl=stereo,atrim=0:${c.D.toFixed(3)}[v${k}]`);
+    parts.push(`[v${k}]`); prev = c.T;
+  });
+  if (m.sec > prev + 0.01) { flt.push(`[0:a]atrim=${prev.toFixed(3)}:${m.sec.toFixed(3)},asetpts=PTS-STARTPTS,aresample=44100,aformat=channel_layouts=stereo[pz]`); parts.push('[pz]'); }
+  flt.push(`${parts.join('')}concat=n=${parts.length}:v=0:a=1[a]`);
+  const out = path.join(work, 'ses-yorum.mp3');
+  try { await run(FFMPEG, ['-v', 'error', '-y', ...ins, '-filter_complex', flt.join(';'), '-map', '[a]', '-c:a', 'libmp3lame', '-b:a', '192k', out]); }
+  catch (e) { if (Y.audio !== false && /matches no streams|Stream specifier/.test(e.message)) { Y.audio = false; return applyYorum(m, work); } throw e; }
+  fs.renameSync(out, path.join(work, 'ses.mp3'));
+  // zamanları kaydır
+  for (const l of tl) { const d = shift(l.t0) - l.t0; l.t0 += d; l.t1 += d; l.w = (l.w || []).map(w => [w[0], +(w[1] + d).toFixed(3), +(w[2] + d).toFixed(3)]); }
+  if (m.bg && Array.isArray(m.bg.segments)) m.bg.segments = m.bg.segments.map(x => ({ ...x, t0: x.t0 > 0 ? shift(x.t0) : 0 }));
+  m.sec = +(m.sec + acc).toFixed(3);
+  m.Y = { wins };
+  console.log(`Video yorumu: ${wins.length} parça, toplam ${acc.toFixed(1)} sn eklendi`);
 }
 
 function bgAt(BGL, t) {   // sahneye göre arka plan; geçişte 0,6 sn çapraz geçiş
@@ -145,6 +229,7 @@ function frameSVG(m, P, BGL, i) {
   const [vx, vy, vw, vh] = camera(m, P, t);
   const sx = W / vw;
   let chars = '';
+  if (m.Y) chars += tvSVG(m.Y, t);
   m.hosts.forEach((h, k) => { const p = P.L[k]; chars += `<g transform="translate(${p.x} ${p.y}) scale(${p.sc})">${K.svg(h.spec, stateAt(m, P, k, t), p.dir)}</g>`; });
   let ui = '';
   // altyazı
@@ -171,6 +256,7 @@ function frameSVG(m, P, BGL, i) {
 export async function render(m, work, onProg = () => {}) {
   const t0 = Date.now();
   await fetchTo(m.audio_url, path.join(work, 'ses.mp3'));
+  if (m.yorum && Array.isArray(m.yorum.segs) && m.yorum.segs.length) await applyYorum(m, work);
   let bgSVG;
   if (m.bg && m.bg.url) {   // kullanıcının görseli: 1920x1080'e kırpılıp gömülür
     const src = path.join(work, 'arka-kaynak'); await fetchTo(m.bg.url, src);
@@ -199,13 +285,14 @@ export async function render(m, work, onProg = () => {}) {
   const video = path.join(work, 'kukla.mp4');
   const ff = spawn(FFMPEG, ['-v', 'error', '-y', '-f', 'image2pipe', '-framerate', String(FPS), '-c:v', 'png', '-i', '-', '-i', path.join(work, 'ses.mp3'),
     '-map', '0:v', '-map', '1:a', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', video], { stdio: ['pipe', 'inherit', 'inherit'] });
-  const ffDone = new Promise((ok, no) => ff.on('close', c => c === 0 ? ok() : no(new Error('ffmpeg kodlama hatası ' + c))));
+  let ffClosed = false; ff.stdin.on('error', () => { ffClosed = true; });   // ses bitince ffmpeg (-shortest) erken kapanabilir
+  const ffDone = new Promise((ok, no) => ff.on('close', c => { ffClosed = true; c === 0 ? ok() : no(new Error('ffmpeg kodlama hatası ' + c)); }));
   // kareler paralel çizilir, sırayla yazılır
   const ready = new Map(); let next = 0, produced = 0; const workers = Math.max(2, os.cpus().length);
-  const flush = async () => { while (ready.has(next)) { const b = ready.get(next); ready.delete(next); next++; if (!ff.stdin.write(b)) await new Promise(z => ff.stdin.once('drain', z)); } };
+  const flush = async () => { while (ready.has(next)) { const b = ready.get(next); ready.delete(next); next++; if (ffClosed) continue; if (!ff.stdin.write(b)) await new Promise(z => { ff.stdin.once('drain', z); ff.once('close', z); }); } };
   let idx = 0;
   await Promise.all(Array.from({ length: workers }, async () => {
-    while (idx < N) {
+    while (idx < N && !ffClosed) {
       const i = idx++;
       while (i - next > workers * 6) await new Promise(z => setTimeout(z, 5));   // bellek sınırı
       const png = await run('rsvg-convert', ['-f', 'png'], { input: frameSVG(m, P, BGL, i) });
@@ -213,7 +300,7 @@ export async function render(m, work, onProg = () => {}) {
       if (++produced % 150 === 0) { onProg(N / 6 + produced, N / 6 + N); console.log(`  ${produced}/${N} kare (${((Date.now() - t0) / 1000).toFixed(0)} sn)`); }
     }
   }));
-  await flush(); ff.stdin.end(); await ffDone;
+  await flush(); if (!ffClosed) ff.stdin.end(); await ffDone;
   const cover = path.join(work, 'kapak.jpg');
   const best = (P.shots.find(s => s.kind === 'close') || { t: Math.min(3, m.sec / 2) }).t + 1.2;
   await run(FFMPEG, ['-v', 'error', '-y', '-ss', Math.min(m.sec - 0.5, best).toFixed(2), '-i', video, '-frames:v', '1', '-q:v', '3', cover]);

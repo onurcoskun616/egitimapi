@@ -21,7 +21,7 @@ function runClaude(system, user, model, dir, i, web, opt = {}) {
     let cwd;
     if (Array.isArray(opt.images) && opt.images.length) {
       cwd = await mkdtemp(path.join(dir, `img-${i}-`)); const names = [];
-      for (const [j, u] of opt.images.slice(0, 4).entries()) {
+      for (const [j, u] of opt.images.slice(0, 16).entries()) {
         try { const r = await fetch(u); if (!r.ok) throw new Error('HTTP ' + r.status); const ct = r.headers.get('content-type') || ''; const ext = /png/.test(ct) ? 'png' : /webp/.test(ct) ? 'webp' : 'jpg';
           const n = `gorsel-${j + 1}.${ext}`; await writeFile(path.join(cwd, n), Buffer.from(await r.arrayBuffer())); names.push(n); }
         catch (e) { console.error('Görsel indirilemedi:', e.message); }
@@ -30,7 +30,7 @@ function runClaude(system, user, model, dir, i, web, opt = {}) {
       user = `${user}\n\nGörsel dosyaları (bu klasörde): ${names.join(', ')}`;
     }
     const args = cwd
-      ? ['-p', '--output-format', 'json', '--system-prompt-file', sysFile, '--tools', 'Read', '--allowedTools', 'Read', '--max-turns', '6', '--no-session-persistence']
+      ? ['-p', '--output-format', 'json', '--system-prompt-file', sysFile, '--tools', 'Read', '--allowedTools', 'Read', '--max-turns', String(Math.max(6, Math.min(30, +opt.max_turns || 6))), '--no-session-persistence']
       : web
       ? ['-p', '--output-format', 'json', '--system-prompt-file', sysFile, '--tools', 'WebSearch,WebFetch', '--allowedTools', 'WebSearch', 'WebFetch', '--max-turns', String(turns), '--no-session-persistence']
       : ['-p', '--output-format', 'json', '--system-prompt-file', sysFile, '--tools', '', '--max-turns', '1', '--no-session-persistence'];
