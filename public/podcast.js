@@ -273,7 +273,7 @@ async function projectView(id) {
         ${sc.next_hook ? `<p class="small" style="margin:8px 0 0">🪝 <b>Sonraki bölüm kancası:</b> ${esc(sc.next_hook)}</p>` : ''}
         ${p.opts.prev ? `<p class="small mute" style="margin:6px 0 0">↩ Önceki bölümün devamı: ${esc(p.opts.prev.title)}</p>` : ''}
         ${sc.narr_share != null ? `<p class="small mute" style="margin:6px 0 0">Anlatıcı payı: %${Math.round(sc.narr_share * 100)}${p.opts.narr ? ' (hedef %' + Math.round(p.opts.narr * 100) + ')' : ''}</p>` : ''}</div>` : ''}
-      ${sc.verified === false && p.opts.web !== false ? '<div class="warn" style="margin-bottom:10px">Web araması kullanılamadı; güncel bilgileri yayından önce kontrol edin.</div>' : ''}
+      ${sc.verified === false && p.opts.web !== false ? (p.opts.yorum ? '<div class="warn" style="margin-bottom:10px">Video yorumunda Claude videoya bakarak yazar, web araması yapmaz; videoda geçmeyen rakam ve bilgileri yayından önce kontrol edin.</div>' : '<div class="warn" style="margin-bottom:10px">Web araması kullanılamadı; güncel bilgileri yayından önce kontrol edin.</div>') : ''}
       ${sc.check && sc.check.length ? `<div class="warn" style="margin-bottom:10px"><b>Yayından önce doğrulayın:</b><ul style="margin:6px 0 0 18px;padding:0">${sc.check.map(c => `<li>${esc(c)}</li>`).join('')}</ul></div>` : ''}
       <label>Bölüm başlığı</label><input id="title" value="${esc(sc.title || p.title || '')}" ${working ? 'disabled' : ''}>
       <h2 style="margin-top:18px">Senaryo <span class="small mute">· ${sc.lines.length} konuşma · ≈ ${p.est_min} dk · ≈ ${p.est_chars.toLocaleString('tr')} karakter</span></h2>
