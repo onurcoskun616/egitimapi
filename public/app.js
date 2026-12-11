@@ -15,37 +15,8 @@
   function stop() { clearTimeout(pollTimer); pollTimer = null; if (player) { player.stop(); player = null; } }
   const busy = (btn, on) => { if (btn) { btn.disabled = on; } };
 
-  /* ---------- kaynak dosyaları (tarayıcıda metne çevrilir) ---------- */
-  const loadScript = src => new Promise((ok, no) => { if (document.querySelector(`script[src="${src}"]`)) return ok(); const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('Kütüphane yüklenemedi')); document.head.appendChild(s); });
-  async function extractFile(f) {
-    const name = f.name.replace(/\.[^.]+$/, '').slice(0, 100), ext = (f.name.split('.').pop() || '').toLowerCase();
-    if (ext === 'pdf') {
-      await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');
-      window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-      const doc = await window.pdfjsLib.getDocument({ data: await f.arrayBuffer() }).promise; const pages = [];
-      for (let i = 1; i <= Math.min(doc.numPages, 800); i++) { const tc = await (await doc.getPage(i)).getTextContent(); let t = '', lastY = null; for (const it of tc.items) { if (lastY !== null && Math.abs(it.transform[5] - lastY) > 4) t += '\n'; t += it.str + (it.hasEOL ? '\n' : ''); lastY = it.transform[5]; } pages.push(t.replace(/[ \t]+/g, ' ').trim()); }
-      return { name, pages };
-    }
-    if (ext === 'docx') {
-      await loadScript('https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js');
-      const r = await window.mammoth.extractRawText({ arrayBuffer: await f.arrayBuffer() }); return { name, pages: chunk(r.value) };
-    }
-    if (['txt', 'md', 'csv'].includes(ext)) return { name, pages: chunk(await f.text()) };
-    throw new Error(`${f.name}: desteklenmeyen dosya türü (PDF, DOCX, TXT yükleyin)`);
-  }
-  // Sayfası olmayan metinleri ~3000 karakterlik "sayfalara" böl
-  function chunk(t) { const out = []; let cur = ''; for (const para of String(t).split(/\n\s*\n/)) { if ((cur + para).length > 3000 && cur) { out.push(cur.trim()); cur = ''; } cur += para + '\n\n'; } if (cur.trim()) out.push(cur.trim()); return out; }
-  async function extractAll(files, msgEl) {
-    const out = [];
-    for (const f of files) {
-      if (msgEl) msgEl.textContent = `${f.name} okunuyor…`;
-      const s = await extractFile(f); const chars = s.pages.reduce((n, p) => n + p.length, 0);
-      if (chars < 200) throw new Error(`${f.name}: metin bulunamadı. Taranmış (fotoğraf) PDF olabilir; metin seçilebilen bir PDF yükleyin.`);
-      out.push(s);
-    }
-    if (msgEl) msgEl.textContent = '';
-    return out;
-  }
+  /* ---------- kaynak dosyaları (tarayıcıda metne çevrilir: PDF, Word, PowerPoint, Excel… — public/kaynak.js) ---------- */
+  const extractAll = (files, msgEl) => window.Kaynak.extractAll(files, msgEl);
 
   function setSub(t) { const el = document.querySelector('.top .sub'); if (el) el.textContent = t; }
 
@@ -103,7 +74,7 @@
           <div id="wlg" hidden>${logoFields('wl', null)}</div>
         </section>
         <section class="wstep" data-s="4" hidden>
-          <label for="src">Kaynak dosyalar <span class="muted opt">(isteğe bağlı)</span></label><input id="src" type="file" multiple accept=".pdf,.docx,.txt,.md">
+          <label for="src">Kaynak dosyalar <span class="muted opt">(isteğe bağlı)</span></label><input id="src" type="file" multiple accept="${window.Kaynak.ACCEPT}">
           <p class="note">MEB modülü, ders kitabı ya da katalog yüklerseniz içerik bu kaynağa dayanarak yazılır; terimler ve değerler kaynakla uyumlu olur.</p>
           <div class="summary" id="sum"></div>
         </section>
@@ -221,7 +192,7 @@
       <div class="grid">${sc.map(s => `<div class="scene"><h3><small>${esc(s.k)} · ${esc(s.ch)}</small>${esc(s.title)}${s.tag ? ` <span class="pill" style="color:var(--red)">${esc(s.tag.text)}</span>` : ''}</h3><ol>${s.cap.map(x => `<li>${esc(x)}</li>`).join('')}</ol>${s.big ? `<div class="big">${esc(s.big.text)}</div>` : ''}<div class="vis">Görsel: ${esc(s.visual && s.visual.subject)}</div>${srcLine(s)}</div>`).join('')}</div>
       <div class="card" style="margin-top:16px"><label for="fb">Düzeltme isteği</label><textarea id="fb" placeholder="Örn. 3. sahneyi kısalt, arızalara bir örnek daha ekle"></textarea>
       <div class="btns stickyact"><button class="primary" data-act="content-approve">Onayla, görselleri hazırla</button><button data-act="content-revise">Düzelt</button><button class="danger" data-act="cancel">İptal</button></div></div>
-      <div class="card" style="margin-top:12px"><label for="src2">Kaynak ekle</label><input id="src2" type="file" multiple accept=".pdf,.docx,.txt,.md"><div class="btns"><button data-act="add-source">Kaynağı ekle ve içeriği kaynağa göre yeniden yaz</button></div><p class="note" id="srcmsg"></p></div>`;
+      <div class="card" style="margin-top:12px"><label for="src2">Kaynak ekle</label><input id="src2" type="file" multiple accept="${window.Kaynak.ACCEPT}"><div class="btns"><button data-act="add-source">Kaynağı ekle ve içeriği kaynağa göre yeniden yaz</button></div><p class="note" id="srcmsg"></p></div>`;
   }
   const SR = { yavas: 'Yavaş · ders dinler gibi, en anlaşılır', normal: 'Normal · öğrenci için önerilen', hizli: 'Hızlı · tekrar ve özet için' };
   const SR_OPTS = cur => Object.entries(SR).map(([k, v]) => `<option value="${k}" ${k === (cur || 'normal') ? 'selected' : ''}>${v}</option>`).join('');

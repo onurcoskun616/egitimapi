@@ -109,8 +109,10 @@ async function newView() {
           <p class="help" style="margin:4px 0 8px">Bir video yüklerseniz Claude videoya bakar (kareler + konuşma dökümü) ve senaryoyu videoyu parça parça yorumlayan bir sohbet olarak yazar. <b>Kukla animasyonu</b>nda video stüdyodaki büyük ekranda oynar, durur, karakterler o parçayı yorumlar, sonra devam eder. MP4, en fazla 15 dk / 500 MB. Başkasına ait videoları yalnızca kullanma hakkınız varsa kullanın.</p>
           <input type="file" id="yvid" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm,.m4v"> <span class="small" id="yvst"></span>
         </div>
-        <label>Notlar ve istekler (isteğe bağlı)</label>
-        <textarea id="notes" rows="3" placeholder="Örn: Teknik kısmı otomotiv öğrencilerinin anlayacağı dille anlat; sonunda Togg sahiplerine 4 pratik öneri ver; kanıtsız suçlama olmasın."></textarea>
+        <label style="margin-top:12px">📎 Kaynak belgeler <span class="small dim">(isteğe bağlı)</span></label>
+        <input type="file" id="srcf" multiple accept="${window.Kaynak ? Kaynak.ACCEPT : ''}"> <span class="small" id="srcst"></span>
+        <p class="help">PDF, Word, PowerPoint, Excel ya da metin dosyası (ders notu, MEB modülü, sunum, katalog, tablo). Claude bilgileri, terimleri ve sayıları önce bu belgelerden alır; belgeyle çelişen bilgi yazmaz. Konu boş bırakılırsa belgenin tamamı anlatılır. Dosyalar sunucuya yüklenmez, yalnızca içindeki metin okunur. Taranmış (fotoğraf) PDF'ler okunamaz.</p>
+        <label>Notlar ve istekler (isteğe bağlı)</label><textarea id="notes" rows="3" placeholder="Örn: Teknik kısmı otomotiv öğrencilerinin anlayacağı dille anlat; sonunda Togg sahiplerine 4 pratik öneri ver; kanıtsız suçlama olmasın."></textarea>
         <label class="switch"><input type="checkbox" id="web" checked> Güncel bilgileri web aramasıyla doğrula ve kaynak listesi ver (önerilen)</label>
         <label class="switch"><input type="checkbox" id="tags" ${/v3/.test(S.settings.model) ? 'checked' : ''}> Gülme, kıkırdama, iç çekme gibi doğal sesler ekle ${/v3/.test(S.settings.model) ? '' : '<span class="dim">(Ayarlar\'da Eleven v3 modeli seçilmeli)</span>'}</label>
         <p class="help">Konuşma her zaman doğal sohbet gibi yazılır: kısa tepkiler, hızlı atışmalar, ara sıra kısa araya girmeler ve hafif mizah.</p>
@@ -160,6 +162,8 @@ async function newView() {
       ? { cast, roles, format: FORMAT, audience: $('#aud').value, narr: +$('#narr').value, prev_id: $('#prev').value || null, next_topic: $('#nexttopic').value, mode, topic: $('#topic').value, minutes: +$('#minutes').value, show: $('#show').value, episode: $('#episode').value, notes: $('#notes').value, web: $('#web').checked, tags: $('#tags').checked }
       : { cast, roles, format: FORMAT, audience: $('#aud').value, narr: +$('#narr').value, prev_id: $('#prev').value || null, next_topic: $('#nexttopic').value, mode, topic: $('#mtitle').value, text: $('#mtext').value };
     $('#go').disabled = true;
+    const sf = mode === 'konu' && $('#srcf') ? Array.from($('#srcf').files) : [];
+    if (sf.length) { try { b.sources = await Kaynak.extractAll(sf, $('#srcst')); $('#srcst').textContent = '✓ ' + Kaynak.summary(b.sources); } catch (e) { toast(e.message, true); $('#go').disabled = false; return; } }
     const yf = mode === 'konu' && $('#yvid') && $('#yvid').files[0];
     if (yf) {   // video doğrudan depoya yüklenir (ilerleme gösterilir)
       if (yf.size > 500 * 1048576) { $('#go').disabled = false; return toast('Video en fazla 500 MB olmalı', true); }
@@ -303,6 +307,7 @@ async function projectView(id) {
         ${sc.narr_share != null ? `<p class="small mute" style="margin:6px 0 0">Anlatıcı payı: %${Math.round(sc.narr_share * 100)}${p.opts.narr ? ' (hedef %' + Math.round(p.opts.narr * 100) + ')' : ''}</p>` : ''}</div>` : ''}
       ${sc.verified === false && p.opts.web !== false ? (p.opts.yorum ? '<div class="warn" style="margin-bottom:10px">Video yorumunda Claude videoya bakarak yazar, web araması yapmaz; videoda geçmeyen rakam ve bilgileri yayından önce kontrol edin.</div>' : '<div class="warn" style="margin-bottom:10px">Web araması kullanılamadı; güncel bilgileri yayından önce kontrol edin.</div>') : ''}
       ${sc.check && sc.check.length ? `<div class="warn" style="margin-bottom:10px"><b>Yayından önce doğrulayın:</b><ul style="margin:6px 0 0 18px;padding:0">${sc.check.map(c => `<li>${esc(c)}</li>`).join('')}</ul></div>` : ''}
+      ${(p.opts.sources || []).length ? `<p class="small mute" style="margin:0 0 8px">📎 Kaynak belgeler: ${p.opts.sources.map(x => esc(x.name) + ' (' + x.pages + ' sayfa)').join(', ')}</p>` : ''}
       <label>Bölüm başlığı</label><input id="title" value="${esc(sc.title || p.title || '')}" ${working ? 'disabled' : ''}>
       <h2 style="margin-top:18px">Senaryo <span class="small mute">· ${sc.lines.length} konuşma · ≈ ${p.est_min} dk · ≈ ${p.est_chars.toLocaleString('tr')} karakter</span></h2>
       <div id="lines">${sc.lines.map((l, i) => lineRow(l, i, hosts, clips[i], working, p.stage, (p.spoken || [])[i])).join('')}</div>

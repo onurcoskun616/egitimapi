@@ -76,6 +76,9 @@ async function newView() {
     <label style="margin-top:12px">Şablon</label>
     <div class="chips" id="tpl">${Object.entries(TPL_TR).map(([k, v], i) => `<span class="chip ${i ? '' : 'on'}" data-v="${k}">${v}</span>`).join('')}</div>
     <div class="small dim" style="margin-top:6px">${Object.entries(META.templates).map(([k, v]) => `<div>• <b>${esc(TPL_TR[k])}</b>: ${esc(v.split('—')[1] || v)}</div>`).join('')}</div>
+    <label style="margin-top:12px">📎 Kaynak belgeler <span class="small dim">(isteğe bağlı)</span></label>
+    <input type="file" id="srcf" multiple accept="${window.Kaynak ? Kaynak.ACCEPT : ''}"> <span class="small" id="srcst"></span>
+    <p class="help">PDF, Word, PowerPoint, Excel ya da metin dosyası. Claude bilgileri ve sayıları önce bu belgelerden alır. Konu boş kalırsa belgenin özü anlatılır. Dosya sunucuya yüklenmez, yalnızca metni okunur.</p>
     <label style="margin-top:12px">Ek istekler (isteğe bağlı)</label><textarea id="notes" rows="2" placeholder="Örn: öğrencilere yönelik sade anlatım; son sahnede soru sor"></textarea>
     <label class="switch"><input type="checkbox" id="aisfx"> Yapay zekâ ortam sesleri ekle (ElevenLabs ses efekti; kodla üretilen zamanlamalı seslerin üstüne)</label>
     <label class="switch"><input type="checkbox" id="voice"> ElevenLabs seslendirmesi ekle (kapalıyken yalnızca müzik, efekt ve altyazı)</label>
@@ -88,7 +91,9 @@ async function newView() {
   bindPicker(app);
   $('#go').onclick = async () => {
     if ($('#voice').checked && !pickedVoice(app)) return toast('Seslendirme için listeden bir ses seçin', true);
-    try { const r = await api('/projects', { method: 'POST', body: { topic: $('#topic').value, template: tpl, notes: $('#notes').value, ai_sfx: $('#aisfx').checked, voice: $('#voice').checked, voice_id: pickedVoice(app), music_level: +$('#music').value } }); location.hash = '#/p/' + r.id; }
+    let sources = []; const sf = Array.from($('#srcf').files);
+    if (sf.length) { try { sources = await Kaynak.extractAll(sf, $('#srcst')); $('#srcst').textContent = '✓ ' + Kaynak.summary(sources); } catch (e) { return toast(e.message, true); } }
+    try { const r = await api('/projects', { method: 'POST', body: { sources, topic: $('#topic').value, template: tpl, notes: $('#notes').value, ai_sfx: $('#aisfx').checked, voice: $('#voice').checked, voice_id: pickedVoice(app), music_level: +$('#music').value } }); location.hash = '#/p/' + r.id; }
     catch (e) { toast(e.message, true); }
   };
 }
