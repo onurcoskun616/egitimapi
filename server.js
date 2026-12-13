@@ -412,7 +412,7 @@ require('./lib/sinema-mekan')({ on, db, q, send, readBody, storage });
 require('./lib/arastirma')({ on, db, q, send, readBody, ctxFor, logClaude, now, startFilm: SINEMA.start });
 require('./lib/shorts')({ on, db, q, send, readBody, storage, ctxFor, logClaude, dispatch, now });
 require('./lib/podcast')({ on, db, q, send, readBody, storage, ctxFor, logClaude, logUsage, dispatch, now, sinema: SINEMA });
-require('./lib/youtube')({ on, db, q, send, readBody, storage, ctxFor, logClaude, dispatch, now, publicBase });
+require('./lib/youtube')({ on, db, q, send, readBody, storage, ctxFor, logClaude, dispatch, now, publicBase, sinema: SINEMA });
 /* ---------- R2 taşıma: Supabase'deki videoları ve sesleri Cloudflare R2'ye kopyalar (asıllar silinmez) ---------- */
 const R2MIG = { running: false, done: 0, failed: 0, total: 0, bytes: 0, last: null, errors: [] };
 async function r2Migrate() {

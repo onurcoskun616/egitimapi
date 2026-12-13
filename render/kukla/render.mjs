@@ -374,6 +374,11 @@ export async function render(m, work, onProg = () => {}) {
     catch (e) { console.error('Kafa görseli alınamadı:', e.message); }
   }
   if (m.yorum && Array.isArray(m.yorum.segs) && m.yorum.segs.length) await applyYorum(m, work);
+  if (m.motion) for (const [k, sc] of m.motion.scenes.entries()) if (sc.image_url) {   // sahne görselleri: indirilip 1080 genişliğe küçültülür, göreli yolla gömülür
+    try { const src = path.join(work, `gorsel-kaynak-${k}`), jpg = path.join(work, `gorsel-${k}.jpg`); await fetchTo(sc.image_url, src);
+      await run(FFMPEG, ['-v', 'error', '-y', '-i', src, '-vf', 'scale=1080:1080:force_original_aspect_ratio=increase', '-frames:v', '1', '-q:v', '3', jpg]); sc.image_file = path.basename(jpg); }
+    catch (e) { console.error('Sahne görseli alınamadı:', k, e.message); }
+  }
   let bgSVG;
   if (m.bg && m.bg.url) {   // kullanıcının görseli: 1920x1080'e kırpılıp gömülür
     const src = path.join(work, 'arka-kaynak'); await fetchTo(m.bg.url, src);

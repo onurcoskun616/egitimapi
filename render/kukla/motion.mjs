@@ -144,6 +144,15 @@ function sceneSVG(s, u, d, A) {
       break;
     }
     case 'ikonlar': out.push(visualSVG({ ...s, visual: 'ikonlar' }, u, d, A, TOP + 40, true)); break;
+    case 'gorsel': {   // büyük gerçek fotoğraf / teknik çizim, yavaş yakınlaşma, üstte başlık, üzerinde sırayla beliren etiketler
+      const tl = wrap(up(s.title || ''), 22).slice(0, 2);
+      tl.forEach((l, i) => out.push(G(appear(u, 0.05 + i * 0.08), text(540, TOP + 40 + i * 70, l, 60))));
+      const y0 = TOP + 80 + (tl.length - 1) * 70 + (tl.length ? 0 : -60);
+      out.push(imageCard(s, u, d, A, 80, y0, 920, 540, 'g'));
+      (s.points || []).slice(0, 3).forEach((pt, i) => { const a = eo((u - 0.7 - i * Math.max(0.5, (d - 1.4) / 3)) / 0.3); if (a <= 0) return; const w = Math.min(560, 70 + String(pt).length * 19), yy = y0 + 540 - 34 - (s.points.length - 1 - i) * 70;
+        out.push(`<g opacity="${f(a)}" transform="translate(${f(110 - (1 - a) * 30)} ${f(yy)})"><rect x="0" y="-30" width="${w}" height="58" rx="29" fill="#0a0a0d" fill-opacity="0.82" stroke="${A}" stroke-width="3"/><circle cx="30" cy="-1" r="9" fill="${A}"/>${text(52, 11, up(pt), 28, { anchor: 'start', w: 700 })}</g>`); });
+      break;
+    }
     case 'cta': {   // yoruma yaz + kelime + bağlantı
       out.push(G(appear(u, 0), text(540, TOP + 70, up(s.ust || CTAW[LANG] || CTAW.tr), 70)));
       const w = up(s.kelime || ''), typed = w.slice(0, Math.ceil(w.length * eo((u - 0.35) / 0.6)));
@@ -156,9 +165,17 @@ function sceneSVG(s, u, d, A) {
   }
   return out.join('');
 }
+// yuvarlak köşeli görsel kartı; görsel yavaşça yakınlaşır (Ken Burns), yoksa yer tutucu ikon
+function imageCard(s, u, d, A, x, y, w, h, id) {
+  const a = appear(u, 0.1, 0.45), k = 1 + 0.08 * clamp01(u / Math.max(1, d)), cx = x + w / 2, cy = y + h / 2, dx = -14 * clamp01(u / Math.max(1, d));
+  const inner = s.image_file ? `<g clip-path="url(#clip-${id})"><g transform="translate(${f(cx + dx)} ${f(cy)}) scale(${k.toFixed(4)}) translate(${-cx} ${-cy})"><image x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid slice" href="${s.image_file}" xlink:href="${s.image_file}"/></g></g>`
+    : `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#141419"/>${icon('ekran', cx, cy, 160, A)}`;
+  return G(a, `<defs><clipPath id="clip-${id}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="26"/></clipPath></defs>${inner}<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="26" fill="none" stroke="${A}" stroke-opacity="0.85" stroke-width="4"/>`);
+}
 // "madde"/"grafik" sahnelerinin görseli
 function visualSVG(s, u, d, A, y0, big) {
   const v = s.visual || 'yok';
+  if (v === 'gorsel') return imageCard(s, u, d, A, 130, y0 + 10, 820, 470, 'm');
   if (v === 'izgara') {   // 10x10 kutu; ilk "value" kadarı dolar
     const N = Math.max(1, Math.min(100, Math.round(+s.value || 10))), fill = Math.floor(N * eo((u - 0.3) / Math.min(1.6, d * 0.5)));
     let g = ''; for (let k = 0; k < 100; k++) { const x = 290 + (k % 10) * 52, y = y0 + 10 + Math.floor(k / 10) * 36; g += k < fill ? `<rect x="${x}" y="${y}" width="42" height="28" rx="6" fill="${A}"/><path d="M${x + 17},${y + 7} l11,7 l-11,7 z" fill="#fff"/>` : `<rect x="${x}" y="${y}" width="42" height="28" rx="6" fill="#1d1d24" stroke="#2c2c35"/>`; }
@@ -201,7 +218,8 @@ function shiftOf(s) {
   switch (s.type) {
     case 'baslik': return 190; case 'vurgu': return 170; case 'sayi': return 160; case 'kart': return 70; case 'cta': return 30;
     case 'adimlar': return 140; case 'liste': return Math.max(20, 60 + (5 - n) * 50 - (s.title ? 40 : 0)); case 'grafik': return 110; case 'ikonlar': return 120;
-    case 'madde': return s.visual === 'izgara' ? 0 : /^(trend|carpi)/.test(s.visual || '') ? 30 : s.visual === 'yok' ? 170 : 70;
+    case 'gorsel': return 0;
+    case 'madde': return s.visual === 'izgara' || s.visual === 'gorsel' ? 0 : /^(trend|carpi)/.test(s.visual || '') ? 30 : s.visual === 'yok' ? 170 : 70;
     default: return 0;
   }
 }
@@ -213,9 +231,20 @@ export function motionPrepare(m) {
   const groups = [];
   m.timeline.forEach((l, li) => {
     const emph = new Set(((sc.find(s => s.line === li) || {}).emph || []).flatMap(e => String(e).split(/\s+/)).map(norm).filter(Boolean));
-    let cur = [];
-    (l.w || []).forEach((w, j) => { cur.push([w[0], w[1], w[2], emph.has(norm(w[0]))]); const nx = l.w[j + 1];
-      if (!nx || cur.length >= 6 || cur.map(x => x[0]).join(' ').length > 30 || (/[.!?…,;:]$/.test(w[0]) && cur.length >= 3)) { groups.push({ t0: cur[0][1], t1: cur[cur.length - 1][2], words: cur }); cur = []; } });
+    const ws = (l.w || []).map(w => [w[0], w[1], w[2], emph.has(norm(w[0]))]);
+    // önce cümlelere böl (. ! ? … ile biten kelimede), sonra her cümleyi ~30 karakterlik dengeli parçalara ayır
+    const sents = []; let cur = [];
+    ws.forEach((w, j) => { cur.push(w); if (/[.!?…]["'”»)]*$/.test(w[0]) || j === ws.length - 1) { sents.push(cur); cur = []; } });
+    for (const se of sents) {
+      const len = se.reduce((a, w) => a + w[0].length + 1, 0), n = Math.max(1, Math.ceil(len / 32)), target = len / n;
+      let part = [], acc = 0, made = 0;
+      se.forEach((w, j) => {
+        part.push(w); acc += w[0].length + 1;
+        const rest = se.length - j - 1, soft = /[,;:]$/.test(w[0]);
+        if (j === se.length - 1 || (made < n - 1 && rest >= 2 && (acc >= target * (made + 1) || (soft && acc >= target * (made + 1) * 0.7)))) { groups.push({ t0: part[0][1], t1: part[part.length - 1][2], words: part }); part = []; made++; }
+      });
+      if (part.length) groups.push({ t0: part[0][1], t1: part[part.length - 1][2], words: part });
+    }
   });
   // avatarın enerjisi (konuşurken jest büyür)
   const N = Math.ceil(total * FPS) + 2, e = new Float32Array(N);
