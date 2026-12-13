@@ -231,7 +231,11 @@ function storyCamera(m, P, t) {
   if (sh.shot === 'detay') {
     const prop = st.prop && st.prop !== 'yok';
     const [px, py] = prop ? K.handPos(h.spec, st, fp.dir, -fp.dir) : [hx, hy];
-    return fitView(fp.x + px * fp.sc, fp.y + (py + (prop ? (['tesbih', 'canta'].includes(st.prop) ? 70 : -40) : 0)) * fp.sc, (VERT ? 380 : 420) * (prop ? 1 : 0.95) * (1 - 0.06 * u));
+    if (!prop) return fitView(fp.x + hx * fp.sc, fp.y + hy * fp.sc + 40, (VERT ? 520 : 420) * (1 - 0.06 * u));
+    // eşya + yüz birlikte: kafa kesilmez (dikeyde dar kadraj yüzü dışarıda bırakıyordu)
+    const ax = fp.x + px * fp.sc, ay = fp.y + (py + (['tesbih', 'canta'].includes(st.prop) ? 70 : -40)) * fp.sc, bx = fp.x + hx * fp.sc, by = fp.y + hy * fp.sc;
+    const AR = VERT ? 9 / 16 : 16 / 9, need = Math.max(Math.abs(ay - by) + 360 * fp.sc, (Math.abs(ax - bx) + 300 * fp.sc) / AR, VERT ? 560 : 420);
+    return fitView((ax + bx) / 2, (ay + by) / 2 - 20 * fp.sc, need * (1 - 0.05 * u));
   }
   return fitView(fp.x, fp.y + hy * fp.sc + (VERT ? 190 : 200), (VERT ? 640 : 640) * (1 - 0.05 * u));   // yakın: kafa + üst gövde
 }
