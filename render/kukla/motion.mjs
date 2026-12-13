@@ -145,10 +145,16 @@ function sceneSVG(s, u, d, A) {
     }
     case 'ikonlar': out.push(visualSVG({ ...s, visual: 'ikonlar' }, u, d, A, TOP + 40, true)); break;
     case 'gorsel': {   // büyük gerçek fotoğraf / teknik çizim, yavaş yakınlaşma, üstte başlık, üzerinde sırayla beliren etiketler
+      if (!s.image_file) {   // görsel bulunamadı: boş kart yerine büyük başlık + etiketler
+        const L = wrap(up(s.title || ''), 15); L.forEach((l, i) => out.push(G(appear(u, 0.05 + i * 0.1), text(540, TOP + 200 + i * 96, l, 88))));
+        (s.points || []).slice(0, 3).forEach((pt, i) => { const a = appear(u, 0.5 + i * 0.35), w = Math.min(820, 110 + String(pt).length * 24), yy = TOP + 260 + L.length * 96 + i * 92;
+          out.push(G(a, `<rect x="${f(540 - w / 2)}" y="${yy - 40}" width="${w}" height="74" rx="37" fill="#16161c" stroke="${A}" stroke-width="3"/><circle cx="${f(540 - w / 2 + 40)}" cy="${yy - 3}" r="11" fill="${A}"/>${text(540 + 14, yy + 10, up(pt), 34, { w: 700 })}`)); });
+        break;
+      }
       const tl = wrap(up(s.title || ''), 22).slice(0, 2);
       tl.forEach((l, i) => out.push(G(appear(u, 0.05 + i * 0.08), text(540, TOP + 40 + i * 70, l, 60))));
       const y0 = TOP + 80 + (tl.length - 1) * 70 + (tl.length ? 0 : -60);
-      out.push(imageCard(s, u, d, A, 80, y0, 920, 540, 'g'));
+      out.push(imageCard(s, u, d, A, 80, y0, 920, 540, 'g' + (s.line == null ? '' : s.line)));
       (s.points || []).slice(0, 3).forEach((pt, i) => { const a = eo((u - 0.7 - i * Math.max(0.5, (d - 1.4) / 3)) / 0.3); if (a <= 0) return; const w = Math.min(560, 70 + String(pt).length * 19), yy = y0 + 540 - 34 - (s.points.length - 1 - i) * 70;
         out.push(`<g opacity="${f(a)}" transform="translate(${f(110 - (1 - a) * 30)} ${f(yy)})"><rect x="0" y="-30" width="${w}" height="58" rx="29" fill="#0a0a0d" fill-opacity="0.82" stroke="${A}" stroke-width="3"/><circle cx="30" cy="-1" r="9" fill="${A}"/>${text(52, 11, up(pt), 28, { anchor: 'start', w: 700 })}</g>`); });
       break;
@@ -175,7 +181,7 @@ function imageCard(s, u, d, A, x, y, w, h, id) {
 // "madde"/"grafik" sahnelerinin görseli
 function visualSVG(s, u, d, A, y0, big) {
   const v = s.visual || 'yok';
-  if (v === 'gorsel') return imageCard(s, u, d, A, 130, y0 + 10, 820, 470, 'm');
+  if (v === 'gorsel') return s.image_file ? imageCard(s, u, d, A, 130, y0 + 10, 820, 470, 'm' + (s.line == null ? '' : s.line)) : '';
   if (v === 'izgara') {   // 10x10 kutu; ilk "value" kadarı dolar
     const N = Math.max(1, Math.min(100, Math.round(+s.value || 10))), fill = Math.floor(N * eo((u - 0.3) / Math.min(1.6, d * 0.5)));
     let g = ''; for (let k = 0; k < 100; k++) { const x = 290 + (k % 10) * 52, y = y0 + 10 + Math.floor(k / 10) * 36; g += k < fill ? `<rect x="${x}" y="${y}" width="42" height="28" rx="6" fill="${A}"/><path d="M${x + 17},${y + 7} l11,7 l-11,7 z" fill="#fff"/>` : `<rect x="${x}" y="${y}" width="42" height="28" rx="6" fill="#1d1d24" stroke="#2c2c35"/>`; }
@@ -203,7 +209,7 @@ function visualSVG(s, u, d, A, y0, big) {
     if (big && s.title) g += G(appear(u, 0), text(540, y0 + 40, up(s.title), 58));
     const yy = y0 + (big && s.title ? 110 : 20);
     it.forEach((x, i) => { const cx = it.length === 1 ? 540 : 230 + i * (620 / Math.max(1, it.length - 1)); const a = appear(u, 0.25 + i * 0.25);
-      g += G(a, `<rect x="${cx - 130}" y="${yy}" width="260" height="250" rx="22" fill="#141419" stroke="${i === it.length - 1 && s.son_vurgu ? A : '#2c2c35'}" stroke-width="3"/>${icon(x.icon || 'soru', cx, yy + 105, 100, A)}${text(cx, yy + 215, up(x.label || ''), 28, { w: 700 })}`); });
+      g += G(a, `<rect x="${cx - 130}" y="${yy}" width="260" height="250" rx="22" fill="#141419" stroke="${i === it.length - 1 && s.son_vurgu ? A : '#2c2c35'}" stroke-width="3"/>${icon(x.icon || 'soru', cx, yy + 105, 100, A)}${(() => { const L = wrap(up(x.label || ''), 13).slice(0, 2); return L.map((l, k) => text(cx, yy + (L.length > 1 ? 200 : 215) + k * 30, l, L.length > 1 ? 24 : 28, { w: 700 })).join(''); })()}`); });
     return g;
   }
   if (v === 'tik' || v === 'carpi_tek') { const a = eo((u - 0.3) / 0.3); return `<g transform="translate(540 ${y0 + 160}) scale(${f(Math.max(0.01, back(a)) * 2)})">${icon(v === 'tik' ? 'tik' : 'carpi', 0, 0, 100, A)}</g>`; }
@@ -271,13 +277,14 @@ function avatarSVG(m, P, s, t) {
 export function motionFrame(m, P, t) {
   const A = P.A, mo = m.motion;
   let s = P.scenes[0]; for (const x of P.scenes) if (x.t0 <= t + 1e-6) s = x;
-  const u = t - s.t0, d = s.t1 - s.t0, outA = 1 - eo((u - (d - 0.18)) / 0.18);
+  const u = t - s.t0, d = s.t1 - s.t0, k = P.scenes.indexOf(s), prev = k > 0 ? P.scenes[k - 1] : null, X = 0.35;
   let o = backgroundSVG(A, t);
   // üst satır: seri rozeti (GÜN N + seri adı) ve kanal adı
   if (mo.day || mo.series) { const lab = mo.day ? `${DAYW[LANG] || DAYW.tr} ${mo.day}` : ''; const w = lab.length * 19 + 34;
     o += (lab ? `<rect x="44" y="56" width="${w}" height="50" rx="12" fill="${A}"/>${text(44 + w / 2, 92, lab, 28)}` : '') + (mo.series ? text(lab ? 44 + w + 16 : 44, 90, mo.series, 26, { anchor: 'start', w: 500, fill: '#d6d6de' }) : ''); }
   if (mo.handle) o += text(OW - 44, 90, mo.handle, 26, { anchor: 'end', w: 600, fill: '#9a9aa6' });
-  o += `<g opacity="${f(outA)}" transform="translate(0 ${shiftOf(s)})">${sceneSVG(s, u, d, A)}</g>`;
+  if (prev && u < X) { const pd = prev.t1 - prev.t0; o += `<g opacity="${f(1 - eo(u / X))}" transform="translate(0 ${shiftOf(prev)})">${sceneSVG(prev, pd + u, pd, A)}</g>`; }
+  o += `<g transform="translate(0 ${shiftOf(s)})">${sceneSVG(s, u, d, A)}</g>`;
   o += avatarSVG(m, P, s, t);
   // altyazı (alt orta, iki satır; vurgu kelimeleri renkli)
   if (m.captions !== false) {
