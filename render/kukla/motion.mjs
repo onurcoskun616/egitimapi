@@ -86,7 +86,7 @@ function sceneSVG(s, u, d, A) {
       if (m) { const D = LANG === 'en' ? '.' : ',', T = D === '.' ? ',' : '.', raw = m[2], n = +raw.split(T).join('').replace(D, '.'); if (Number.isFinite(n)) { const dec = (raw.split(D)[1] || '').length; shown = m[1] + (n * k).toLocaleString(LOCALES[LANG] || 'tr-TR', { minimumFractionDigits: dec, maximumFractionDigits: dec }) + m[3]; } }
       const sz = String(s.value || '').length > 9 ? 120 : 150;
       out.push(G(appear(u, 0.05, 0.3), text(540, TOP + 230, shown, sz, { fill: A, w: 800 })));
-      if (s.label) out.push(G(appear(u, 0.5), text(540, TOP + 300, up(s.label), 34, { fill: '#c9c9d2', w: 600, ls: 1 })));
+      if (s.label) wrap(up(s.label), 28).slice(0, 2).forEach((l, i) => out.push(G(appear(u, 0.5 + i * 0.08), text(540, TOP + 300 + i * 44, l, 34, { fill: '#c9c9d2', w: 600, ls: 1 }))));
       break;
     }
     case 'baslik': {
@@ -104,7 +104,7 @@ function sceneSVG(s, u, d, A) {
       const a = appear(u, 0, 0.45), y0 = TOP + 40;
       out.push(G(a, `<rect x="140" y="${y0}" width="800" height="330" rx="28" fill="#141419" stroke="${A}" stroke-width="4"/><rect x="140" y="${y0}" width="800" height="110" rx="28" fill="${A}" fill-opacity="0.16"/>${icon(s.icon || 'play', 540, y0 + 58, 90, A)}
         ${text(540, y0 + 200, s.title || '', 56)}${s.sub ? text(540, y0 + 262, s.sub, 50, { fill: A }) : ''}${s.foot ? text(540, y0 + 308, up(s.foot), 22, { fill: '#9a9aa6', ls: 4, w: 600 }) : ''}`));
-      if (s.alt) out.push(G(appear(u, 0.5), text(540, y0 + 410, up(s.alt), 32, { fill: '#e6e6ee', w: 700 })));
+      if (s.alt) wrap(up(s.alt), 30).slice(0, 2).forEach((l, i) => out.push(G(appear(u, 0.5 + i * 0.08), text(540, y0 + 410 + i * 42, l, 32, { fill: '#e6e6ee', w: 700 }))));
       break;
     }
     case 'adimlar': {   // numaralı adım çizgisi; sırayla yanar
@@ -148,7 +148,7 @@ function sceneSVG(s, u, d, A) {
       out.push(G(appear(u, 0), text(540, TOP + 70, up(s.ust || CTAW[LANG] || CTAW.tr), 70)));
       const w = up(s.kelime || ''), typed = w.slice(0, Math.ceil(w.length * eo((u - 0.35) / 0.6)));
       out.push(G(appear(u, 0.2), `<rect x="140" y="${TOP + 120}" width="800" height="150" rx="24" fill="#16161c" stroke="#2c2c35" stroke-width="3"/><circle cx="215" cy="${TOP + 195}" r="22" fill="#555"/>${text(265, TOP + 218, typed, 72, { anchor: 'start', fill: A })}<rect x="${f(270 + typed.length * 46)}" y="${TOP + 160}" width="5" height="72" fill="#fff" opacity="${Math.sin(u * 9) > 0 ? 1 : 0}"/>`));
-      if (s.alt) out.push(G(appear(u, 0.9), `<rect x="190" y="${TOP + 330}" width="700" height="92" rx="20" fill="none" stroke="${A}" stroke-width="4"/>${icon('kalp', 255, TOP + 376, 40, A)}${text(300, TOP + 388, s.alt, 34, { anchor: 'start', w: 700 })}`));
+      if (s.alt) out.push(G(appear(u, 0.9), `<rect x="190" y="${TOP + 330}" width="700" height="92" rx="20" fill="none" stroke="${A}" stroke-width="4"/>${icon('kalp', 255, TOP + 376, 40, A)}${text(300, TOP + 388, s.alt, Math.max(22, Math.min(34, Math.floor(1050 / Math.max(1, String(s.alt).length)))), { anchor: 'start', w: 700 })}`));
       const ar = eo((u - 1.3) / 0.3), bob = Math.sin(u * 6) * 10;
       if (s.son) out.push(`<g opacity="${f(ar)}"><path d="M540,${f(TOP + 450 + bob)} l0,60 M515,${f(TOP + 490 + bob)} l25,25 l25,-25" fill="none" stroke="${A}" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></g>`, G(appear(u, 1.5), text(540, TOP + 620, up(s.son), 66, { fill: A })));
       break;
@@ -195,6 +195,16 @@ function visualSVG(s, u, d, A, y0, big) {
 }
 
 /* ---------- hazırlık ve kare ---------- */
+// Sahnenin içerik yüksekliğine göre aşağı kaydırma: içerik üstte yığılmasın, avatarın üstündeki alanın ortasına otursun
+function shiftOf(s) {
+  const n = (s.items || []).length;
+  switch (s.type) {
+    case 'baslik': return 190; case 'vurgu': return 170; case 'sayi': return 160; case 'kart': return 70; case 'cta': return 30;
+    case 'adimlar': return 140; case 'liste': return Math.max(20, 60 + (5 - n) * 50 - (s.title ? 40 : 0)); case 'grafik': return 110; case 'ikonlar': return 120;
+    case 'madde': return s.visual === 'izgara' ? 0 : /^(trend|carpi)/.test(s.visual || '') ? 30 : s.visual === 'yok' ? 170 : 70;
+    default: return 0;
+  }
+}
 export function motionPrepare(m) {
   const mo = m.motion, total = m.sec; LANG = LOCALES[mo.lang] ? mo.lang : 'tr';
   const sc = mo.scenes.slice().sort((a, b) => a.t0 - b.t0); sc[0].t0 = 0; sc.forEach((s, k) => { s.t1 = k + 1 < sc.length ? sc[k + 1].t0 : total; });
@@ -238,7 +248,7 @@ export function motionFrame(m, P, t) {
   if (mo.day || mo.series) { const lab = mo.day ? `${DAYW[LANG] || DAYW.tr} ${mo.day}` : ''; const w = lab.length * 19 + 34;
     o += (lab ? `<rect x="44" y="56" width="${w}" height="50" rx="12" fill="${A}"/>${text(44 + w / 2, 92, lab, 28)}` : '') + (mo.series ? text(lab ? 44 + w + 16 : 44, 90, mo.series, 26, { anchor: 'start', w: 500, fill: '#d6d6de' }) : ''); }
   if (mo.handle) o += text(OW - 44, 90, mo.handle, 26, { anchor: 'end', w: 600, fill: '#9a9aa6' });
-  o += `<g opacity="${f(outA)}">${sceneSVG(s, u, d, A)}</g>`;
+  o += `<g opacity="${f(outA)}" transform="translate(0 ${shiftOf(s)})">${sceneSVG(s, u, d, A)}</g>`;
   o += avatarSVG(m, P, s, t);
   // altyazı (alt orta, iki satır; vurgu kelimeleri renkli)
   if (m.captions !== false) {
