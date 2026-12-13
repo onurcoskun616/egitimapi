@@ -24,11 +24,16 @@ const FONT = 'Poppins';
 function wrap(text, max) {   // kelimeleri satırlara böl (en fazla 3 satır)
   const ws = String(text || '').split(/\s+/).filter(Boolean), out = [''];
   for (const w of ws) { const c = out[out.length - 1]; if (c && (c + ' ' + w).length > max) { if (out.length === 3) { out[2] += ' ' + w; continue; } out.push(w); } else out[out.length - 1] = c ? c + ' ' + w : w; }
-  return out.filter(Boolean);
+  const L = out.filter(Boolean);
+  // *vurgu* satır sonunda bölündüyse her satırda kapat/aç (yıldızlar her satırda çift kalsın)
+  for (let i = 0; i < L.length; i++) if (((L[i].match(/\*/g) || []).length) % 2 === 1) { L[i] += '*'; if (L[i + 1]) L[i + 1] = '*' + L[i + 1]; }
+  return L;
 }
 // *yıldızlı* kelimeleri vurgu rengiyle yazan tspan'lar
 const rich = (s, A, base = '#fff') => String(s || '').split(/(\*[^*]+\*)/).filter(Boolean).map(p => /^\*.*\*$/.test(p) ? `<tspan fill="${A}">${esc(p.slice(1, -1))}</tspan>` : `<tspan fill="${base}">${esc(p)}</tspan>`).join('');
-const text = (x, y, s, size, o = {}) => `<text x="${f(x)}" y="${f(y)}" text-anchor="${o.anchor || 'middle'}" font-family="${FONT}" font-weight="${o.w || 800}" font-size="${size}"${o.ls ? ` letter-spacing="${o.ls}"` : ''} fill="${o.fill || '#fff'}"${o.op != null ? ` opacity="${f(o.op)}"` : ''}>${o.raw ? s : esc(s)}</text>`;
+let ACCENT = '#ff2d2d';
+const text = (x, y, s, size, o = {}) => { if (!o.raw && /\*[^*]+\*/.test(String(s))) { s = rich(s, ACCENT, o.fill || '#fff'); o = { ...o, raw: true }; } else if (!o.raw) s = String(s == null ? '' : s).replace(/\*/g, ''); return text0(x, y, s, size, o); };
+const text0 = (x, y, s, size, o = {}) => `<text xml:space="preserve" x="${f(x)}" y="${f(y)}" text-anchor="${o.anchor || 'middle'}" font-family="${FONT}" font-weight="${o.w || 800}" font-size="${size}"${o.ls ? ` letter-spacing="${o.ls}"` : ''} fill="${o.fill || '#fff'}"${o.op != null ? ` opacity="${f(o.op)}"` : ''}>${o.raw ? s : esc(s)}</text>`;
 
 /* ---------- küçük çizim ikonları (emoji yazı tipine gerek yok) ---------- */
 function icon(name, x, y, s, A) {
@@ -107,7 +112,7 @@ function sceneSVG(s, u, d, A) {
       if (s.title) wrap(up(s.title), 18).forEach((l, i) => out.push(G(appear(u, 0), text(540, TOP + 110 + i * 82, l, 72))));
       const act = s.active == null ? n : Math.max(0, Math.min(n, +s.active));
       const prog = eo((u - 0.3) / Math.max(0.8, Math.min(d - 0.6, 0.45 * n)));
-      out.push(`<line x1="${x0}" y1="${y}" x2="${x1}" y2="${y}" stroke="#3a3a44" stroke-width="6"/><line x1="${x0}" y1="${y}" x2="${f(x0 + (x1 - x0) * prog * (act >= n ? 1 : Math.max(0, act - 0.5) / Math.max(1, n - 1)))}" y2="${y}" stroke="${A}" stroke-width="6"/>`);
+      out.push(`<line x1="${x0}" y1="${y}" x2="${x1}" y2="${y}" stroke="#3a3a44" stroke-width="6" opacity="${f(eo(u / 0.3))}"/><line x1="${x0}" y1="${y}" x2="${f(x0 + (x1 - x0) * prog * (act >= n ? 1 : Math.max(0, act - 0.5) / Math.max(1, n - 1)))}" y2="${y}" stroke="${A}" stroke-width="6"/>`);
       it.forEach((lab, i) => {
         const x = n === 1 ? 540 : x0 + (x1 - x0) * i / (n - 1), on = prog * n > i + 0.2 && i < act, done = on && (i < act - 1 || act >= n);
         const a = appear(u, 0.2 + i * 0.12);
@@ -120,8 +125,9 @@ function sceneSVG(s, u, d, A) {
     }
     case 'madde': {   // "01" + soru başlığı + görsel
       out.push(G(appear(u, 0, 0.3), text(540, TOP + 70, s.no || '01', 110, { fill: A })));
-      wrap(up(s.title), 21).slice(0, 2).forEach((l, i) => out.push(G(appear(u, 0.15 + i * 0.1), text(540, TOP + 160 + i * 72, l, 64))));
-      out.push(visualSVG(s, u, d, A, TOP + 230 + (wrap(up(s.title), 21).length > 1 ? 72 : 0)));
+      const tl = wrap(up(s.title), 21).slice(0, 3);
+      tl.forEach((l, i) => out.push(G(appear(u, 0.15 + i * 0.1), text(540, TOP + 160 + i * 72, l, 64))));
+      out.push(visualSVG(s, u, d, A, TOP + 230 + (tl.length - 1) * 72));
       break;
     }
     case 'grafik': out.push(visualSVG({ ...s, visual: s.visual || 'trend' }, u, d, A, TOP + 60)); break;
@@ -206,7 +212,8 @@ export function motionPrepare(m) {
   for (const l of m.timeline) for (const c of l.cues || []) { const OPEN = { X: 0, A: 0.1, B: 0.45, C: 0.7, D: 1, E: 0.6, F: 0.35, G: 0.4, H: 0.55 }; for (let i = Math.max(0, Math.floor((l.cue0 + c.start) * FPS)); i < Math.min(N, Math.ceil((l.cue0 + c.end) * FPS)); i++) e[i] = Math.max(e[i], OPEN[c.value] || 0); }
   const smooth = new Float32Array(N); let v = 0; for (let i = 0; i < N; i++) { v += (e[i] - v) * 0.1; smooth[i] = v; }
   const blinks = []; { let t = 0.8; let seed = 3; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647; while (t < total) { blinks.push(t); t += 2.2 + r() * 2.8; } }
-  return { scenes: sc, groups, smooth, blinks, N, A: THEMES[mo.theme] || (/^#[0-9a-f]{6}$/i.test(mo.theme || '') ? mo.theme : THEMES.kirmizi) };
+  const A = THEMES[mo.theme] || (/^#[0-9a-f]{6}$/i.test(mo.theme || '') ? mo.theme : THEMES.kirmizi); ACCENT = A;
+  return { scenes: sc, groups, smooth, blinks, N, A };
 }
 
 function avatarSVG(m, P, s, t) {
