@@ -1,0 +1,244 @@
+// YouTube Stüdyosu: "hareketli yazı + konuşan avatar" dikey video (1080x1920) sahneleri.
+// Siyah zemin, vurgu rengi (varsayılan kırmızı), büyük başlıklar, numaralı maddeler, onay listeleri, mini grafikler, çağrı (CTA) kartı.
+// render.mjs kare kare çağırır: motionPrepare(m) bir kez, motionFrame(m, P, t) her karede.
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+const K = require('../../public/kukla-char.js');
+
+const OW = 1080, OH = 1920, FPS = 30;
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const f = n => (Math.round(n * 10) / 10).toString();
+const clamp01 = x => Math.max(0, Math.min(1, x));
+const eo = x => 1 - Math.pow(1 - clamp01(x), 3);                       // yumuşak çıkış
+const back = x => { x = clamp01(x); const c = 1.7; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };   // hafif taşan giriş
+const up = s => String(s || '').toLocaleUpperCase('tr');
+const THEMES = { kirmizi: '#ff2d2d', turuncu: '#ff8a1f', mavi: '#2d8cff', yesil: '#22c55e', mor: '#a855f7', sari: '#facc15' };
+const GOOD = '#22c55e';
+const FONT = 'Poppins';
+
+function wrap(text, max) {   // kelimeleri satırlara böl (en fazla 3 satır)
+  const ws = String(text || '').split(/\s+/).filter(Boolean), out = [''];
+  for (const w of ws) { const c = out[out.length - 1]; if (c && (c + ' ' + w).length > max) { if (out.length === 3) { out[2] += ' ' + w; continue; } out.push(w); } else out[out.length - 1] = c ? c + ' ' + w : w; }
+  return out.filter(Boolean);
+}
+// *yıldızlı* kelimeleri vurgu rengiyle yazan tspan'lar
+const rich = (s, A, base = '#fff') => String(s || '').split(/(\*[^*]+\*)/).filter(Boolean).map(p => /^\*.*\*$/.test(p) ? `<tspan fill="${A}">${esc(p.slice(1, -1))}</tspan>` : `<tspan fill="${base}">${esc(p)}</tspan>`).join('');
+const text = (x, y, s, size, o = {}) => `<text x="${f(x)}" y="${f(y)}" text-anchor="${o.anchor || 'middle'}" font-family="${FONT}" font-weight="${o.w || 800}" font-size="${size}"${o.ls ? ` letter-spacing="${o.ls}"` : ''} fill="${o.fill || '#fff'}"${o.op != null ? ` opacity="${f(o.op)}"` : ''}>${o.raw ? s : esc(s)}</text>`;
+
+/* ---------- küçük çizim ikonları (emoji yazı tipine gerek yok) ---------- */
+function icon(name, x, y, s, A) {
+  const g = c => `<g transform="translate(${f(x)} ${f(y)}) scale(${(s / 100).toFixed(3)})">${c}</g>`;
+  switch (name) {
+    case 'play': return g(`<rect x="-50" y="-36" width="100" height="72" rx="20" fill="${A}"/><path d="M-14,-18 L22,0 L-14,18 Z" fill="#fff"/>`);
+    case 'para': return g(`<circle r="46" fill="#facc15"/><circle r="36" fill="none" stroke="#b58900" stroke-width="5"/><text y="20" text-anchor="middle" font-family="${FONT}" font-weight="800" font-size="56" fill="#7a5c00">₺</text>`);
+    case 'yuz_yok': return g(`<rect x="-50" y="-50" width="100" height="100" rx="18" fill="#2a2a30"/><circle cy="-12" r="20" fill="#5b5b66"/><path d="M-34,40 C-30,10 30,10 34,40 Z" fill="#5b5b66"/><text y="-2" text-anchor="middle" font-family="${FONT}" font-weight="800" font-size="34" fill="#fff">?</text>`);
+    case 'mikrofon': return g(`<rect x="-18" y="-50" width="36" height="62" rx="18" fill="#fff"/><path d="M-32,0 C-32,34 32,34 32,0" fill="none" stroke="#fff" stroke-width="8"/><rect x="-4" y="28" width="8" height="18" fill="#fff"/><rect x="-22" y="44" width="44" height="8" rx="4" fill="#fff"/>`);
+    case 'ekran': return g(`<rect x="-52" y="-40" width="104" height="70" rx="8" fill="none" stroke="#fff" stroke-width="8"/><path d="M-10,-18 L16,-5 L-10,8 Z" fill="${A}"/><rect x="-30" y="38" width="60" height="8" rx="4" fill="#fff"/>`);
+    case 'grafik': return g(`<rect x="-50" y="-44" width="100" height="88" rx="12" fill="#1c1c22"/><polyline points="-36,26 -14,4 4,14 34,-26" fill="none" stroke="${GOOD}" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>`);
+    case 'ampul': return g(`<circle cy="-10" r="34" fill="#facc15"/><rect x="-16" y="22" width="32" height="22" rx="5" fill="#bbb"/><path d="M-10,-6 L0,8 L10,-6" fill="none" stroke="#b58900" stroke-width="5"/>`);
+    case 'saat': return g(`<circle r="46" fill="none" stroke="#fff" stroke-width="8"/><path d="M0,-28 L0,0 L20,14" fill="none" stroke="${A}" stroke-width="8" stroke-linecap="round"/>`);
+    case 'kilit': return g(`<rect x="-36" y="-6" width="72" height="54" rx="10" fill="#fff"/><path d="M-22,-6 L-22,-26 C-22,-54 22,-54 22,-26 L22,-6" fill="none" stroke="#fff" stroke-width="9"/><circle cy="18" r="8" fill="${A}"/>`);
+    case 'hedef': return g(`<circle r="46" fill="#fff"/><circle r="32" fill="${A}"/><circle r="18" fill="#fff"/><circle r="7" fill="${A}"/>`);
+    case 'kalp': return g(`<path d="M0,40 C-60,0 -40,-46 0,-20 C40,-46 60,0 0,40 Z" fill="${A}"/>`);
+    case 'yildiz': return g(`<path d="M0,-48 L14,-14 L50,-14 L21,8 L32,44 L0,22 L-32,44 L-21,8 L-50,-14 L-14,-14 Z" fill="#facc15"/>`);
+    case 'kullanici': return g(`<circle cy="-16" r="24" fill="#fff"/><path d="M-42,44 C-38,6 38,6 42,44 Z" fill="#fff"/>`);
+    case 'arac': return g(`<path d="M-50,14 L-40,-14 C-36,-24 -28,-28 -18,-28 L20,-28 C30,-28 38,-22 42,-14 L52,14 L52,30 L-50,30 Z" fill="${A}"/><circle cx="-28" cy="32" r="13" fill="#fff"/><circle cx="30" cy="32" r="13" fill="#fff"/><rect x="-30" y="-20" width="56" height="18" rx="4" fill="#0b0b0e"/>`);
+    case 'anahtar': return g(`<rect x="-9" y="-30" width="18" height="80" rx="6" fill="#cfd4da"/><circle cy="-36" r="24" fill="#cfd4da"/><rect x="-9" y="-62" width="18" height="30" fill="#0b0b0e"/>`);
+    case 'tik': return g(`<circle r="46" fill="${GOOD}"/><path d="M-20,2 L-4,18 L24,-14" fill="none" stroke="#fff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>`);
+    case 'carpi': return g(`<circle r="46" fill="${A}"/><path d="M-18,-18 L18,18 M18,-18 L-18,18" stroke="#fff" stroke-width="10" stroke-linecap="round"/>`);
+    case 'soru': default: return g(`<circle r="46" fill="#2a2a30"/><text y="20" text-anchor="middle" font-family="${FONT}" font-weight="800" font-size="56" fill="#fff">?</text>`);
+  }
+}
+const ICONS = ['play', 'para', 'yuz_yok', 'mikrofon', 'ekran', 'grafik', 'ampul', 'saat', 'kilit', 'hedef', 'kalp', 'yildiz', 'kullanici', 'arac', 'anahtar', 'tik', 'carpi', 'soru'];
+
+/* ---------- arka plan: siyah, ince ızgara, yıldızlar, altta vurgu renginde ışıma ---------- */
+function backgroundSVG(A, t) {
+  let st = ''; let seed = 7; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let k = 0; k < 70; k++) { const x = r() * OW, y = r() * OH, s = 0.8 + r() * 2.2, ph = r() * 6.3; st += `<circle cx="${f(x)}" cy="${f(y)}" r="${f(s)}" fill="#fff" opacity="${(0.15 + 0.35 * (0.5 + 0.5 * Math.sin(t * 1.3 + ph))).toFixed(2)}"/>`; }
+  let grid = ''; for (let x = 0; x <= OW; x += 72) grid += `<line x1="${x}" y1="0" x2="${x}" y2="${OH}"/>`; for (let y = 0; y <= OH; y += 72) grid += `<line x1="0" y1="${y}" x2="${OW}" y2="${y}"/>`;
+  return `<defs><radialGradient id="glow" cx="50%" cy="100%" r="70%"><stop offset="0" stop-color="${A}" stop-opacity="0.34"/><stop offset="0.55" stop-color="${A}" stop-opacity="0.07"/><stop offset="1" stop-color="${A}" stop-opacity="0"/></radialGradient>
+    <radialGradient id="spot" cx="50%" cy="30%" r="55%"><stop offset="0" stop-color="#ffffff" stop-opacity="0.05"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/></radialGradient></defs>
+    <rect width="${OW}" height="${OH}" fill="#0a0a0d"/><rect width="${OW}" height="${OH}" fill="url(#spot)"/><g stroke="#ffffff" stroke-opacity="0.028" stroke-width="1">${grid}</g>${st}<rect width="${OW}" height="${OH}" fill="url(#glow)"/>`;
+}
+
+/* ---------- sahneler: u = sahne içi saniye, d = sahne süresi ---------- */
+const TOP = 230;   // içerik alanının başı (rozetin altı)
+function appear(u, delay, dur = 0.38) { const a = eo((u - delay) / dur); return { op: a, dy: (1 - a) * 40 }; }
+const G = (a, inner, extra = '') => `<g opacity="${f(a.op)}" transform="translate(0 ${f(a.dy)})${extra}">${inner}</g>`;
+
+function sceneSVG(s, u, d, A) {
+  const out = []; const late = k => Math.min(d * 0.7, k);
+  switch (s.type) {
+    case 'sayi': {   // büyük rakam: sayarak artar
+      if (s.top) out.push(G(appear(u, 0), text(540, TOP + 40, up(s.top), 42, { fill: '#9a9aa6', ls: 2 })));
+      const m = String(s.value || '').match(/^(\D*?)([\d.,]+)(.*)$/); const k = eo(u / 0.9);
+      let shown = s.value;
+      if (m) { const raw = m[2], n = +raw.replace(/\./g, '').replace(',', '.'); if (Number.isFinite(n)) { const dec = (raw.split(',')[1] || '').length; shown = m[1] + (n * k).toLocaleString('tr-TR', { minimumFractionDigits: dec, maximumFractionDigits: dec }) + m[3]; } }
+      const sz = String(s.value || '').length > 9 ? 120 : 150;
+      out.push(G(appear(u, 0.05, 0.3), text(540, TOP + 230, shown, sz, { fill: A, w: 800 })));
+      if (s.label) out.push(G(appear(u, 0.5), text(540, TOP + 300, up(s.label), 34, { fill: '#c9c9d2', w: 600, ls: 1 })));
+      break;
+    }
+    case 'baslik': {
+      if (s.ust) out.push(G(appear(u, 0), text(540, TOP + 120, up(s.ust), 46, { fill: '#9a9aa6', ls: 2 })));
+      const ls = wrap(up(s.ana), 15); const sz = ls.some(l => l.length > 12) ? 78 : 92;
+      ls.forEach((l, i) => out.push(G(appear(u, 0.25 + i * 0.12), text(540, TOP + 230 + i * (sz + 12), l, sz, { ls: 1 }))));
+      break;
+    }
+    case 'vurgu': {   // büyük cümle; *kelime* vurgu renginde
+      const ls = wrap(s.text, 17);
+      ls.forEach((l, i) => out.push(G(appear(u, 0.1 + i * 0.14), text(540, TOP + 200 + i * 92, rich(up(l), A), 78, { raw: true }))));
+      break;
+    }
+    case 'kart': {   // ürün / eğitim kartı
+      const a = appear(u, 0, 0.45), y0 = TOP + 40;
+      out.push(G(a, `<rect x="140" y="${y0}" width="800" height="330" rx="28" fill="#141419" stroke="${A}" stroke-width="4"/><rect x="140" y="${y0}" width="800" height="110" rx="28" fill="${A}" fill-opacity="0.16"/>${icon(s.icon || 'play', 540, y0 + 58, 90, A)}
+        ${text(540, y0 + 200, s.title || '', 56)}${s.sub ? text(540, y0 + 262, s.sub, 50, { fill: A }) : ''}${s.foot ? text(540, y0 + 308, up(s.foot), 22, { fill: '#9a9aa6', ls: 4, w: 600 }) : ''}`));
+      if (s.alt) out.push(G(appear(u, 0.5), text(540, y0 + 410, up(s.alt), 32, { fill: '#e6e6ee', w: 700 })));
+      break;
+    }
+    case 'adimlar': {   // numaralı adım çizgisi; sırayla yanar
+      const it = (s.items || []).slice(0, 6), n = it.length || 1, x0 = 140, x1 = 940, y = TOP + 330;
+      if (s.title) wrap(up(s.title), 18).forEach((l, i) => out.push(G(appear(u, 0), text(540, TOP + 110 + i * 82, l, 72))));
+      const act = s.active == null ? n : Math.max(0, Math.min(n, +s.active));
+      const prog = eo((u - 0.3) / Math.max(0.8, Math.min(d - 0.6, 0.45 * n)));
+      out.push(`<line x1="${x0}" y1="${y}" x2="${x1}" y2="${y}" stroke="#3a3a44" stroke-width="6"/><line x1="${x0}" y1="${y}" x2="${f(x0 + (x1 - x0) * prog * (act >= n ? 1 : Math.max(0, act - 0.5) / Math.max(1, n - 1)))}" y2="${y}" stroke="${A}" stroke-width="6"/>`);
+      it.forEach((lab, i) => {
+        const x = n === 1 ? 540 : x0 + (x1 - x0) * i / (n - 1), on = prog * n > i + 0.2 && i < act, done = on && (i < act - 1 || act >= n);
+        const a = appear(u, 0.2 + i * 0.12);
+        const last = s.final && i === n - 1;
+        out.push(G(a, `<circle cx="${f(x)}" cy="${y}" r="38" fill="${on ? (last ? '#facc15' : A) : '#16161b'}" stroke="${on ? '#fff' : '#555'}" stroke-width="4"/>`
+          + (done && s.check ? `<path d="M${f(x - 15)},${y} l11,12 l21,-24" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>` : text(x, y + 13, last ? String(s.final).slice(0, 3) : String(i + 1), 36, { fill: on && last ? '#3d2f00' : '#fff' }))
+          + wrap(lab, 10).slice(0, 2).map((l, k) => text(x, y + 84 + k * 30, l, 25, { w: 700, fill: on ? '#fff' : '#8a8a96' })).join('')));
+      });
+      break;
+    }
+    case 'madde': {   // "01" + soru başlığı + görsel
+      out.push(G(appear(u, 0, 0.3), text(540, TOP + 70, s.no || '01', 110, { fill: A })));
+      wrap(up(s.title), 21).slice(0, 2).forEach((l, i) => out.push(G(appear(u, 0.15 + i * 0.1), text(540, TOP + 160 + i * 72, l, 64))));
+      out.push(visualSVG(s, u, d, A, TOP + 230 + (wrap(up(s.title), 21).length > 1 ? 72 : 0)));
+      break;
+    }
+    case 'grafik': out.push(visualSVG({ ...s, visual: s.visual || 'trend' }, u, d, A, TOP + 60)); break;
+    case 'liste': {   // onay listesi: maddeler sırayla tiklenir
+      const it = (s.items || []).slice(0, 5), y0 = TOP + 40, gap = 112;
+      if (s.title) out.push(G(appear(u, 0), text(540, y0 + 40, up(s.title), 52)));
+      const off = s.title ? 90 : 0, step = Math.max(0.35, Math.min(0.9, (d - 1.2) / Math.max(1, it.length + 1)));
+      it.forEach((x, i) => {
+        const a = appear(u, 0.1 + i * 0.12), ck = eo((u - 0.5 - i * step) / 0.25);
+        out.push(G(a, `<rect x="120" y="${y0 + off + i * gap}" width="840" height="88" rx="18" fill="#16161c" stroke="#2c2c35" stroke-width="2"/>${text(160, y0 + off + i * gap + 56, `${String(i + 1).padStart(2, '0')}  ${x}`, 36, { anchor: 'start', w: 700 })}
+          <g transform="translate(895 ${y0 + off + i * gap + 44}) scale(${f(Math.max(0.01, back(ck)))})"><circle r="30" fill="${GOOD}"/><path d="M-13,1 l9,10 l18,-20" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></g>`));
+      });
+      if (s.sonuc) { const t0 = 0.5 + it.length * step; const a = eo((u - t0) / 0.35); out.push(`<g opacity="${f(a)}" transform="translate(540 ${y0 + off + it.length * gap + 120}) scale(${f(0.6 + 0.4 * back(a))})">${text(0, 0, up(s.sonuc), 96, { fill: s.sonuc_renk === 'vurgu' ? A : GOOD })}</g>`); }
+      break;
+    }
+    case 'ikonlar': out.push(visualSVG({ ...s, visual: 'ikonlar' }, u, d, A, TOP + 40, true)); break;
+    case 'cta': {   // yoruma yaz + kelime + bağlantı
+      out.push(G(appear(u, 0), text(540, TOP + 70, up(s.ust || 'YORUMA YAZ'), 70)));
+      const w = up(s.kelime || ''), typed = w.slice(0, Math.ceil(w.length * eo((u - 0.35) / 0.6)));
+      out.push(G(appear(u, 0.2), `<rect x="140" y="${TOP + 120}" width="800" height="150" rx="24" fill="#16161c" stroke="#2c2c35" stroke-width="3"/><circle cx="215" cy="${TOP + 195}" r="22" fill="#555"/>${text(265, TOP + 218, typed, 72, { anchor: 'start', fill: A })}<rect x="${f(270 + typed.length * 46)}" y="${TOP + 160}" width="5" height="72" fill="#fff" opacity="${Math.sin(u * 9) > 0 ? 1 : 0}"/>`));
+      if (s.alt) out.push(G(appear(u, 0.9), `<rect x="190" y="${TOP + 330}" width="700" height="92" rx="20" fill="none" stroke="${A}" stroke-width="4"/>${icon('kalp', 255, TOP + 376, 40, A)}${text(300, TOP + 388, s.alt, 34, { anchor: 'start', w: 700 })}`));
+      const ar = eo((u - 1.3) / 0.3), bob = Math.sin(u * 6) * 10;
+      if (s.son) out.push(`<g opacity="${f(ar)}"><path d="M540,${f(TOP + 450 + bob)} l0,60 M515,${f(TOP + 490 + bob)} l25,25 l25,-25" fill="none" stroke="${A}" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></g>`, G(appear(u, 1.5), text(540, TOP + 620, up(s.son), 66, { fill: A })));
+      break;
+    }
+  }
+  return out.join('');
+}
+// "madde"/"grafik" sahnelerinin görseli
+function visualSVG(s, u, d, A, y0, big) {
+  const v = s.visual || 'yok';
+  if (v === 'izgara') {   // 10x10 kutu; ilk "value" kadarı dolar
+    const N = Math.max(1, Math.min(100, Math.round(+s.value || 10))), fill = Math.floor(N * eo((u - 0.3) / Math.min(1.6, d * 0.5)));
+    let g = ''; for (let k = 0; k < 100; k++) { const x = 290 + (k % 10) * 52, y = y0 + 10 + Math.floor(k / 10) * 36; g += k < fill ? `<rect x="${x}" y="${y}" width="42" height="28" rx="6" fill="${A}"/><path d="M${x + 17},${y + 7} l11,7 l-11,7 z" fill="#fff"/>` : `<rect x="${x}" y="${y}" width="42" height="28" rx="6" fill="#1d1d24" stroke="#2c2c35"/>`; }
+    return g + text(540, y0 + 410, `${fill}/100`, 40);
+  }
+  if (v === 'trend' || v === 'trend_up' || v === 'trend_down' || v === 'carpi') {
+    const it = (s.items && s.items.length ? s.items : [{ label: 'KANAL 1', trend: v === 'trend_down' ? 'down' : 'up' }, { label: 'KANAL 2', trend: v === 'trend_down' ? 'down' : 'up' }]).slice(0, 2);
+    let g = ''; const pr = eo((u - 0.2) / 1.0);
+    it.forEach((x, i) => {
+      const cx = it.length === 1 ? 540 : 300 + i * 480, y = y0 + 20, upT = x.trend !== 'down' && x.trend !== 'flat';
+      const pts = upT ? [[0, 80], [40, 66], [80, 72], [120, 44], [160, 52], [200, 20], [240, 6]] : x.trend === 'flat' ? [[0, 50], [40, 56], [80, 48], [120, 54], [160, 50], [200, 52], [240, 50]] : [[0, 10], [40, 22], [80, 18], [120, 46], [160, 40], [200, 66], [240, 80]];
+      const L = 300; const a = appear(u, 0.1 + i * 0.15);
+      g += G(a, `<rect x="${cx - 190}" y="${y}" width="380" height="200" rx="18" fill="#141419" stroke="#2c2c35" stroke-width="2"/>${text(cx - 165, y + 40, up(x.label || ''), 22, { anchor: 'start', w: 700, fill: '#9a9aa6' })}
+        <polyline points="${pts.map(p => `${cx - 130 + p[0]},${y + 70 + p[1]}`).join(' ')}" fill="none" stroke="${upT ? '#38bdf8' : x.trend === 'flat' ? '#9a9aa6' : A}" stroke-width="6" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="${L}" stroke-dashoffset="${f(L * (1 - pr))}"/>
+        <g transform="translate(${cx + 150} ${y + 28}) scale(${f(Math.max(0.01, back((u - 1 - i * 0.15) / 0.3)))})"><circle r="24" fill="${upT ? GOOD : x.trend === 'flat' ? '#666' : A}"/><path d="${upT ? 'M0,-11 L11,3 M0,-11 L-11,3 M0,-11 L0,12' : x.trend === 'flat' ? 'M-12,0 L12,0' : 'M0,11 L11,-3 M0,11 L-11,-3 M0,11 L0,-12'}" stroke="#fff" stroke-width="5" stroke-linecap="round"/></g>`);
+    });
+    if (v === 'carpi' || s.verdict) {   // "talep yok" kartı: büyük X
+      const a = eo((u - 1.1) / 0.3);
+      g += `<g opacity="${f(a)}" transform="translate(540 ${y0 + 360}) scale(${f(0.5 + 0.5 * back(a))})"><rect x="-200" y="-110" width="400" height="220" rx="20" fill="#141419" stroke="#2c2c35" stroke-width="2"/>${text(-175, -72, up(s.verdict || 'TALEP YOK'), 22, { anchor: 'start', w: 700, fill: '#9a9aa6' })}<path d="M-60,-40 L60,70 M60,-40 L-60,70" stroke="${A}" stroke-width="18" stroke-linecap="round"/></g>`;
+    }
+    return g;
+  }
+  if (v === 'ikonlar') {
+    const it = (s.items || []).slice(0, 3); let g = '';
+    if (big && s.title) g += G(appear(u, 0), text(540, y0 + 40, up(s.title), 58));
+    const yy = y0 + (big && s.title ? 110 : 20);
+    it.forEach((x, i) => { const cx = it.length === 1 ? 540 : 230 + i * (620 / Math.max(1, it.length - 1)); const a = appear(u, 0.25 + i * 0.25);
+      g += G(a, `<rect x="${cx - 130}" y="${yy}" width="260" height="250" rx="22" fill="#141419" stroke="${i === it.length - 1 && s.son_vurgu ? A : '#2c2c35'}" stroke-width="3"/>${icon(x.icon || 'soru', cx, yy + 105, 100, A)}${text(cx, yy + 215, up(x.label || ''), 28, { w: 700 })}`); });
+    return g;
+  }
+  if (v === 'tik' || v === 'carpi_tek') { const a = eo((u - 0.3) / 0.3); return `<g transform="translate(540 ${y0 + 160}) scale(${f(Math.max(0.01, back(a)) * 2)})">${icon(v === 'tik' ? 'tik' : 'carpi', 0, 0, 100, A)}</g>`; }
+  if (v && v.startsWith('ikon:')) { const a = eo((u - 0.2) / 0.3); return `<g transform="translate(540 ${y0 + 170}) scale(${f(Math.max(0.01, back(a)) * 2.2)})">${icon(v.slice(5), 0, 0, 100, A)}</g>`; }
+  return '';
+}
+
+/* ---------- hazırlık ve kare ---------- */
+export function motionPrepare(m) {
+  const mo = m.motion, total = m.sec;
+  const sc = mo.scenes.slice().sort((a, b) => a.t0 - b.t0); sc[0].t0 = 0; sc.forEach((s, k) => { s.t1 = k + 1 < sc.length ? sc[k + 1].t0 : total; });
+  // altyazı grupları: sahne içinde en fazla 6 kelime; o sahnenin vurgu kelimeleri renkli
+  const norm = w => String(w).toLocaleLowerCase('tr').replace(/[^\p{L}\p{N}]/gu, '');
+  const groups = [];
+  m.timeline.forEach((l, li) => {
+    const emph = new Set(((sc.find(s => s.line === li) || {}).emph || []).flatMap(e => String(e).split(/\s+/)).map(norm).filter(Boolean));
+    let cur = [];
+    (l.w || []).forEach((w, j) => { cur.push([w[0], w[1], w[2], emph.has(norm(w[0]))]); const nx = l.w[j + 1];
+      if (!nx || cur.length >= 6 || cur.map(x => x[0]).join(' ').length > 30 || (/[.!?…,;:]$/.test(w[0]) && cur.length >= 3)) { groups.push({ t0: cur[0][1], t1: cur[cur.length - 1][2], words: cur }); cur = []; } });
+  });
+  // avatarın enerjisi (konuşurken jest büyür)
+  const N = Math.ceil(total * FPS) + 2, e = new Float32Array(N);
+  for (const l of m.timeline) for (const c of l.cues || []) { const OPEN = { X: 0, A: 0.1, B: 0.45, C: 0.7, D: 1, E: 0.6, F: 0.35, G: 0.4, H: 0.55 }; for (let i = Math.max(0, Math.floor((l.cue0 + c.start) * FPS)); i < Math.min(N, Math.ceil((l.cue0 + c.end) * FPS)); i++) e[i] = Math.max(e[i], OPEN[c.value] || 0); }
+  const smooth = new Float32Array(N); let v = 0; for (let i = 0; i < N; i++) { v += (e[i] - v) * 0.1; smooth[i] = v; }
+  const blinks = []; { let t = 0.8; let seed = 3; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647; while (t < total) { blinks.push(t); t += 2.2 + r() * 2.8; } }
+  return { scenes: sc, groups, smooth, blinks, N, A: THEMES[mo.theme] || (/^#[0-9a-f]{6}$/i.test(mo.theme || '') ? mo.theme : THEMES.kirmizi) };
+}
+
+function avatarSVG(m, P, s, t) {
+  const h = m.hosts[0]; if (!h || m.motion.avatar === false) return '';
+  const u = t - s.t0, side = s.side === 'sol' ? 'sol' : 'sag', x = side === 'sol' ? 210 : 870, dir = side === 'sol' ? 1 : -1;
+  const fr = Math.min(P.N - 1, Math.floor(t * FPS)), g = P.smooth[fr];
+  let mouth = 'X'; const l = m.timeline.find(x => t >= x.t0 - 0.02 && t <= x.t1 + 0.05);
+  if (l) { const uu = t - l.cue0; const c = (l.cues || []).find(c => uu >= c.start && uu < c.end); mouth = c ? c.value : 'X'; }
+  let blink = 0; for (const b of P.blinks) if (t >= b && t < b + 0.14) blink = Math.sin(Math.PI * (t - b) / 0.14);
+  const gesture = s.gesture || 'isaret', arms = K.gestureArms(gesture, t, dir, null) || {};
+  const st = { mouth, blink, look: [dir * 0.6, 0.05], tilt: 3 * Math.sin(t * 1.3) + 4 * g * Math.sin(t * 2.6), nod: 3 * Math.sin(t * 2.1), brow: 0.15 + 0.5 * g, breath: 0.5 + 0.5 * Math.sin(t * 1.6), expr: s.expr || 'mutlu', t, ...arms };
+  const pop = back(u / 0.35), sc = 0.84 * (0.92 + 0.08 * pop), bob = Math.sin(t * 2.2) * 6;
+  return `<g transform="translate(${x} ${f(1650 + bob)}) scale(${f(sc)})">${K.svg(h.spec, st, dir, { headUrl: h.headData, uid: 'av' })}</g>`;
+}
+
+export function motionFrame(m, P, t) {
+  const A = P.A, mo = m.motion;
+  let s = P.scenes[0]; for (const x of P.scenes) if (x.t0 <= t + 1e-6) s = x;
+  const u = t - s.t0, d = s.t1 - s.t0, outA = 1 - eo((u - (d - 0.18)) / 0.18);
+  let o = backgroundSVG(A, t);
+  // üst satır: seri rozeti (GÜN N + seri adı) ve kanal adı
+  if (mo.day || mo.series) { const lab = mo.day ? `GÜN ${mo.day}` : ''; const w = lab.length * 19 + 34;
+    o += (lab ? `<rect x="44" y="56" width="${w}" height="50" rx="12" fill="${A}"/>${text(44 + w / 2, 92, lab, 28)}` : '') + (mo.series ? text(lab ? 44 + w + 16 : 44, 90, mo.series, 26, { anchor: 'start', w: 500, fill: '#d6d6de' }) : ''); }
+  if (mo.handle) o += text(OW - 44, 90, mo.handle, 26, { anchor: 'end', w: 600, fill: '#9a9aa6' });
+  o += `<g opacity="${f(outA)}">${sceneSVG(s, u, d, A)}</g>`;
+  o += avatarSVG(m, P, s, t);
+  // altyazı (alt orta, iki satır; vurgu kelimeleri renkli)
+  if (m.captions !== false) {
+    const g = P.groups.find(g => t >= g.t0 - 0.08 && t <= g.t1 + 0.3);
+    if (g) {
+      const lines = [[]]; let len = 0; for (const w of g.words) { if (len && len + w[0].length > 22) { lines.push([]); len = 0; } lines[lines.length - 1].push(w); len += w[0].length + 1; }
+      const pop = eo((t - g.t0 + 0.08) / 0.12), y = 1745 - (lines.length - 1) * 31;
+      o += `<g transform="translate(540 ${y}) scale(${f(0.9 + 0.1 * pop)}) translate(-540 ${-y})">` + lines.map((ln, k) => `<text xml:space="preserve" x="540" y="${y + k * 62}" text-anchor="middle" font-family="${FONT}" font-weight="800" font-size="52" stroke="#0a0a0d" stroke-width="10" stroke-linejoin="round" paint-order="stroke">${ln.map((w, j) => `<tspan fill="${w[3] ? A : '#ffffff'}">${esc(w[0])}${j < ln.length - 1 ? ' ' : ''}</tspan>`).join('')}</text>`).join('') + '</g>';
+    }
+  }
+  const fade = t < 0.25 ? 1 - t / 0.25 : t > m.sec - 0.5 ? Math.min(1, (t - (m.sec - 0.5)) / 0.5) : 0;
+  if (fade > 0) o += `<rect width="${OW}" height="${OH}" fill="#000" opacity="${f(fade)}"/>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${OW}" height="${OH}" viewBox="0 0 ${OW} ${OH}">${o}</svg>`;
+}
+export const MOTION = { ICONS, THEMES, TYPES: ['sayi', 'baslik', 'vurgu', 'kart', 'adimlar', 'madde', 'grafik', 'liste', 'ikonlar', 'cta'], VISUALS: ['izgara', 'trend_up', 'trend_down', 'carpi', 'ikonlar', 'tik', 'ikon:<ad>'] };

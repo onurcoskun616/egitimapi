@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { motionPrepare, motionFrame } from './motion.mjs';   // YouTube Stüdyosu: hareketli yazı + avatar
 const require = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const K = require(path.join(HERE, '..', '..', 'public', 'kukla-char.js'));
@@ -70,6 +71,7 @@ const OPEN = { A: 0, B: 0.35, C: 0.75, D: 1, E: 0.7, F: 0.4, G: 0.4, H: 0.6, X: 
 function rng(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
 
 function prepare(m) {
+  if (m.motion) return motionPrepare(m);
   if (m.story) return storyPrepare(m);
   const hosts = m.hosts; const L = layout(hosts.length, !!m.Y);
   const total = m.sec;
@@ -316,6 +318,7 @@ function bgAt(BGL, t, cut) {   // sahneye göre arka plan; geçişte 0,6 sn çap
   return a < 1 ? `${BGL[k - 1].svg}<g opacity="${a.toFixed(3)}">${BGL[k].svg}</g>` : BGL[k].svg;
 }
 function frameSVG(m, P, BGL, i) {
+  if (m.motion) return motionFrame(m, P, i / FPS);
   const t = i / FPS; const bgSVG = bgAt(BGL, t, !!m.story);
   const [vx, vy, vw, vh] = camera(m, P, t);
   const sx = OW / vw;
@@ -360,7 +363,12 @@ export async function render(m, work, onProg = () => {}) {
   const t0 = Date.now();
   VERT = m.format === 'dikey'; OW = VERT ? 1080 : W; OH = VERT ? 1920 : H;
   if (VERT && m.yorum) { console.log('Dikey videoda video yorumu ekranı yok; yorum parçaları atlandı'); m.yorum = null; }
-  await fetchTo(m.audio_url, path.join(work, 'ses.mp3'));
+  if (Array.isArray(m.audio_clips) && m.audio_clips.length) {   // sahne sahne seslendirme: her parça kendi zamanına yerleştirilir
+    const ins = [], flt = [];
+    for (const [k, c] of m.audio_clips.entries()) { const fl = path.join(work, `parca-${k}.mp3`); await fetchTo(c.url, fl); ins.push('-i', fl); flt.push(`[${k}:a]aresample=44100,aformat=channel_layouts=mono,adelay=${Math.round(c.t0 * 1000)}:all=1[a${k}]`); }
+    const n = m.audio_clips.length;
+    await run(FFMPEG, ['-v', 'error', '-y', ...ins, '-filter_complex', flt.join(';') + ';' + m.audio_clips.map((_, k) => `[a${k}]`).join('') + `amix=inputs=${n}:normalize=0:dropout_transition=0,apad=whole_dur=${m.sec.toFixed(2)}[out]`, '-map', '[out]', '-t', m.sec.toFixed(2), '-c:a', 'libmp3lame', '-b:a', '160k', path.join(work, 'ses.mp3')]);
+  } else await fetchTo(m.audio_url, path.join(work, 'ses.mp3'));
   for (const [k, h] of m.hosts.entries()) if (h.head_url) {   // gerçek fotoğraf kafa: bir kez indirilip gömülür
     try { const f_ = path.join(work, `kafa-${k}.png`); await fetchTo(h.head_url, f_); h.headData = `kafa-${k}.png`; }   // göreli yol: SVG aynı klasörden okunur
     catch (e) { console.error('Kafa görseli alınamadı:', e.message); }
@@ -413,7 +421,7 @@ export async function render(m, work, onProg = () => {}) {
   }));
   await flush(); if (!ffClosed) ff.stdin.end(); await ffDone;
   const cover = path.join(work, 'kapak.jpg');
-  const best = m.story ? ((P.shots.find(s => s.shot === 'yakin' && s.t0 > 1) || P.shots[Math.min(1, P.shots.length - 1)]).t0 + 0.8) : (P.shots.find(s => s.kind === 'close') || { t: Math.min(3, m.sec / 2) }).t + 1.2;
+  const best = m.motion ? ((m.motion.scenes[1] || m.motion.scenes[0]).t0 + 1.0) : m.story ? ((P.shots.find(s => s.shot === 'yakin' && s.t0 > 1) || P.shots[Math.min(1, P.shots.length - 1)]).t0 + 0.8) : (P.shots.find(s => s.kind === 'close') || { t: Math.min(3, m.sec / 2) }).t + 1.2;
   await run(FFMPEG, ['-v', 'error', '-y', '-ss', Math.min(m.sec - 0.5, best).toFixed(2), '-i', video, '-frames:v', '1', '-q:v', '3', cover]);
   console.log(`Bitti: ${((Date.now() - t0) / 1000).toFixed(0)} sn`);
   return { video, cover };
