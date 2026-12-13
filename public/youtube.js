@@ -14,6 +14,8 @@ async function api(p, opts = {}) {
 }
 function toast(m, bad) { const t = $('#toast'); t.textContent = m; t.className = 'toast' + (bad ? ' bad' : ''); t.hidden = false; clearTimeout(t._t); t._t = setTimeout(() => t.hidden = true, bad ? 7000 : 3000); }
 window.addEventListener('hashchange', render);
+const LANGS = { tr: '🇹🇷 Türkçe (Türkiye)', en: '🌍 İngilizce (küresel)', es: '🇪🇸 İspanyolca (İspanya + Latin Amerika)', pt: '🇧🇷 Portekizce (Brezilya + Portekiz)', de: '🇩🇪 Almanca', fr: '🇫🇷 Fransızca' };
+const DAYW = { tr: 'GÜN', en: 'DAY', es: 'DÍA', pt: 'DIA', de: 'TAG', fr: 'JOUR' };
 const THEMES = { kirmizi: ['Kırmızı', '#ff2d2d'], turuncu: ['Turuncu', '#ff8a1f'], mavi: ['Mavi', '#2d8cff'], yesil: ['Yeşil', '#22c55e'], mor: ['Mor', '#a855f7'], sari: ['Sarı', '#facc15'] };
 const TYPES = { sayi: 'Büyük rakam', baslik: 'Başlık', vurgu: 'Vurgulu cümle', kart: 'Kart', adimlar: 'Adımlar', madde: 'Numaralı madde', grafik: 'Mini grafik', liste: 'Onay listesi', ikonlar: 'İkon kartları', cta: 'Kapanış çağrısı' };
 const GEST = { isaret: 'İşaret eder', el_salla: 'El sallar', eller_belde: 'Eller belde', dusunme: 'Düşünür', el_agizda: 'Eli ağzında', omuz_silk: 'Omuz silker', sevinc: 'Sevinir', yumruk: 'Yumruk', tutma: 'Gösterir', yok: 'Jest yok' };
@@ -54,6 +56,7 @@ function channelForm(d, hosts, name) {
   return `<label>Kanal adı</label><input id="c_name" value="${esc(name || '')}" placeholder="Örn: Usta Ne Der?">
     <label>Niş / konu</label><textarea id="c_nis" rows="2" placeholder="Örn: Otomobil bakımı ve arızaları — sürücülerin parasını kurtaran kısa ipuçları">${esc(d.nis)}</textarea>
     <div class="two" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px">
+      <div><label>Kanalın dili ve pazarı</label><select id="c_lang">${Object.entries(LANGS).map(([k, n]) => `<option value="${k}" ${(d.lang || 'tr') === k ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
       <div><label>Hedef izleyici</label><input id="c_aud" value="${esc(d.audience)}" placeholder="Örn: 25–45 yaş araç sahipleri"></div>
       <div><label>Seri adı (GÜN N rozeti)</label><input id="c_series" value="${esc(d.series)}" placeholder="Örn: 30 günde araba ustası"></div>
       <div><label>Kanal @kullanıcı adı (videoda köşede)</label><input id="c_handle" value="${esc(d.handle)}" placeholder="@kanaladi"></div>
@@ -67,9 +70,10 @@ function channelForm(d, hosts, name) {
     </div>
     <label>Kendi bilgilerin ve rakamların (isteğe bağlı)</label><textarea id="c_facts" rows="3" placeholder="Videolarda kesin bilgi olarak geçebilecek, size ait gerçek bilgiler: deneyim, ürün, kazanç, fiyat… Burada yazmayan rakamı Claude uydurmaz.">${esc(d.facts)}</textarea>
     <label>Notlar</label><textarea id="c_notes" rows="2" placeholder="Üslup, yasak konular, sık kullanılacak ifadeler…">${esc(d.notes)}</textarea>
+    <p class="help">Dil seçildiğinde Claude senaryoyu, başlığı, açıklamayı ve ekran yazılarını o dilde yazar; ElevenLabs o dilde okur; rakip kanallar ve talep o dilin pazarında araştırılır. Avatarın sesi o dili iyi konuşan bir ElevenLabs sesi olmalı (Podcast → Sunucular ya da aşağıdaki ses kimliği). Niş raporunun açıklamaları ve bu panel Türkçe kalır.</p>
     <label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="c_avatar" style="width:auto" ${d.avatar === false ? '' : 'checked'}> Videoda konuşan avatar görünsün</label>`;
 }
-const formData = () => ({ name: $('#c_name').value, data: { nis: $('#c_nis').value, audience: $('#c_aud').value, series: $('#c_series').value, handle: $('#c_handle').value, yt_channel: $('#c_yt').value, host: +$('#c_host').value, theme: $('#c_theme').value, cta_word: $('#c_cta').value, cta_text: $('#c_ctat').value, seconds: +$('#c_sec').value, voice_id: $('#c_voice').value, facts: $('#c_facts').value, notes: $('#c_notes').value, avatar: $('#c_avatar').checked } });
+const formData = () => ({ name: $('#c_name').value, data: { lang: $('#c_lang').value, nis: $('#c_nis').value, audience: $('#c_aud').value, series: $('#c_series').value, handle: $('#c_handle').value, yt_channel: $('#c_yt').value, host: +$('#c_host').value, theme: $('#c_theme').value, cta_word: $('#c_cta').value, cta_text: $('#c_ctat').value, seconds: +$('#c_sec').value, voice_id: $('#c_voice').value, facts: $('#c_facts').value, notes: $('#c_notes').value, avatar: $('#c_avatar').checked } });
 async function newView() {
   const meta = await api('/meta');
   app.innerHTML = `<h1>Yeni kanal</h1><div class="card">${channelForm({}, meta.hosts, '')}
@@ -90,7 +94,7 @@ async function channelView(id, tab) {
   let body = '';
   if (tab === 'bolumler') body = episodesTab(ch); else if (tab === 'plan') body = planTab(ch); else if (tab === 'istatistik') body = statsTab(ch); else body = `<div class="card">${channelForm(d, ch.hosts, ch.name)}<div class="row tight" style="margin-top:14px"><button class="gold" id="csave">Kaydet</button></div></div>
     <details class="card" style="margin-top:14px"><summary class="small">Kanalı sil</summary><p class="small">Kanal, tüm bölümleri, ses ve video dosyalarıyla kalıcı olarak silinir; geri alınamaz. Onaylamak için kanal adını aynen yazın.</p><input id="cdelname" placeholder="${esc(ch.name)}"><button class="danger small" id="cdel" style="margin-top:8px">Kalıcı olarak sil</button></details>`;
-  app.innerHTML = `<div class="row" style="align-items:flex-end"><div><a class="small mute" href="#/">← Kanallar</a><h1 style="margin:4px 0">${esc(ch.name)}</h1><p class="mute" style="margin:0">${esc(d.nis || '')}</p></div></div>
+  app.innerHTML = `<div class="row" style="align-items:flex-end"><div><a class="small mute" href="#/">← Kanallar</a><h1 style="margin:4px 0">${esc(ch.name)}</h1><p class="mute" style="margin:0">${esc(d.nis || '')}${d.lang && d.lang !== 'tr' ? ` · ${LANGS[d.lang] || d.lang}` : ''}</p></div></div>
     ${working ? `<div class="card" style="margin:12px 0"><div class="spin" style="display:inline-block;width:16px;height:16px;vertical-align:middle"></div> <span class="small">${esc(ch.progress || 'Çalışıyor…')}</span></div>` : ''}
     ${ch.status === 'error' ? `<div class="card err" style="margin:12px 0">${esc(ch.error)}</div>` : ''}
     <div class="tabs">${T.map(([k, n]) => `<a href="#/k/${id}/${k}" class="${k === tab ? 'on' : ''}">${n}</a>`).join('')}</div>${body}`;
@@ -99,7 +103,7 @@ async function channelView(id, tab) {
 }
 function episodesTab(ch) {
   const d = ch.data || {}, ideas = (ch.plan && ch.plan.fikirler) || [];
-  return `<div class="card" style="margin-bottom:14px"><h3 style="margin-top:0">${d.series ? `<span class="day">GÜN ${ch.next_day}</span> ${esc(d.series)}` : 'Yeni bölüm'}</h3>
+  return `<div class="card" style="margin-bottom:14px"><h3 style="margin-top:0">${d.series ? `<span class="day">${DAYW[d.lang] || 'GÜN'} ${ch.next_day}</span> ${esc(d.series)}` : 'Yeni bölüm'}</h3>
       <label>Bölüm konusu</label><textarea id="e_topic" rows="2" placeholder="Örn: Lastik basıncını yanlış ölçmenin 3 bedeli"></textarea>
       <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px">
         <div><label>Açılış önerin (isteğe bağlı)</label><input id="e_hook" placeholder="İlk cümle; Claude güçlendirir"></div>
@@ -110,7 +114,7 @@ function episodesTab(ch) {
       <div class="row tight" style="margin-top:10px"><button class="gold" id="e_go">Claude senaryoyu yazsın</button></div>
       ${ideas.length ? `<details style="margin-top:12px"><summary class="small">💡 Niş planındaki fikirlerden seç (${ideas.length})</summary>${ideas.map((x, i) => `<div class="idea"><div><b>${esc(x.baslik)}</b><div class="small mute">"${esc(x.hook)}"${x.tur ? ' · ' + esc(x.tur) : ''}</div></div><button class="small" data-idea="${i}">Seç</button></div>`).join('')}</details>` : ''}
     </div>
-    ${ch.episodes.length ? ch.episodes.map(e => `<a class="ep" href="#/b/${e.id}">${e.cover ? `<img src="${esc(e.cover)}">` : '<div class="ph">🎬</div>'}<div><div>${e.day ? `<span class="day">GÜN ${e.day}</span> ` : ''}<b>${esc(e.title || e.topic)}</b></div>
+    ${ch.episodes.length ? ch.episodes.map(e => `<a class="ep" href="#/b/${e.id}">${e.cover ? `<img src="${esc(e.cover)}">` : '<div class="ph">🎬</div>'}<div><div>${e.day ? `<span class="day">${DAYW[d.lang] || 'GÜN'} ${e.day}</span> ` : ''}<b>${esc(e.title || e.topic)}</b></div>
       <div class="small mute" style="margin-top:4px">${e.status === 'working' ? `⏳ ${esc(e.progress || e.stage_name)}` : e.status === 'error' ? '⚠️ Hata: ' + esc((e.error || '').slice(0, 120)) : esc(e.stage_name)} · ${new Date(e.created_at).toLocaleDateString('tr-TR')}</div></div><span class="small mute">›</span></a>`).join('') : '<p class="mute">Henüz bölüm yok.</p>'}`;
 }
 function planTab(ch) {
@@ -202,7 +206,7 @@ async function episodeView(id) {
   const steps = [['script', 'Senaryo'], ['review', 'Onay'], ['voice', 'Ses'], ['render', 'Video'], ['done', 'Hazır']];
   const si = steps.findIndex(s => s[0] === ep.stage);
   app.innerHTML = `<a class="small mute" href="#/k/${ep.channel.id}/bolumler">← ${esc(ep.channel.name)}</a>
-    <h1 style="margin:4px 0">${d.series && ep.day ? `<span class="day">GÜN ${ep.day}</span> ` : ''}${esc(ep.title || ep.topic)}</h1>
+    <h1 style="margin:4px 0">${d.series && ep.day ? `<span class="day">${DAYW[d.lang] || 'GÜN'} ${ep.day}</span> ` : ''}${esc(ep.title || ep.topic)}</h1>
     <div class="row tight small mute" style="margin-bottom:10px">${steps.map((s, i) => `<span style="${i === si ? 'color:#fff;font-weight:700' : i < si ? 'color:#22c55e' : ''}">${i < si ? '✓ ' : ''}${s[1]}</span>`).join(' → ')}${ep.est_sec ? ` · ≈ ${ep.est_sec} sn` : ''}</div>
     ${working ? `<div class="card" style="margin-bottom:12px"><div class="spin" style="display:inline-block;width:16px;height:16px;vertical-align:middle"></div> <span class="small">${esc(ep.progress || ep.stage_name)}</span></div>` : ''}
     ${ep.status === 'error' ? `<div class="card err" style="margin-bottom:12px">${esc(ep.error)} <button class="small" id="retry">Tekrar dene</button></div>` : ''}

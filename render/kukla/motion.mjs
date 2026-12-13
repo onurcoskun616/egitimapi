@@ -11,7 +11,12 @@ const f = n => (Math.round(n * 10) / 10).toString();
 const clamp01 = x => Math.max(0, Math.min(1, x));
 const eo = x => 1 - Math.pow(1 - clamp01(x), 3);                       // yumuşak çıkış
 const back = x => { x = clamp01(x); const c = 1.7; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };   // hafif taşan giriş
-const up = s => String(s || '').toLocaleUpperCase('tr');
+// dil: büyük harf (Türkçe i/İ), sayı biçimi ve "GÜN N" rozeti dile göre
+const LOCALES = { tr: 'tr-TR', en: 'en-US', es: 'es-ES', pt: 'pt-BR', de: 'de-DE', fr: 'fr-FR' };
+const DAYW = { tr: 'GÜN', en: 'DAY', es: 'DÍA', pt: 'DIA', de: 'TAG', fr: 'JOUR' };
+const CTAW = { tr: 'YORUMA YAZ', en: 'COMMENT', es: 'COMENTA', pt: 'COMENTE', de: 'KOMMENTIERE', fr: 'COMMENTE' };
+let LANG = 'tr';
+const up = s => String(s || '').toLocaleUpperCase(LANG);
 const THEMES = { kirmizi: '#ff2d2d', turuncu: '#ff8a1f', mavi: '#2d8cff', yesil: '#22c55e', mor: '#a855f7', sari: '#facc15' };
 const GOOD = '#22c55e';
 const FONT = 'Poppins';
@@ -73,7 +78,7 @@ function sceneSVG(s, u, d, A) {
       if (s.top) out.push(G(appear(u, 0), text(540, TOP + 40, up(s.top), 42, { fill: '#9a9aa6', ls: 2 })));
       const m = String(s.value || '').match(/^(\D*?)([\d.,]+)(.*)$/); const k = eo(u / 0.9);
       let shown = s.value;
-      if (m) { const raw = m[2], n = +raw.replace(/\./g, '').replace(',', '.'); if (Number.isFinite(n)) { const dec = (raw.split(',')[1] || '').length; shown = m[1] + (n * k).toLocaleString('tr-TR', { minimumFractionDigits: dec, maximumFractionDigits: dec }) + m[3]; } }
+      if (m) { const D = LANG === 'en' ? '.' : ',', T = D === '.' ? ',' : '.', raw = m[2], n = +raw.split(T).join('').replace(D, '.'); if (Number.isFinite(n)) { const dec = (raw.split(D)[1] || '').length; shown = m[1] + (n * k).toLocaleString(LOCALES[LANG] || 'tr-TR', { minimumFractionDigits: dec, maximumFractionDigits: dec }) + m[3]; } }
       const sz = String(s.value || '').length > 9 ? 120 : 150;
       out.push(G(appear(u, 0.05, 0.3), text(540, TOP + 230, shown, sz, { fill: A, w: 800 })));
       if (s.label) out.push(G(appear(u, 0.5), text(540, TOP + 300, up(s.label), 34, { fill: '#c9c9d2', w: 600, ls: 1 })));
@@ -134,7 +139,7 @@ function sceneSVG(s, u, d, A) {
     }
     case 'ikonlar': out.push(visualSVG({ ...s, visual: 'ikonlar' }, u, d, A, TOP + 40, true)); break;
     case 'cta': {   // yoruma yaz + kelime + bağlantı
-      out.push(G(appear(u, 0), text(540, TOP + 70, up(s.ust || 'YORUMA YAZ'), 70)));
+      out.push(G(appear(u, 0), text(540, TOP + 70, up(s.ust || CTAW[LANG] || CTAW.tr), 70)));
       const w = up(s.kelime || ''), typed = w.slice(0, Math.ceil(w.length * eo((u - 0.35) / 0.6)));
       out.push(G(appear(u, 0.2), `<rect x="140" y="${TOP + 120}" width="800" height="150" rx="24" fill="#16161c" stroke="#2c2c35" stroke-width="3"/><circle cx="215" cy="${TOP + 195}" r="22" fill="#555"/>${text(265, TOP + 218, typed, 72, { anchor: 'start', fill: A })}<rect x="${f(270 + typed.length * 46)}" y="${TOP + 160}" width="5" height="72" fill="#fff" opacity="${Math.sin(u * 9) > 0 ? 1 : 0}"/>`));
       if (s.alt) out.push(G(appear(u, 0.9), `<rect x="190" y="${TOP + 330}" width="700" height="92" rx="20" fill="none" stroke="${A}" stroke-width="4"/>${icon('kalp', 255, TOP + 376, 40, A)}${text(300, TOP + 388, s.alt, 34, { anchor: 'start', w: 700 })}`));
@@ -185,10 +190,10 @@ function visualSVG(s, u, d, A, y0, big) {
 
 /* ---------- hazırlık ve kare ---------- */
 export function motionPrepare(m) {
-  const mo = m.motion, total = m.sec;
+  const mo = m.motion, total = m.sec; LANG = LOCALES[mo.lang] ? mo.lang : 'tr';
   const sc = mo.scenes.slice().sort((a, b) => a.t0 - b.t0); sc[0].t0 = 0; sc.forEach((s, k) => { s.t1 = k + 1 < sc.length ? sc[k + 1].t0 : total; });
   // altyazı grupları: sahne içinde en fazla 6 kelime; o sahnenin vurgu kelimeleri renkli
-  const norm = w => String(w).toLocaleLowerCase('tr').replace(/[^\p{L}\p{N}]/gu, '');
+  const norm = w => String(w).toLocaleLowerCase(LANG).replace(/[^\p{L}\p{N}]/gu, '');
   const groups = [];
   m.timeline.forEach((l, li) => {
     const emph = new Set(((sc.find(s => s.line === li) || {}).emph || []).flatMap(e => String(e).split(/\s+/)).map(norm).filter(Boolean));
@@ -223,7 +228,7 @@ export function motionFrame(m, P, t) {
   const u = t - s.t0, d = s.t1 - s.t0, outA = 1 - eo((u - (d - 0.18)) / 0.18);
   let o = backgroundSVG(A, t);
   // üst satır: seri rozeti (GÜN N + seri adı) ve kanal adı
-  if (mo.day || mo.series) { const lab = mo.day ? `GÜN ${mo.day}` : ''; const w = lab.length * 19 + 34;
+  if (mo.day || mo.series) { const lab = mo.day ? `${DAYW[LANG] || DAYW.tr} ${mo.day}` : ''; const w = lab.length * 19 + 34;
     o += (lab ? `<rect x="44" y="56" width="${w}" height="50" rx="12" fill="${A}"/>${text(44 + w / 2, 92, lab, 28)}` : '') + (mo.series ? text(lab ? 44 + w + 16 : 44, 90, mo.series, 26, { anchor: 'start', w: 500, fill: '#d6d6de' }) : ''); }
   if (mo.handle) o += text(OW - 44, 90, mo.handle, 26, { anchor: 'end', w: 600, fill: '#9a9aa6' });
   o += `<g opacity="${f(outA)}">${sceneSVG(s, u, d, A)}</g>`;
