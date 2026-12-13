@@ -165,7 +165,8 @@ function camera(m, P, t) {
 }
 
 /* ---------- hikâye anlatımı: her cümle ayrı çekim (mekân, karakterler, ifade, jest, nesne, çekim türü) ---------- */
-const norm = w => String(w).toLocaleLowerCase('tr').replace(/[^\p{L}\p{N}]/gu, '');
+let LANGR = 'tr';   // bölümün dili: büyük/küçük harf dönüşümü (Türkçe i/İ) buna göre
+const norm = w => String(w).toLocaleLowerCase(LANGR).replace(/[^\p{L}\p{N}]/gu, '');
 function storyPrepare(m) {
   const hosts = m.hosts, total = m.sec, N = Math.ceil(total * FPS) + 2;
   const shots = m.story.shots.slice().sort((a, b) => a.t0 - b.t0); shots[0].t0 = 0;
@@ -173,7 +174,7 @@ function storyPrepare(m) {
   const shotAt = t => { let s = shots[0]; for (const x of shots) if (x.t0 <= t + 1e-6) s = x; return s; };
   const blinks = hosts.map((_, i) => { const r = rng(17 + i * 31); const out = []; let t = 0.6 + r() * 1.5; while (t < total) { out.push(t); t += 2.3 + r() * 2.6; } return out; });
   const energy = hosts.map(() => new Float32Array(N));
-  for (const l of m.timeline) for (const c of l.cues || []) {
+  for (const l of m.timeline) if (!l.ic) for (const c of l.cues || []) {   // iç seste ağız oynamaz
     const a = l.cue0 + c.start, sp = shotAt(a).speaker; if (sp == null || !energy[sp]) continue;
     for (let i = Math.max(0, Math.floor(a * FPS)); i < Math.min(N, Math.ceil((l.cue0 + c.end) * FPS)); i++) energy[sp][i] = Math.max(energy[sp][i], OPEN[c.value] || 0);
   }
@@ -184,7 +185,7 @@ function storyPrepare(m) {
   const groups = []; let cur = [];
   words.forEach((w, j) => { cur.push(w); const nx = words[j + 1]; const chars = cur.map(x => x.w).join(' ').length;
     if (!nx || cur.length >= 7 || chars > (VERT ? 30 : 44) || (/[.!?…]$/.test(w.w) && cur.length >= 2) || nx.t0 - w.t1 > 0.6 || shotAt(nx.t0) !== shotAt(w.t0)) { groups.push({ words: cur.map(x => [x.w, x.t0, x.t1, x.e]), t0: cur[0].t0, t1: w.t1 }); cur = []; } });
-  return { shots, shotAt, blinks, smooth, groups, N };
+  return { shots, shotAt, blinks, smooth, groups, N, words };
 }
 function storyLayout(sh, t) {   // o çekimdeki karakterlerin yeri
   const n = Math.min(3, sh.chars.length);
@@ -200,7 +201,7 @@ function storyLayout(sh, t) {   // o çekimdeki karakterlerin yeri
 function storyState(m, P, sh, pos, t) {
   const i = pos.i, h = m.hosts[i], f = Math.min(P.N - 1, Math.floor(t * FPS)), g = P.smooth[i] ? P.smooth[i][f] : 0;
   let mouth = 'X';
-  if (sh.speaker === i) { const l = m.timeline.find(x => t >= x.t0 - 0.02 && t <= x.t1 + 0.05); if (l) { const u = t - l.cue0; const c = (l.cues || []).find(c => u >= c.start && u < c.end); mouth = c ? c.value : 'X'; } }
+  if (sh.speaker === i) { const l = m.timeline.find(x => t >= x.t0 - 0.02 && t <= x.t1 + 0.05); if (l && !l.ic) { const u = t - l.cue0; const c = (l.cues || []).find(c => u >= c.start && u < c.end); mouth = c ? c.value : 'X'; } }
   let blink = 0; for (const b of P.blinks[i]) if (t >= b && t < b + 0.14) blink = Math.sin(Math.PI * (t - b) / 0.14);
   const expr = (sh.expr && sh.expr[i]) || 'normal', prop = (sh.prop && sh.prop[i]) || h.prop || null, gesture = (sh.gesture && sh.gesture[i]) || 'yok';
   const others = storyLayout(sh, t).filter(p => p.i !== i), tgt = others.find(p => p.i === sh.speaker) || others[0];
@@ -241,6 +242,43 @@ function captionSVG(words, t, y, size, karaoke) {
   const lh = size * 1.18, y0 = y - (lines.length - 1) * lh;
   return lines.map((ln, k) => `<text xml:space="preserve" x="${OW / 2}" y="${(y0 + k * lh).toFixed(1)}" text-anchor="middle" font-family="Poppins" font-weight="800" font-size="${size}" stroke="#14121a" stroke-width="${Math.round(size * 0.2)}" stroke-linejoin="round" paint-order="stroke">`
     + ln.map((w, j) => `<tspan fill="${w[3] || (karaoke && t >= w[1] && t < w[2] + 0.05) ? '#f5c542' : '#ffffff'}">${esc(w[0])}${j < ln.length - 1 ? ' ' : ''}</tspan>`).join('') + '</text>').join('');
+}
+
+/* ---------- skeç: düşünce balonu ve konuşan etiketi ---------- */
+function bubbleIcon(b) {   // balonun içi: simge adı, kısa yazı ya da ? ! …
+  const L = 'stroke="#111" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"';
+  switch (b) {
+    case 'kalp': return `<path d="M0,38 C-60,0 -40,-44 0,-18 C40,-44 60,0 0,38 Z" fill="#e8413c" ${L}/>`;
+    case 'makas': return `<circle cx="-30" cy="22" r="16" fill="none" ${L} stroke="#e8413c"/><circle cx="-30" cy="-22" r="16" fill="none" ${L} stroke="#e8413c"/><path d="M-16,14 L48,-26 M-16,-14 L48,26" ${L}/>`;
+    case 'para': return `<circle r="38" fill="#f5c542" ${L}/><text y="20" text-anchor="middle" font-family="Poppins" font-weight="800" font-size="52" fill="#111">$</text>`;
+    case 'saat': return `<circle r="38" fill="#fff" ${L}/><path d="M0,-22 L0,0 L16,12" fill="none" ${L}/>`;
+    case 'ampul': return `<circle cy="-10" r="30" fill="#ffe066" ${L}/><rect x="-14" y="18" width="28" height="18" rx="4" fill="#bbb" ${L}/>`;
+    case 'kilit': return `<rect x="-30" y="-4" width="60" height="44" rx="8" fill="#f5c542" ${L}/><path d="M-18,-4 L-18,-20 C-18,-44 18,-44 18,-20 L18,-4" fill="none" ${L}/>`;
+    case 'yildiz': return `<path d="M0,-40 L12,-12 L42,-12 L18,6 L26,36 L0,18 L-26,36 L-18,6 L-42,-12 L-12,-12 Z" fill="#f5c542" ${L}/>`;
+    case 'kafatasi': return `<path d="M-32,8 C-36,-40 36,-40 32,8 L22,16 L22,32 L-22,32 L-22,16 Z" fill="#fff" ${L}/><circle cx="-12" cy="-4" r="8" fill="#111"/><circle cx="12" cy="-4" r="8" fill="#111"/>`;
+    case 'ates': return `<path d="M0,40 C-34,40 -36,8 -14,-14 C-12,4 -2,4 0,-40 C22,-14 34,4 30,16 C28,32 16,40 0,40 Z" fill="#ff7a1a" ${L}/>`;
+    case 'uyku': return `<text y="18" text-anchor="middle" font-family="Poppins" font-weight="800" font-size="56" fill="#4a6cf7">Zzz</text>`;
+    case 'yemek': return `<ellipse cy="14" rx="44" ry="16" fill="#fff" ${L}/><path d="M-26,8 C-26,-30 26,-30 26,8 Z" fill="#c8843a" ${L}/>`;
+    case 'ev': return `<path d="M-38,0 L0,-34 L38,0 L38,36 L-38,36 Z" fill="#fff" ${L}/><rect x="-10" y="12" width="20" height="24" fill="#c8843a"/>`;
+    case 'araba': return `<path d="M-44,14 L-34,-10 C-30,-18 -22,-22 -12,-22 L16,-22 C26,-22 32,-16 36,-10 L46,14 L46,26 L-44,26 Z" fill="#e8413c" ${L}/><circle cx="-24" cy="28" r="10" fill="#111"/><circle cx="26" cy="28" r="10" fill="#111"/>`;
+  }
+  const s = String(b || '…'), sz = s.length <= 1 ? 92 : s.length <= 3 ? 64 : s.length <= 5 ? 46 : 38;
+  return `<text y="${(sz * 0.35).toFixed(0)}" text-anchor="middle" font-family="Poppins" font-weight="800" font-size="${sz}" fill="${/^[?!.…]+$/.test(s) ? '#111' : '#1f9d55'}">${esc(s)}</text>`;
+}
+function thoughtBubble(hx, hy, sc, side, b, a, t, V) {   // başın üstünde bulut balon; a: belirme (0–1); V: kamera görüşü (balon kadrajda kalsın)
+  if (a <= 0) return '';
+  let k = sc * (0.6 + 0.4 * Math.min(1, a * 1.3)) * (1 + 0.02 * Math.sin(t * 3)), cx = hx + side * 150 * sc, cy = hy - 330 * sc;
+  if (V) { const [vx, vy, vw, vh] = V; k = Math.min(k, vw * 0.34 / 300); const rx = 160 * k, ry = 130 * k;
+    cx = Math.max(vx + rx + vw * 0.03, Math.min(vx + vw - rx - vw * 0.03, cx)); cy = Math.max(vy + ry + vh * 0.06, Math.min(vy + vh * 0.45, cy)); }
+  const C = [[-70, 6, 62], [0, -24, 74], [72, 4, 62], [-34, 44, 54], [36, 46, 54]];
+  const circ = (fill, extra) => C.map(([x, y, r]) => `<circle cx="${x}" cy="${y}" r="${r + extra}" fill="${fill}"/>`).join('');
+  return `<g opacity="${Math.min(1, a * 1.6).toFixed(2)}">`
+    + [[0.25, 30], [0.55, 18], [0.8, 11]].map(([u, r]) => `<circle cx="${(hx + (cx - hx) * u * 0.62).toFixed(1)}" cy="${(hy - 120 * sc + (cy - hy + 120 * sc) * u * 0.6).toFixed(1)}" r="${(r * sc).toFixed(1)}" fill="#fff" stroke="#111" stroke-width="${(6 * sc).toFixed(1)}"/>`).join('')
+    + `<g transform="translate(${cx.toFixed(1)} ${cy.toFixed(1)}) scale(${k.toFixed(3)})">${circ('#111', 7)}${circ('#fff', 0)}<g transform="translate(0 10)">${bubbleIcon(b)}</g></g></g>`;
+}
+function tagPill(tag, y, inner) {   // konuşan etiketi: "PATRON" / iç seste "PATRONUN İÇİ"
+  const T = String(tag).toLocaleUpperCase(LANGR), w = T.length * (VERT ? 19 : 15) + 40, h = VERT ? 48 : 38, fs = VERT ? 28 : 22;
+  return `<g transform="translate(${(OW / 2).toFixed(0)} ${y.toFixed(0)})"><rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" rx="${h / 2}" fill="${inner ? '#cdbbff' : '#ffd84d'}" stroke="#111" stroke-width="4"${inner ? ' stroke-dasharray="8 6"' : ''}/><text y="${(fs * 0.36).toFixed(0)}" text-anchor="middle" font-family="Poppins" font-weight="800" font-size="${fs}" fill="#1a1530">${esc(T)}</text></g>`;
 }
 
 /* ---------- video yorumu: stüdyo ekranı ---------- */
@@ -328,12 +366,27 @@ function frameSVG(m, P, BGL, i) {
     const sh = P.shotAt(t);
     for (const p of storyLayout(sh, t)) { const h = m.hosts[p.i]; if (!h) continue; const bob = p.walk != null ? -Math.abs(Math.sin(p.walk)) * 14 : 0;
       chars += `<g transform="translate(${p.x.toFixed(1)} ${(p.y + bob).toFixed(1)}) scale(${p.sc})">${K.svg(h.spec, storyState(m, P, sh, p, t), p.dir, { headUrl: h.headData, uid: 'h' + p.i })}</g>`; }
+    // iç ses: düşünen kişinin başının üstünde düşünce balonu
+    const il = m.timeline.find(x => x.ic && t >= x.t0 - 0.1 && t <= x.t1 + 0.35);
+    if (il) { const L = storyLayout(sh, t), p = L.find(q => q.i === sh.speaker) || L.find(q => q.i === sh.focus) || L[0];
+      if (p && m.hosts[p.i]) { const [hx, hy] = K.headPos(m.hosts[p.i].spec); chars += thoughtBubble(p.x + hx * p.sc, p.y + hy * p.sc, p.sc, p.x < 960 ? 1 : -1, il.b || '…', Math.min(1, (t - il.t0 + 0.1) / 0.22), t, [vx, vy, vw, vh]); } }
   } else m.hosts.forEach((h, k) => { const p = P.L[k]; chars += `<g transform="translate(${p.x} ${p.y}) scale(${p.sc})">${K.svg(h.spec, stateAt(m, P, k, t), p.dir, { headUrl: h.headData, uid: 'h' + k })}</g>`; });
   let ui = '';
   // altyazı
-  if (m.captions !== false && (m.story || VERT)) {   // hikâye ve dikey: büyük, ortada, 2 satır
+  const curL = m.story ? m.timeline.find(x => t >= x.t0 - 0.05 && t <= x.t1 + 0.3) : null;
+  if (m.captions !== false && m.story && m.capstyle === 'kelime') {   // kelime kelime: ortada tek (kısa ise iki) büyük kelime + konuşan etiketi
+    const ws = P.words; let k = -1; for (let j = 0; j < ws.length; j++) if (ws[j].t0 <= t + 0.03) k = j; else break;
+    const w = ws[k];
+    if (w && t <= w.t1 + 0.3) {
+      const show = [w]; const nx = ws[k + 1]; if (nx && w.w.replace(/[^\p{L}]/gu, '').length <= 3 && nx.t0 - w.t1 < 0.25) show.push(nx);
+      const size = VERT ? 124 : 88, cy = VERT ? 1330 : 900, pop = Math.min(1, (t - w.t0 + 0.03) / 0.1), sc = 0.78 + 0.22 * pop;
+      ui += `<g transform="translate(${OW / 2} ${cy}) scale(${sc.toFixed(3)})"><text xml:space="preserve" x="0" y="0" text-anchor="middle" font-family="Bebas Neue, Poppins" font-size="${size}" letter-spacing="2" stroke="#111" stroke-width="${Math.round(size * 0.12)}" stroke-linejoin="round" paint-order="stroke">${show.map((x, j) => `<tspan fill="${x.e ? '#ffd84d' : '#ffffff'}">${esc(x.w.toLocaleUpperCase(LANGR))}${j < show.length - 1 ? ' ' : ''}</tspan>`).join('')}</text></g>`;
+      if (curL && curL.tag) ui += tagPill(curL.tag, cy - size * 0.95, !!curL.ic);
+    }
+  } else if (m.captions !== false && (m.story || VERT)) {   // hikâye ve dikey: büyük, ortada, 2 satır
     const g = P.groups.find(g => t >= g.t0 - 0.1 && t <= g.t1 + 0.35);
     if (g) { const pop = Math.min(1, (t - g.t0 + 0.1) / 0.12), s = 0.86 + 0.14 * pop, cy = VERT ? 1420 : 960;
+      if (curL && curL.tag) ui += tagPill(curL.tag, cy - (VERT ? 150 : 120), !!curL.ic);
       ui += `<g transform="translate(${OW / 2} ${cy}) scale(${s.toFixed(3)}) translate(${-OW / 2} ${-cy})">${captionSVG(g.words.map(w => [w[0], w[1], w[2], m.story ? w[3] : false]), t, cy, VERT ? 76 : 60, !m.story)}</g>`; }
   } else if (m.captions !== false) {
     const g = P.groups.find(g => t >= g.t0 - 0.1 && t <= g.t1 + 0.35);
@@ -372,6 +425,13 @@ export async function render(m, work, onProg = () => {}) {
   for (const [k, h] of m.hosts.entries()) if (h.head_url) {   // gerçek fotoğraf kafa: bir kez indirilip gömülür
     try { const f_ = path.join(work, `kafa-${k}.png`); await fetchTo(h.head_url, f_); h.headData = `kafa-${k}.png`; }   // göreli yol: SVG aynı klasörden okunur
     catch (e) { console.error('Kafa görseli alınamadı:', e.message); }
+  }
+  LANGR = ['tr', 'en', 'es', 'pt', 'de', 'fr'].includes(m.lang) ? m.lang : 'tr';
+  const inner = (m.timeline || []).filter(l => l.ic && l.t1 > l.t0);
+  if (inner.length) {   // iç ses: yalnız o aralıklarda hafif yankılı ve ince ses (kafanın içinden konuşuyormuş gibi)
+    const E = `min(1,${inner.map(l => `between(t,${(l.t0 - 0.05).toFixed(2)},${(l.t1 + 0.25).toFixed(2)})`).join('+')})`, out = path.join(work, 'ses-ic.mp3');
+    try { await run(FFMPEG, ['-v', 'error', '-y', '-i', path.join(work, 'ses.mp3'), '-filter_complex', `[0:a]asplit=2[a][b];[a]volume='1-${E}':eval=frame[d];[b]highpass=f=180,aecho=0.8:0.55:45|95:0.35|0.22,volume='${E}':eval=frame[w];[d][w]amix=inputs=2:normalize=0[o]`, '-map', '[o]', '-c:a', 'libmp3lame', '-b:a', '160k', out]);
+      fs.renameSync(out, path.join(work, 'ses.mp3')); } catch (e) { console.error('İç ses efekti uygulanamadı:', e.message); }
   }
   if (m.yorum && Array.isArray(m.yorum.segs) && m.yorum.segs.length) await applyYorum(m, work);
   if (m.motion) for (const [k, sc] of m.motion.scenes.entries()) if (sc.image_url) {   // sahne görselleri: indirilip 1080 genişliğe küçültülür, göreli yolla gömülür
