@@ -188,6 +188,7 @@ async function projectView(id) {
             <textarea id="chfix" rows="2" placeholder="Düzeltme (Türkçe): ör. gözlük ekle" style="margin-top:6px;width:100%"></textarea><button class="small" id="chfixbtn" style="width:100%" ${working ? 'disabled' : ''}>Düzelt</button>`
             : `<div class="small dim">${ch.ready ? 'Hazır çiziminiz önizleme adımında doğrudan kullanılır.' : 'Çizim, “Önizleme karelerini çiz” adımında fotoğraftan üretilir (fal.ai, ≈ 0,08 $).'}</div>`}</div></div></div>`;
     }
+    if (window.HookUI) body += HookUI.card(p.hook, { first: pl.scenes[0] && pl.scenes[0].caption, where: 'İlk sahnenin seslendirmesi', unit: 'sahne', canUse: !working && p.stage === 'review', canBoost: !working && p.stage === 'review' });
     body += pl.scenes.map((s, i) => `<div class="scn" data-i="${i}"><div class="no">${i + 1}</div><div><b>${sceneLabel(pl.template, s)}</b>${sceneFields(pl.template, s)}</div></div>`).join('');
     body += `<div class="card" style="margin:12px 0"><div class="row tight"><button id="save" ${working ? 'disabled' : ''}>Değişiklikleri kaydet</button></div>
       <label style="margin-top:12px">Claude'a düzelttir</label><textarea id="fb" rows="2" placeholder="Örn: 8 öğe olsun; giriş cümlesini daha merak uyandırıcı yap"></textarea>
@@ -263,6 +264,7 @@ async function projectView(id) {
   if ($('#save')) $('#save').onclick = () => act(id, { action: 'save', plan: collect() }, 'Kaydedildi');
   if ($('#savejson')) $('#savejson').onclick = () => { let pl; try { pl = JSON.parse($('#json').value); } catch (e) { return toast('JSON hatalı: ' + e.message, true); } act(id, { action: 'save', plan: pl }, 'Kaydedildi'); };
   if ($('#replan')) $('#replan').onclick = () => act(id, { action: 'replan', feedback: $('#fb').value }, 'Claude planı yeniden yazıyor');
+  if (window.HookUI) HookUI.bind(document, { onUse: k => act(id, { action: 'hook', i: k }, 'Açılış değiştirildi'), onBoost: () => act(id, { action: 'guclendir' }, 'Claude açılışı güçlendiriyor') });
   if ($('#next')) $('#next').onclick = async () => {
     if (p.stage === 'review') { await api(`/projects/${id}/action`, { method: 'POST', body: { action: 'save', plan: collect() } }).catch(e => toast(e.message, true)); return act(id, { action: 'preview' }, 'Önizleme kareleri çiziliyor'); }
     if ($('#voice') && $('#voice').checked && !pickedVoice(app)) return toast('Seslendirme için listeden bir ses seçin', true);

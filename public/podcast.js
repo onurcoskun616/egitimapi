@@ -49,7 +49,7 @@ async function listView() {
 /* ---------- konuşmacı + rol düzenleyici (yeni bölüm ve bölüm sayfası) ---------- */
 const KIND = { sunucu: '🎙️ Sunucu', anlatici: '📖 Anlatıcı', karakter: '🏛️ Tarihî karakter' };
 let FORMAT = 'sohbet';
-const DEFROLE = (i, h) => (h && h.kind === 'karakter') ? 'karakter' : (h && h.kind === 'anlatici') || (FORMAT === 'tarih' && i === 0) ? 'anlatici' : i === 0 ? 'moderator' : i === 1 ? 'teknik' : 'konuk';
+const DEFROLE = (i, h) => (h && h.kind === 'karakter') ? 'karakter' : (h && h.kind === 'anlatici') || ((FORMAT === 'tarih' || FORMAT === 'hikaye') && i === 0) ? 'anlatici' : FORMAT === 'hikaye' ? 'karakter' : i === 0 ? 'moderator' : i === 1 ? 'teknik' : 'konuk';
 function castEditor(hosts, cast, roles, list) {
   return `<div class="castbox">${hosts.map((h, i) => { const on = cast.includes(i); if (h.hidden && !on) return ''; const r = roles[i] || { key: DEFROLE(i, h), note: h.kind === 'karakter' ? '' : (h.role || '') };
     return `<div class="crow ${on ? 'on' : ''}" data-i="${i}" style="border-left:4px solid ${esc(h.color || '#e0a458')}">
@@ -74,7 +74,7 @@ async function newView() {
     <h1>Yeni podcast bölümü</h1>
 
     <label>Bölüm türü</label>
-    <div class="chips" id="fmt"><span class="chip on" data-f="sohbet">🎙️ Podcast sohbeti</span><span class="chip" data-f="tarih">🏛️ Tarihî canlandırma (anlatıcı + karakterler)</span></div>
+    <div class="chips" id="fmt"><span class="chip on" data-f="sohbet">🎙️ Podcast sohbeti</span><span class="chip" data-f="tarih">🏛️ Tarihî canlandırma (anlatıcı + karakterler)</span><span class="chip" data-f="hikaye">📖 Hikâye / fıkra anlatımı (kukla hikâye için)</span></div>
     <div class="row" style="margin-top:6px"><div style="flex:0 0 260px"><label>Hedef kitle</label><select id="aud"><option value="genel">Genel izleyici</option><option value="lise">Lise öğrencileri</option><option value="ortaokul">Ortaokul öğrencileri</option><option value="ilkokul">İlkokul öğrencileri</option></select></div>
       <div><p class="help" id="fmthelp" style="margin-top:28px"></p></div></div>
     <label>Bu bölümde konuşacaklar ve rolleri</label>
@@ -136,9 +136,9 @@ async function newView() {
   $('#mode').onclick = e => { const c = e.target.closest('.chip'); if (!c) return; mode = c.dataset.m; document.querySelectorAll('#mode .chip').forEach(x => x.classList.toggle('on', x === c)); $('#konu').hidden = mode !== 'konu'; $('#metin').hidden = mode !== 'metin'; $('#sesbox').hidden = mode !== 'ses'; $('#go').textContent = mode === 'konu' ? 'Claude senaryoyu yazsın' : mode === 'ses' ? 'Kaydı yükle ve yazıya dök' : 'Metni satırlara ayır'; };
   $('#go').textContent = 'Claude senaryoyu yazsın';
   bindCast(); FORMAT = 'sohbet';
-  const FH = { sohbet: 'Sunucular konuyu sohbet ederek anlatır.', tarih: 'Anlatıcı sahneyi kurar, tarihî karakterler kendi ağızlarından konuşur. Açılışta merak kancası, arada "Biliyor muydunuz?", sonda kısa soru-cevap. Diyaloglar tarihî kaynaklara dayalı canlandırmadır. Ayarlar\'dan karakter ekleyip ses atayın, sonra burada işaretleyin.' };
-  const PH = { sohbet: "Örn: Togg'da son dönemde görülen OBC (araç içi şarj ünitesi) arızası: kullanıcı şikâyetleri, Togg'un çözümleri, arızanın olası nedenleri", tarih: 'Örn: Fatih Sultan Mehmet ile Kazıklı Voyvoda (III. Vlad): 1462 Eflak seferi, Vlad\'ın Gece Baskını ve Tırgovişte önlerindeki karşılaşma' };
-  const setFmt = f => { FORMAT = f; document.querySelectorAll('#fmt .chip').forEach(x => x.classList.toggle('on', x.dataset.f === f)); $('#fmthelp').textContent = FH[f]; $('#topic').placeholder = PH[f]; const cur = collectCast(); $('#castwrap').innerHTML = castEditor(hs, cur.cast.length ? cur.cast : [0, 1], {}, S.role_list || {}); bindCast(); if (f === 'tarih' && $('#aud').value === 'genel') $('#aud').value = 'lise'; };
+  const FH = { hikaye: 'Tek anlatıcı kısa bir hikâye, fıkra ya da olay anlatır (1–3 dk); hikâyedeki kişilerin sözlerini seçtiğiniz diğer konuşmacılar seslendirir. Video adımında "Kukla → Hikâye (dikey)" ile her cümle bir sahneye dönüşür. Claude güçlü bir açılışla başlar ve "ama / bu yüzden" yapısıyla yazar.', sohbet: 'Sunucular konuyu sohbet ederek anlatır.', tarih: 'Anlatıcı sahneyi kurar, tarihî karakterler kendi ağızlarından konuşur. Açılışta merak kancası, arada "Biliyor muydunuz?", sonda kısa soru-cevap. Diyaloglar tarihî kaynaklara dayalı canlandırmadır. Ayarlar\'dan karakter ekleyip ses atayın, sonra burada işaretleyin.' };
+  const PH = { hikaye: 'Örn: Bir Erzurumlu berbere gider (fıkra) · Çırağın kendi motorunu ilk kez çalıştırdığı gün · Buji neden kararır? — bir ustanın başından geçenle anlat', sohbet: "Örn: Togg'da son dönemde görülen OBC (araç içi şarj ünitesi) arızası: kullanıcı şikâyetleri, Togg'un çözümleri, arızanın olası nedenleri", tarih: 'Örn: Fatih Sultan Mehmet ile Kazıklı Voyvoda (III. Vlad): 1462 Eflak seferi, Vlad\'ın Gece Baskını ve Tırgovişte önlerindeki karşılaşma' };
+  const setFmt = f => { FORMAT = f; document.querySelectorAll('#fmt .chip').forEach(x => x.classList.toggle('on', x.dataset.f === f)); $('#fmthelp').textContent = FH[f]; $('#topic').placeholder = PH[f]; const cur = collectCast(); $('#castwrap').innerHTML = castEditor(hs, cur.cast.length ? cur.cast : [0, 1], {}, S.role_list || {}); bindCast(); if (f === 'tarih' && $('#aud').value === 'genel') $('#aud').value = 'lise'; if (f === 'hikaye' && $('#minutes') && +$('#minutes').value > 4) $('#minutes').value = 2; };
   $('#fmt').onclick = e => { const c = e.target.closest('.chip'); if (c) setFmt(c.dataset.f); }; $('#fmthelp').textContent = FH.sohbet;
   $('#go').onclick = async () => {
     const { cast, roles } = collectCast();
@@ -157,7 +157,7 @@ async function newView() {
       } catch (e) { toast(e.message, true); $('#go').disabled = false; }
       return;
     }
-    if (cast.length < 2) return toast('En az iki konuşmacı seçin', true);
+    if (cast.length < (FORMAT === 'hikaye' ? 1 : 2)) return toast(FORMAT === 'hikaye' ? 'Anlatıcıyı seçin' : 'En az iki konuşmacı seçin', true);
     const b = mode === 'konu'
       ? { cast, roles, format: FORMAT, audience: $('#aud').value, narr: +$('#narr').value, prev_id: $('#prev').value || null, next_topic: $('#nexttopic').value, mode, topic: $('#topic').value, minutes: +$('#minutes').value, show: $('#show').value, episode: $('#episode').value, notes: $('#notes').value, web: $('#web').checked, tags: $('#tags').checked }
       : { cast, roles, format: FORMAT, audience: $('#aud').value, narr: +$('#narr').value, prev_id: $('#prev').value || null, next_topic: $('#nexttopic').value, mode, topic: $('#mtitle').value, text: $('#mtext').value };
@@ -308,6 +308,7 @@ async function projectView(id) {
       ${sc.verified === false && p.opts.web !== false ? (p.opts.yorum ? '<div class="warn" style="margin-bottom:10px">Video yorumunda Claude videoya bakarak yazar, web araması yapmaz; videoda geçmeyen rakam ve bilgileri yayından önce kontrol edin.</div>' : '<div class="warn" style="margin-bottom:10px">Web araması kullanılamadı; güncel bilgileri yayından önce kontrol edin.</div>') : ''}
       ${sc.check && sc.check.length ? `<div class="warn" style="margin-bottom:10px"><b>Yayından önce doğrulayın:</b><ul style="margin:6px 0 0 18px;padding:0">${sc.check.map(c => `<li>${esc(c)}</li>`).join('')}</ul></div>` : ''}
       ${(p.opts.sources || []).length ? `<p class="small mute" style="margin:0 0 8px">📎 Kaynak belgeler: ${p.opts.sources.map(x => esc(x.name) + ' (' + x.pages + ' sayfa)').join(', ')}</p>` : ''}
+      ${window.HookUI ? HookUI.card(p.hook, { first: sc.lines[0] && sc.lines[0].t, where: KAYIT ? 'Kaydın ilk cümlesi' : 'İlk konuşma', canUse: !working && !KAYIT, canBoost: !working && !KAYIT, note: KAYIT ? 'Bu bölüm ses kaydınızdan; açılışı değiştirmek için kaydı güçlü bir ilk cümleyle yeniden alabilirsiniz.' : '' }) : ''}
       <label>Bölüm başlığı</label><input id="title" value="${esc(sc.title || p.title || '')}" ${working ? 'disabled' : ''}>
       <h2 style="margin-top:18px">Senaryo <span class="small mute">· ${sc.lines.length} konuşma · ≈ ${p.est_min} dk · ≈ ${p.est_chars.toLocaleString('tr')} karakter</span></h2>
       <div id="lines">${sc.lines.map((l, i) => lineRow(l, i, hosts, clips[i], working, p.stage, (p.spoken || [])[i])).join('')}</div>
@@ -370,12 +371,12 @@ function videoCard(p, working) {
       <div class="row tight small" style="margin-top:6px"><a class="btn small gold" href="${esc(files[f].video_url)}" download target="_blank">⬇ ${f === 'yatay' ? '16:9 YouTube' : '9:16 Shorts/Reels'} (${files[f].mb} MB)</a><a class="btn small" href="${esc(files[f].cover_url)}" target="_blank">Kapak</a></div></div>`).join('')}</div>` : '<p class="small mute">Eray ve Onur\'un kartları, konuşan tarafta ses dalgası, kelime kelime akan altyazı ve konuya göre değişen grafiklerle (madde listesi, rakam, çubuk grafik, karşılaştırma, adım akışı) video üretilir; maddeler konuşmada söylendikleri anda gelir. Render GitHub Actions\'ta yapılır (4 dakikalık bölüm ≈ 5–10 dk).</p>'}
     ${segs.length ? `<details style="margin-top:10px"><summary>Ara görseller (${segs.length})</summary><ol class="small">${segs.map(x => `<li>${esc(x.title)} <span class="dim">· ${x.from + 1}. konuşmadan itibaren${x.gtype ? ' · grafik: ' + ({ list: 'madde listesi', stat: 'büyük rakam', bars: 'çubuk grafik', compare: 'karşılaştırma', steps: 'adım akışı', quote: 'alıntı' }[x.gtype] || x.gtype) : ''}${x.has_img ? ' · fal.ai görseli' : ''}${x.has_svg ? ' · Claude çizimi' : ''}${x.err ? ' · görsel çizilemedi' : ''}</span></li>`).join('')}</ol></details>` : ''}
     ${working ? '' : `<label style="margin-top:10px">Video tarzı</label>
-      <select id="vtheme">${Object.entries(p.themes || {}).map(([k, n]) => `<option value="${k}" ${k === ((p.opts.video && p.opts.video.theme) || v.theme || (p.opts.yorum ? 'kukla' : 'izometrik')) ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
+      <select id="vtheme">${Object.entries(p.themes || {}).map(([k, n]) => `<option value="${k}" ${k === ((p.opts.video && p.opts.video.theme) || v.theme || (p.opts.yorum || p.opts.format === 'hikaye' || p.opts.mode === 'ses' ? 'kukla' : 'izometrik')) ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>
       <p class="help" id="vthelp"></p>
       <div id="kbox" style="display:none;margin-top:8px" class="card">
         <div class="row tight" style="gap:12px;align-items:flex-end;flex-wrap:wrap;margin-bottom:8px">
-          <div style="min-width:260px"><label class="small dim">Anlatım</label><select id="kmode">${[['sohbet', '🎙️ Sohbet: sunucular stüdyoda konuşur'], ['hikaye', '📖 Hikâye: her cümle ayrı sahne (Claude canlandırır)']].map(([k, n]) => `<option value="${k}" ${k === ((p.opts.video && p.opts.video.kukla_mode) || (p.audio && p.audio.engine === 'kayit' ? 'hikaye' : 'sohbet')) ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
-          <div style="min-width:200px"><label class="small dim">Ekran</label><select id="kfmt">${[['dikey', '📱 Dikey 9:16 (Shorts, Reels)'], ['yatay', '🖥️ Yatay 16:9 (YouTube)']].map(([k, n]) => `<option value="${k}" ${k === ((p.opts.video && p.opts.video.kukla_format) || (p.audio && p.audio.engine === 'kayit' ? 'dikey' : 'yatay')) ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+          <div style="min-width:260px"><label class="small dim">Anlatım</label><select id="kmode">${[['sohbet', '🎙️ Sohbet: sunucular stüdyoda konuşur'], ['hikaye', '📖 Hikâye: her cümle ayrı sahne (Claude canlandırır)']].map(([k, n]) => `<option value="${k}" ${k === ((p.opts.video && p.opts.video.kukla_mode) || (p.audio && p.audio.engine === 'kayit' || p.opts.format === 'hikaye' ? 'hikaye' : 'sohbet')) ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+          <div style="min-width:200px"><label class="small dim">Ekran</label><select id="kfmt">${[['dikey', '📱 Dikey 9:16 (Shorts, Reels)'], ['yatay', '🖥️ Yatay 16:9 (YouTube)']].map(([k, n]) => `<option value="${k}" ${k === ((p.opts.video && p.opts.video.kukla_format) || (p.audio && p.audio.engine === 'kayit' || p.opts.format === 'hikaye' ? 'dikey' : 'yatay')) ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
         </div>
         <p class="help" id="kmhelp" style="margin:0 0 8px"></p>
         <div class="row tight" style="gap:12px;align-items:flex-end;flex-wrap:wrap">
@@ -435,6 +436,11 @@ function bindProject(p) {
   on('#del', async () => { if (!confirm('Bu bölüm ve tüm ses dosyaları silinsin mi?')) return; await act('delete'); location.hash = '#/'; });
   on('#retry', async () => { try { await act('retry'); render(); } catch (e) { toast(e.message, true); } });
   on('#save', async () => { try { await act('save', { script: collect() }); toast('Kaydedildi'); render(); } catch (e) { toast(e.message, true); } });
+  if (window.HookUI) HookUI.bind(document, {
+    onUse: async (k, btn) => { const alt = p.hook.alts[k]; const ta = document.querySelector('#lines .ln [data-k=t]'); if (!alt || !ta) return; btn.disabled = true; ta.value = alt.t;
+      try { await act('save', { script: collect() }); toast('Açılış değişti; ilk konuşmanın sesi yeniden üretilecek'); render(); } catch (e) { toast(e.message, true); btn.disabled = false; } },
+    onBoost: async btn => { btn.disabled = true; try { await act('save', { script: collect() }); await act('guclendir'); render(); } catch (e) { toast(e.message, true); btn.disabled = false; } },
+  });
   on('#voice', async () => {
     const hs = p.hosts.filter(h => !h.ready); if (hs.length) return toast(hs.map(h => h.name).join(' ve ') + ' için önce Ayarlar\'dan ses seçin', true);
     try { await act('save', { script: collect() }); await act('voice'); render(); } catch (e) { toast(e.message, true); }
