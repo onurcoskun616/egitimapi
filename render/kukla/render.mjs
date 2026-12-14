@@ -8,7 +8,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { motionPrepare, motionFrame } from './motion.mjs';   // YouTube Stüdyosu: hareketli yazı + avatar
+import { motionPrepare, motionFrame } from './motion.mjs';
+import { tarzFor, dokuSVG } from './tarz.mjs';   // görsel tarzlar: renk, doku, film efekti   // YouTube Stüdyosu: hareketli yazı + avatar
 const require = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const K = require(path.join(HERE, '..', '..', 'public', 'kukla-char.js'));
@@ -440,7 +441,10 @@ export async function render(m, work, onProg = () => {}) {
   if (m.yorum && Array.isArray(m.yorum.segs) && m.yorum.segs.length) await applyYorum(m, work);
   if (m.motion) for (const [k, sc] of m.motion.scenes.entries()) if (sc.image_url) {   // sahne görselleri: indirilip 1080 genişliğe küçültülür, göreli yolla gömülür
     try { const src = path.join(work, `gorsel-kaynak-${k}`), jpg = path.join(work, `gorsel-${k}.jpg`); await fetchTo(sc.image_url, src);
-      await run(FFMPEG, ['-v', 'error', '-y', '-i', src, '-vf', 'scale=1080:1080:force_original_aspect_ratio=increase', '-frames:v', '1', '-q:v', '3', jpg]); sc.image_file = path.basename(jpg); }
+      const TI = tarzFor(m.motion.tarz).img;   // tarza göre fotoğraf dönüşümü (çizgi çizim, duotone, halftone…)
+      try { await run(FFMPEG, ['-v', 'error', '-y', '-i', src, '-vf', 'scale=1080:1080:force_original_aspect_ratio=increase' + (TI ? ',' + TI + ',format=yuvj420p' : ''), '-frames:v', '1', '-q:v', '3', jpg]); }
+      catch (e) { if (!TI) throw e; console.error('Tarz görsel dönüşümü olmadı, düz görsel:', e.message); await run(FFMPEG, ['-v', 'error', '-y', '-i', src, '-vf', 'scale=1080:1080:force_original_aspect_ratio=increase', '-frames:v', '1', '-q:v', '3', jpg]); }
+      sc.image_file = path.basename(jpg); }
     catch (e) { console.error('Sahne görseli alınamadı:', k, e.message); }
   }
   let bgSVG;
@@ -469,8 +473,22 @@ export async function render(m, work, onProg = () => {}) {
   const N = Math.ceil(m.sec * FPS);
   console.log(`Kareler: ${N} (${m.sec.toFixed(1)} sn), ${OW}x${OH}, ${m.hosts.length} karakter${m.story ? ', ' + m.story.shots.length + ' çekim (hikâye)' : ''}, dudak senkronu ${((Date.now() - t0) / 1000).toFixed(0)} sn`);
   const video = path.join(work, 'kukla.mp4');
-  const ff = spawn(FFMPEG, ['-v', 'error', '-y', '-f', 'image2pipe', '-framerate', String(FPS), '-c:v', 'png', '-i', '-', '-i', path.join(work, 'ses.mp3'),
-    '-map', '0:v', '-map', '1:a', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', video], { stdio: ['pipe', 'inherit', 'inherit'] });
+  // görsel tarz: doku (kâğıt, tebeşir…) çarp/ekran karışımıyla bindirilir, ardından film efekti (gren, titreme, siyah-beyaz…)
+  const TZ = tarzFor(m.motion ? m.motion.tarz : m.tarz), tzOn = TZ.id !== 'varsayilan' && (m.motion || (TZ.meta && TZ.meta.kukla));
+  const vIn = [], chain = []; let vMap = '0:v';
+  if (tzOn) {
+    let cur = '[0:v]';
+    if (TZ.doku && dokuSVG(TZ.doku, OW, OH)) {
+      try { const ds = path.join(work, 'doku.svg'), dp = path.join(work, 'doku.png'); fs.writeFileSync(ds, dokuSVG(TZ.doku, OW, OH)); fs.writeFileSync(dp, await run('rsvg-convert', ['-f', 'png', ds]));
+        vIn.push('-loop', '1', '-i', dp); chain.push(`${cur}format=gbrp[tza];[2:v]scale=${OW}:${OH},format=gbrp[tzb];[tza][tzb]blend=all_mode=${TZ.dokuMode || 'multiply'}:all_opacity=${TZ.dokuOp || 0.5}:shortest=1[tzc]`); cur = '[tzc]'; }
+      catch (e) { console.error('Doku üretilemedi:', e.message); }
+    }
+    const post = m.motion ? TZ.post : (TZ.kuklaPost || TZ.post);
+    if (post) { chain.push(`${cur}${post}[tzd]`); cur = '[tzd]'; }
+    if (chain.length) { chain.push(`${cur}format=yuv420p[tzv]`); vMap = '[tzv]'; console.log('Görsel tarz:', TZ.id); }
+  }
+  const ff = spawn(FFMPEG, ['-v', 'error', '-y', '-f', 'image2pipe', '-framerate', String(FPS), '-c:v', 'png', '-i', '-', '-i', path.join(work, 'ses.mp3'), ...vIn,
+    ...(chain.length ? ['-filter_complex', chain.join(';')] : []), '-map', vMap, '-map', '1:a', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', video], { stdio: ['pipe', 'inherit', 'inherit'] });
   let ffClosed = false; ff.stdin.on('error', () => { ffClosed = true; });   // ses bitince ffmpeg (-shortest) erken kapanabilir
   const ffDone = new Promise((ok, no) => ff.on('close', c => { ffClosed = true; c === 0 ? ok() : no(new Error('ffmpeg kodlama hatası ' + c)); }));
   // kareler paralel çizilir, sırayla yazılır
