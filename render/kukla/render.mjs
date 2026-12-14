@@ -9,6 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { motionPrepare, motionFrame } from './motion.mjs';
+import { geziFetch, geziPrepare, geziFrame } from './gezi.mjs';   // yer tanıtımı: kendi klipleri + harita
 import { tarzFor, dokuSVG } from './tarz.mjs';   // görsel tarzlar: renk, doku, film efekti   // YouTube Stüdyosu: hareketli yazı + avatar
 const require = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -73,6 +74,7 @@ function rng(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 10139
 
 function prepare(m) {
   if (m.motion) return motionPrepare(m);
+  if (m.gezi) return geziPrepare(m);
   if (m.story) return storyPrepare(m);
   const hosts = m.hosts; const L = layout(hosts.length, !!m.Y);
   const total = m.sec;
@@ -362,6 +364,7 @@ function bgAt(BGL, t, cut) {   // sahneye göre arka plan; geçişte 0,6 sn çap
 }
 function frameSVG(m, P, BGL, i) {
   if (m.motion) return motionFrame(m, P, i / FPS);
+  if (m.gezi) return geziFrame(m, P, i / FPS);
   const t = i / FPS; const bgSVG = bgAt(BGL, t, !!m.story);
   const [vx, vy, vw, vh] = camera(m, P, t);
   const sx = OW / vw;
@@ -427,7 +430,7 @@ export async function render(m, work, onProg = () => {}) {
     const n = m.audio_clips.length;
     await run(FFMPEG, ['-v', 'error', '-y', ...ins, '-filter_complex', flt.join(';') + ';' + m.audio_clips.map((_, k) => `[a${k}]`).join('') + `amix=inputs=${n}:normalize=0:dropout_transition=0,apad=whole_dur=${m.sec.toFixed(2)}[out]`, '-map', '[out]', '-t', m.sec.toFixed(2), '-c:a', 'libmp3lame', '-b:a', '160k', path.join(work, 'ses.mp3')]);
   } else await fetchTo(m.audio_url, path.join(work, 'ses.mp3'));
-  for (const [k, h] of m.hosts.entries()) if (h.head_url) {   // gerçek fotoğraf kafa: bir kez indirilip gömülür
+  for (const [k, h] of (m.hosts || []).entries()) if (h.head_url) {   // gerçek fotoğraf kafa: bir kez indirilip gömülür
     try { const f_ = path.join(work, `kafa-${k}.png`); await fetchTo(h.head_url, f_); h.headData = `kafa-${k}.png`; }   // göreli yol: SVG aynı klasörden okunur
     catch (e) { console.error('Kafa görseli alınamadı:', e.message); }
   }
@@ -468,10 +471,10 @@ export async function render(m, work, onProg = () => {}) {
     ? m.bg.segments.map(x => ({ t0: +x.t0 || 0, svg: x.preset === 'gorsel' ? bgSVG : libSVG[x.preset] || K.background(/^lib:/.test(x.preset) ? 'atolye' : x.preset) })).sort((a, b) => a.t0 - b.t0)
     : [{ t0: 0, svg: bgSVG }];
   BGL[0].t0 = 0;
-  await lipsync(m, work, (d, n) => onProg(d, n * 6));
+  if (m.gezi) await geziFetch(m, work, run, fetchTo, FFMPEG); else await lipsync(m, work, (d, n) => onProg(d, n * 6));
   const P = prepare(m);
   const N = Math.ceil(m.sec * FPS);
-  console.log(`Kareler: ${N} (${m.sec.toFixed(1)} sn), ${OW}x${OH}, ${m.hosts.length} karakter${m.story ? ', ' + m.story.shots.length + ' çekim (hikâye)' : ''}, dudak senkronu ${((Date.now() - t0) / 1000).toFixed(0)} sn`);
+  console.log(`Kareler: ${N} (${m.sec.toFixed(1)} sn), ${OW}x${OH}, ${(m.hosts || []).length} karakter${m.story ? ', ' + m.story.shots.length + ' çekim (hikâye)' : ''}, dudak senkronu ${((Date.now() - t0) / 1000).toFixed(0)} sn`);
   const video = path.join(work, 'kukla.mp4');
   // görsel tarz: doku (kâğıt, tebeşir…) çarp/ekran karışımıyla bindirilir, ardından film efekti (gren, titreme, siyah-beyaz…)
   const TZ = tarzFor(m.motion ? m.motion.tarz : m.tarz), tzOn = TZ.id !== 'varsayilan' && (m.motion || (TZ.meta && TZ.meta.kukla));
@@ -508,7 +511,7 @@ export async function render(m, work, onProg = () => {}) {
   }));
   await flush(); if (!ffClosed) ff.stdin.end(); await ffDone;
   const cover = path.join(work, 'kapak.jpg');
-  const best = m.motion ? ((m.motion.scenes[1] || m.motion.scenes[0]).t0 + 1.0) : m.story ? ((P.shots.find(s => s.shot === 'yakin' && s.t0 > 1) || P.shots[Math.min(1, P.shots.length - 1)]).t0 + 0.8) : (P.shots.find(s => s.kind === 'close') || { t: Math.min(3, m.sec / 2) }).t + 1.2;
+  const best = m.gezi ? Math.min(2.2, m.sec / 3) : m.motion ? ((m.motion.scenes[1] || m.motion.scenes[0]).t0 + 1.0) : m.story ? ((P.shots.find(s => s.shot === 'yakin' && s.t0 > 1) || P.shots[Math.min(1, P.shots.length - 1)]).t0 + 0.8) : (P.shots.find(s => s.kind === 'close') || { t: Math.min(3, m.sec / 2) }).t + 1.2;
   await run(FFMPEG, ['-v', 'error', '-y', '-ss', Math.min(m.sec - 0.5, best).toFixed(2), '-i', video, '-frames:v', '1', '-q:v', '3', cover]);
   console.log(`Bitti: ${((Date.now() - t0) / 1000).toFixed(0)} sn`);
   return { video, cover };
