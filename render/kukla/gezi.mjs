@@ -92,6 +92,8 @@ function mapSVG(geo, u, d, t) {
   let o = `<defs><linearGradient id="sea" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0c1c33"/><stop offset="1" stop-color="#07101f"/></linearGradient><filter id="gl" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="7"/></filter></defs><rect width="${W}" height="${H}" fill="url(#sea)"/>`;
   o += `<g stroke="#ffffff" stroke-opacity="0.035" stroke-width="2">${Array.from({ length: 12 }, (_, i) => `<line x1="${i * 100}" y1="0" x2="${i * 100}" y2="${H}"/>`).join('')}${Array.from({ length: 20 }, (_, i) => `<line x1="0" y1="${i * 100}" x2="${W}" y2="${i * 100}"/>`).join('')}</g>`;
   const sh = r => (geo.shapes || []).filter(s => s.role === r);
+  for (const s of sh('ulke2')) { o += `<path d="${s.rings.map(r => pathOf(v, r)).join('')}" fill="#112038" stroke="#2c4566" stroke-width="2" stroke-dasharray="10 8" stroke-linejoin="round"/>`;
+    const bb = s.rings[0]; if (bb) { let cx = 0, cy = 0; bb.forEach(p => { const q = P(v, p); cx += q[0]; cy += q[1]; }); cx /= bb.length; cy /= bb.length; if (cx > 80 && cx < W - 80 && cy > 520 && cy < 1520) o += `<text x="${f(cx)}" y="${f(cy)}" text-anchor="middle" font-family="Poppins" font-weight="700" font-size="30" letter-spacing="6" fill="#6f8db3" opacity="${f(eo((u - 0.4) / 0.6))}">${esc(up(s.name))}</text>`; } }
   for (const s of sh('ulke')) o += `<path d="${s.rings.map(r => pathOf(v, r)).join('')}" fill="#13253f" stroke="#3b5f8c" stroke-width="3" stroke-linejoin="round"/>`;
   for (const s of sh('komsu')) { const a = eo((u - 0.9) / 0.6); o += `<path d="${s.rings.map(r => pathOf(v, r)).join('')}" fill="#1c3a63" fill-opacity="${f(a)}" stroke="#6fa8ff" stroke-opacity="${f(0.7 * a)}" stroke-width="3"/>`; }
   for (const s of sh('odak')) { const a = eo((u - 0.6) / 0.6), dd = s.rings.map(r => pathOf(v, r)).join('');
@@ -104,9 +106,27 @@ function mapSVG(geo, u, d, t) {
     o += `<path d="${dl}" fill="none" stroke="#ffb020" stroke-width="20" stroke-linecap="round" stroke-linejoin="round" opacity="0.35" filter="url(#gl)" stroke-dasharray="${f(L)}" stroke-dashoffset="${f(L * (1 - p))}"/>`
       + `<path d="${dl}" fill="none" stroke="#ffb020" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="${f(L)}" stroke-dashoffset="${f(L * (1 - p))}"/>`;
   }
+  if (geo.path && geo.path.coords.length > 1) {   // tarihî/tematik güzergâh: yumuşak eğri, kervan çizgisi, duraklar
+    const pts = geo.path.coords.map(p => P(v, p)); let dd = `M${f(pts[0][0])},${f(pts[0][1])}`;
+    for (let i = 0; i < pts.length - 1; i++) { const p0 = pts[i - 1] || pts[i], p1 = pts[i], p2 = pts[i + 1], p3 = pts[i + 2] || p2;
+      dd += ` C${f(p1[0] + (p2[0] - p0[0]) / 6)},${f(p1[1] + (p2[1] - p0[1]) / 6)} ${f(p2[0] - (p3[0] - p1[0]) / 6)},${f(p2[1] - (p3[1] - p1[1]) / 6)} ${f(p2[0])},${f(p2[1])}`; }
+    let L = 0; for (let i = 1; i < pts.length; i++) L += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]); L *= 1.08;
+    const p = eo((u - 0.7) / Math.max(1, Math.min(2.2, d - 1.4)));
+    o += `<path d="${dd}" fill="none" stroke="#f2c46b" stroke-width="22" stroke-linecap="round" opacity="0.3" filter="url(#gl)" stroke-dasharray="${f(L)}" stroke-dashoffset="${f(L * (1 - p))}"/>`
+      + `<mask id="pm"><path d="${dd}" fill="none" stroke="#fff" stroke-width="16" stroke-linecap="round" stroke-dasharray="${f(L)}" stroke-dashoffset="${f(L * (1 - p))}"/></mask>`
+      + `<path d="${dd}" fill="none" stroke="#f2c46b" stroke-width="8" stroke-linecap="round" stroke-dasharray="22 14" stroke-dashoffset="${f(-t * 40)}" mask="url(#pm)"/>`;
+    geo.path.cities.forEach((c, i) => { const [x, y] = P(v, [c.lon, c.lat]); const a = eo((u - 0.7 - p * 0 - (i / Math.max(1, geo.path.cities.length - 1)) * Math.max(1, Math.min(2.2, d - 1.4))) / 0.35);
+      if (a <= 0 || geo.points.some(q => q.role === 'hedef' && Math.abs(q.lon - c.lon) + Math.abs(q.lat - c.lat) < 0.15)) return;
+      o += `<g opacity="${f(a)}"><circle cx="${f(x)}" cy="${f(y)}" r="11" fill="#f2c46b" stroke="#0b1626" stroke-width="4"/><text x="${f(x)}" y="${f(y - 22)}" text-anchor="middle" font-family="Poppins" font-weight="700" font-size="26" fill="#f6e2b5" stroke="#07101f" stroke-width="6" paint-order="stroke">${esc(up(c.name))}</text></g>`; });
+    if (geo.path.name) {   // güzergâh adı: en uzun bölümün ortasında, çizginin altında
+      let bi = 0, bl = -1; for (let i = 0; i < pts.length - 1; i++) { const l = Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]); if (l > bl) { bl = l; bi = i; } }
+      const mx = (pts[bi][0] + pts[bi + 1][0]) / 2, my = (pts[bi][1] + pts[bi + 1][1]) / 2, k = eo((u - 1.4) / 0.5);
+      if (k > 0) o += `<g opacity="${f(k)}">${pill(Math.max(200, Math.min(W - 200, mx)), Math.max(600, Math.min(1480, my + 70)), up(geo.path.name), 34, '#3a2a0c', '#ffd98a')}</g>`; }
+  }
   if (geo.sea && geo._sea !== false) { if (geo._sea === undefined) geo._sea = seaSpot(geo, B, box) || false; } if (geo.sea && geo._sea) { const [sx, sy] = P(v, geo._sea);
     o += `<text x="${f(Math.max(260, Math.min(W - 260, sx)))}" y="${f(Math.max(560, Math.min(1500, sy)))}" text-anchor="middle" font-family="Poppins" font-weight="700" font-size="52" letter-spacing="22" fill="#9cc4ff" opacity="${f(0.55 * eo((u - 0.3) / 0.8))}">${esc(up(geo.sea))}</text>`; }
   for (const pt of geo.points || []) { const [x, y] = P(v, [pt.lon, pt.lat]); const a = eo((u - (pt.role === 'hedef' ? 1.0 : 0.6)) / 0.4); if (a <= 0) continue;
+    if (pt.role === 'nokta') { o += `<g opacity="${f(a)}"><circle cx="${f(x)}" cy="${f(y)}" r="10" fill="#ffffff" stroke="#4fc3ff" stroke-width="5"/>${pill(x, y + 50, up(pt.name), 24)}</g>`; continue; }
     o += `<g opacity="${f(a)}">${pt.role === 'bas' ? `<circle cx="${f(x)}" cy="${f(y)}" r="14" fill="#fff" stroke="#ffb020" stroke-width="6"/>` : pin(x, y, t)}${pill(x, y + (pt.role === 'bas' ? 62 : 58), up(pt.name), 30)}</g>`; }
   // başlık
   const a = eo(u / 0.45);
