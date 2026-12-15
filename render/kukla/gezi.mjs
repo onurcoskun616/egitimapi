@@ -99,7 +99,7 @@ function mapSVG(geo, u, d, t) {
   for (const s of sh('odak')) { const a = eo((u - 0.6) / 0.6), dd = s.rings.map(r => pathOf(v, r)).join('');
     o += `<path d="${dd}" fill="none" stroke="#4fc3ff" stroke-width="14" opacity="${f(0.5 * a)}" filter="url(#gl)"/><path d="${dd}" fill="#2a6fd6" fill-opacity="${f(0.55 * a)}" stroke="#8fd8ff" stroke-width="4" stroke-opacity="${f(a)}"/>`; }
   // komşu adları
-  for (const s of sh('komsu')) { const r = s.rings[0]; if (!r) continue; let cx = 0, cy = 0; r.forEach(p => { const q = P(v, p); cx += q[0]; cy += q[1]; }); cx /= r.length; cy /= r.length;
+  for (const s of sh('komsu')) { const r = s.rings[0]; if (!r) continue; let cx = 0, cy = 0; r.forEach(p => { const q = P(v, p); cx += q[0]; cy += q[1]; }); cx /= r.length; cy /= r.length; if (cx < 60 || cx > W - 60 || cy < 560 || cy > 1560) continue;
     o += `<text x="${f(cx)}" y="${f(cy)}" text-anchor="middle" font-family="Poppins" font-weight="800" font-size="34" fill="#cfe3ff" opacity="${f(eo((u - 1.1) / 0.5))}">${esc(up(s.name))}</text>`; }
   if (geo.route && geo.route.coords && geo.route.coords.length > 1) {
     const r = geo.route.coords, L = lenOf(v, r), p = eo((u - 0.9) / Math.max(0.8, d - 1.6)), dl = lineOf(v, r);
