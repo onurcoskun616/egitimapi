@@ -66,6 +66,24 @@ function pin(x, y, t, col = '#ff8a1e') {
     + `<g transform="translate(${f(x)} ${f(y)})"><path d="M0,0 C-8,-14 -26,-30 -26,-50 A26,26 0 1 1 26,-50 C26,-30 8,-14 0,0 Z" fill="${col}" stroke="#fff" stroke-width="4"/><circle cy="-50" r="10" fill="#fff"/></g>`;
 }
 const pill = (x, y, txt, size = 30, bg = '#0b1626', fg = '#ffffff') => { const w = String(txt).length * size * 0.56 + 36; return `<g transform="translate(${f(x)} ${f(y)})"><rect x="${f(-w / 2)}" y="${-size * 0.95}" width="${f(w)}" height="${f(size * 1.5)}" rx="${f(size * 0.4)}" fill="${bg}" fill-opacity="0.92" stroke="#ffffff" stroke-opacity="0.25" stroke-width="2"/><text y="${f(size * 0.12)}" text-anchor="middle" font-family="Poppins" font-weight="700" font-size="${size}" fill="${fg}">${esc(txt)}</text></g>`; };
+// deniz adı için açık deniz noktası: son kadrajda karaya en az ~110 px uzak, odağa en yakın nokta (yoksa yazılmaz)
+const unmerc = (v, x, y) => { const mx = v.cx + (x - v.bx) / v.s, my = v.cy + (y - v.by) / v.s; return [mx, (2 * Math.atan(Math.exp(-my * Math.PI / 180)) - Math.PI / 2) * 180 / Math.PI]; };
+const inRing = ([x, y], r) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const [xi, yi] = r[i], [xj, yj] = r[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
+function seaSpot(geo, v, box) {
+  const land = (geo.shapes || []).flatMap(s => s.rings); if (!land.length) return null;
+  const pts = []; land.forEach(r => r.forEach((p, i) => { if (i % 3 === 0) pts.push(P(v, p)); }));
+  const cx = box[0] + box[2] / 2, cy = box[1] + box[3] / 2; let best = null;
+  // denizin yönü (Nominatim'den denizin orta noktası): adayları bu yöne göre seç
+  let dir = null; if (geo.seaPt) { const [sx, sy] = P(v, geo.seaPt); const L = Math.hypot(sx - cx, sy - cy); if (L > 1) dir = [(sx - cx) / L, (sy - cy) / L]; }
+  for (let gx = 0; gx <= 12; gx++) for (let gy = 0; gy <= 16; gy++) {
+    const x = box[0] + 180 + (box[2] - 360) * gx / 12, y = box[1] + 40 + (box[3] - 80) * gy / 16; const ll = unmerc(v, x, y);
+    if (land.some(r => inRing(ll, r))) continue;
+    let dm = 1e9; for (const q of pts) { const dd = (q[0] - x) ** 2 + (q[1] - y) ** 2; if (dd < dm) dm = dd; }
+    if (dm < 110 * 110) continue;
+    const dist = Math.hypot(x - cx, y - cy); const sc = dir ? dist * (2 - ((x - cx) * dir[0] + (y - cy) * dir[1]) / Math.max(1, dist)) ** 2 : dist; if (!best || sc < best.sc) best = { sc, ll };
+  }
+  return best ? best.ll : null;
+}
 function mapSVG(geo, u, d, t) {
   if (!geo) return `<rect width="${W}" height="${H}" fill="#0a1628"/>`;
   const box = [70, 520, W - 140, 1000];
@@ -86,7 +104,8 @@ function mapSVG(geo, u, d, t) {
     o += `<path d="${dl}" fill="none" stroke="#ffb020" stroke-width="20" stroke-linecap="round" stroke-linejoin="round" opacity="0.35" filter="url(#gl)" stroke-dasharray="${f(L)}" stroke-dashoffset="${f(L * (1 - p))}"/>`
       + `<path d="${dl}" fill="none" stroke="#ffb020" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="${f(L)}" stroke-dashoffset="${f(L * (1 - p))}"/>`;
   }
-  if (geo.sea) o += `<text x="${W / 2}" y="${f(box[1] + 70)}" text-anchor="middle" font-family="Poppins" font-weight="700" font-size="52" letter-spacing="22" fill="#9cc4ff" opacity="${f(0.55 * eo((u - 0.3) / 0.8))}">${esc(up(geo.sea))}</text>`;
+  if (geo.sea && geo._sea !== false) { if (geo._sea === undefined) geo._sea = seaSpot(geo, B, box) || false; } if (geo.sea && geo._sea) { const [sx, sy] = P(v, geo._sea);
+    o += `<text x="${f(Math.max(260, Math.min(W - 260, sx)))}" y="${f(Math.max(560, Math.min(1500, sy)))}" text-anchor="middle" font-family="Poppins" font-weight="700" font-size="52" letter-spacing="22" fill="#9cc4ff" opacity="${f(0.55 * eo((u - 0.3) / 0.8))}">${esc(up(geo.sea))}</text>`; }
   for (const pt of geo.points || []) { const [x, y] = P(v, [pt.lon, pt.lat]); const a = eo((u - (pt.role === 'hedef' ? 1.0 : 0.6)) / 0.4); if (a <= 0) continue;
     o += `<g opacity="${f(a)}">${pt.role === 'bas' ? `<circle cx="${f(x)}" cy="${f(y)}" r="14" fill="#fff" stroke="#ffb020" stroke-width="6"/>` : pin(x, y, t)}${pill(x, y + (pt.role === 'bas' ? 62 : 58), up(pt.name), 30)}</g>`; }
   // başlık
@@ -124,8 +143,8 @@ function overlay(s, u, d) {
     if (ov.title) { o += `<g opacity="${f(eo(u / 0.3))}">${shadowText(60, y, up(ov.title), 58, '#ffffff', { anchor: 'start', font: 'Bebas Neue', ls: 3, sw: 0 })}</g>`; y += 40; }
     const step = Math.min(0.45, Math.max(0.2, (d - 0.8) / Math.max(1, ov.items.length)));
     ov.items.forEach((it, i) => {
-      const a = eo((u - 0.1 - i * step) / 0.3); if (a <= 0) return; const yy = y + i * 104, x = 50 - 60 * (1 - a);
-      o += `<g opacity="${f(a)}" transform="translate(${f(x)} ${yy})"><rect width="540" height="88" rx="14" fill="#0f1a10" fill-opacity="0.8" stroke="#d8c48a" stroke-opacity="0.35" stroke-width="2"/>`
+      const a = eo((u - 0.1 - i * step) / 0.3); if (a <= 0) return; const yy = y + i * 132, x = 50 - 60 * (1 - a);
+      o += `<g opacity="${f(a)}" transform="translate(${f(x)} ${yy}) scale(1.28)"><rect width="540" height="88" rx="14" fill="#0f1a10" fill-opacity="0.8" stroke="#d8c48a" stroke-opacity="0.35" stroke-width="2"/>`
         + `<circle cx="46" cy="44" r="28" fill="#3d7a3f" stroke="#e8d9a8" stroke-width="3"/><path d="M34,52 C34,34 48,28 60,30 C60,44 52,56 34,52 Z M36,54 L50,40" fill="#d7f0c2" stroke="#244d25" stroke-width="2"/>`
         + `<text x="92" y="${it.s ? 44 : 58}" font-family="Bebas Neue" font-size="44" letter-spacing="2" fill="#ffffff">${esc(up(it.t))}</text>${it.s ? `<text x="92" y="74" font-family="Poppins" font-style="italic" font-size="22" fill="#e0d8b8">${esc(it.s)}</text>` : ''}</g>`;
     });
@@ -135,14 +154,15 @@ function overlay(s, u, d) {
 
 /* ---------- altyazı: kelime kelime; vurgu kelimesi büyük sarı, önceki iki kelime üstünde küçük ---------- */
 function caption(Pp, s, t) {
+  const MAP = s.ov && s.ov.type === 'harita';
   const w = Pp.words.find(x => t >= x.t0 - 0.03 && t < x.t1); if (!w) return '';
   const clean = x => x.replace(/[*_"“”«»()]/g, '');
   const v = (s.vurgu || '').toLocaleLowerCase(LANG), isV = v && clean(w.w).toLocaleLowerCase(LANG).replace(/[.,!?…:;]/g, '').startsWith(v.split(/\s+/)[0]);
-  const pop = eo((t - w.t0 + 0.04) / 0.1), y = 1300;
+  const pop = eo((t - w.t0 + 0.04) / 0.1), y = MAP ? 1680 : 1300;
   if (isV) {
     const i = Pp.words.indexOf(w), pre = Pp.words.slice(Math.max(0, i - 2), i).filter(x => w.t0 - x.t0 < 1.4).map(x => clean(x.w)).join(' ');
     return yGrad + (pre ? `<text x="${W / 2}" y="${y - 96}" text-anchor="middle" font-family="Poppins" font-weight="800" font-size="50" fill="#fff" stroke="#000" stroke-opacity="0.55" stroke-width="8" paint-order="stroke">${esc(pre)}</text>` : '')
-      + `<g transform="translate(${W / 2} ${y}) scale(${f(0.7 + 0.3 * back((t - w.t0) / 0.18))})">${shadowText(0, 30, clean(w.w).toLocaleLowerCase(LANG), fitSize(w.w, 120, W - 140, 0.5), 'url(#yg)', { font: 'Anton' })}</g>`;
+      + `<g transform="translate(${W / 2} ${y}) scale(${f(0.7 + 0.3 * back((t - w.t0) / 0.18))})">${shadowText(0, 30, clean(w.w), fitSize(w.w, 120, W - 140, 0.5), 'url(#yg)', { font: 'Anton' })}</g>`;
   }
   return `<g transform="translate(${W / 2} ${y}) scale(${f(0.85 + 0.15 * pop)})"><text text-anchor="middle" y="18" font-family="Poppins" font-weight="800" font-size="58" fill="#ffffff" stroke="#000" stroke-opacity="0.6" stroke-width="9" paint-order="stroke">${esc(clean(w.w))}</text></g>`;
 }
