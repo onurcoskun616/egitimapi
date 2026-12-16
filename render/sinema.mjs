@@ -171,6 +171,20 @@ async function main() {
         vf += `,drawtext=fontfile='${bold}':textfile='${tf}':fontsize=${fsz}:expansion=none:fontcolor=${col}:borderw=${Math.max(3, Math.round(fsz / 10))}:bordercolor=black@0.9:x=(w-text_w)/2:y=h*0.64:enable='between(t\\,${a.toFixed(2)}\\,${b.toFixed(2)})'`;
       }
     }
+    // Kutulu cümle altyazısı (sosyal medya hikâye videoları): beyaz yarı saydam kutu, kalın koyu yazı, ekranın alt üçte birinde
+    else if (m.subtitles && m.sub_mode === 'kutu' && s.text && s.text.trim() && spoken && bold) {
+      const fsz = Math.round(Math.min(W, H) / 24), maxc = Math.max(14, Math.floor(W * 0.8 / (fsz * 0.56)));
+      const words = s.text.trim().split(/\s+/), lines = [''];
+      for (const w of words) { const cur = lines[lines.length - 1]; if ((cur + ' ' + w).trim().length > maxc && cur) lines.push(w); else lines[lines.length - 1] = (cur + ' ' + w).trim(); }
+      const ls = lines.slice(0, 3), pad = Math.round(fsz * 0.38), step = fsz + pad * 2 - 2;
+      const a = off0, b = s.cap ? Math.min(D - 0.05, s.cap_end || D) : Math.min(D - 0.1, a + (s.voice_sec || 2) + 0.35);
+      let y = Math.round(H * 0.70 - (ls.length * step) / 2);
+      for (let k = 0; k < ls.length; k++) {
+        const tf = path.join(dir, `s${i}_${k}.txt`); await writeFile(tf, ls[k]);
+        vf += `,drawtext=fontfile='${bold}':textfile='${tf}':fontsize=${fsz}:expansion=none:fontcolor=0x1b1b1b:box=1:boxcolor=white@0.86:boxborderw=${pad}:x=(w-text_w)/2:y=${y}:enable='between(t\\,${a}\\,${b.toFixed(2)})'`;
+        y += step;
+      }
+    }
     // Konuşma altyazısı: sesin süresince alt kısımda, küçük ve sade
     else if (m.subtitles && s.text && s.text.trim() && spoken && font) {
       const fsz = Math.round(Math.min(W, H) / 26), maxc = Math.max(14, Math.floor(W * 0.84 / (fsz * 0.52)));
