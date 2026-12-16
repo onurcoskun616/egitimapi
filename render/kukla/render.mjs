@@ -18,6 +18,25 @@ const FFMPEG = process.env.FFMPEG || 'ffmpeg';
 const RHUBARB = process.env.RHUBARB || 'rhubarb';
 const W = 1920, H = 1080, FPS = 30;   // sahne (dünya) koordinatları hep 1920x1080; kamera bunun bir penceresini çeker
 let OW = W, OH = H, VERT = false;      // çıktı boyutu: yatay 1920x1080 ya da dikey 1080x1920
+// Tempo: kelime zamanlarına göre uzun boşlukları kısaltır (+ isteğe bağlı hızlandırma); bütün zamanlar yeni sese göre kaydırılır
+async function tightAudio(m, work) {
+  const G = +m.tight.gap || 0.26, S = Math.max(1, Math.min(1.15, +m.tight.speed || 1));
+  const W = []; (m.timeline || []).forEach(l => (l.w || []).forEach(w => W.push([+w[1], +w[2]]))); W.sort((a, b) => a[0] - b[0]);
+  if (W.length < 3) return;
+  const cuts = [];
+  if (W[0][0] > 0.4) cuts.push([0.08, W[0][0] - 0.15]);
+  for (let i = 0; i + 1 < W.length; i++) { const e = Math.max(W[i][1], i ? W[i - 1][1] : 0), n = W[i + 1][0]; if (n - e > G + 0.12) cuts.push([e + G * 0.45, n - G * 0.55]); }
+  const last = Math.max(...W.map(w => w[1])); if (m.sec - last > 0.9) cuts.push([last + 0.7, m.sec]);
+  const removed = cuts.reduce((a, c) => a + c[1] - c[0], 0); if (removed < 0.3 && S === 1) return;
+  const keep = []; let p = 0; for (const [a, b] of cuts) { if (a > p) keep.push([p, a]); p = b; } if (p < m.sec) keep.push([p, m.sec]);
+  const out = path.join(work, 'ses-tempo.mp3');
+  await run(FFMPEG, ['-v', 'error', '-y', '-i', path.join(work, 'ses.mp3'), '-af', `aselect=expr='${keep.map(([a, b]) => `between(t,${a.toFixed(3)},${b.toFixed(3)})`).join('+')}',asetpts=N/SR/TB${S > 1.001 ? `,atempo=${S.toFixed(3)}` : ''}`, '-c:a', 'libmp3lame', '-b:a', '192k', out]);
+  fs.renameSync(out, path.join(work, 'ses.mp3'));
+  const map = t => { let d = 0; for (const [a, b] of cuts) { if (t >= b) d += b - a; else if (t > a) d += t - a; } return +((t - d) / S).toFixed(3); };
+  (m.timeline || []).forEach(l => { l.t0 = map(l.t0); l.t1 = map(l.t1); if (l.cue0 != null) l.cue0 = map(l.cue0); (l.w || []).forEach(w => { w[1] = map(w[1]); w[2] = map(w[2]); }); });
+  for (const sc of [...((m.motion && m.motion.scenes) || []), ...((m.gezi && m.gezi.scenes) || [])]) { if (sc.t0 != null) sc.t0 = map(sc.t0); if (sc.t1 != null) sc.t1 = map(sc.t1); }
+  const old = m.sec; m.sec = map(m.sec); console.log(`Tempo: ${cuts.length} boşluk kısaltıldı, ${old.toFixed(1)} sn → ${m.sec.toFixed(1)} sn${S > 1 ? ` (×${S})` : ''}`);
+}
 function fitView(cx, cy, vh) {   // merkez + yükseklik → çıktı oranında, sahne içinde kalan pencere
   let vw = vh * OW / OH; if (vw > W) { vw = W; vh = vw * OH / OW; } if (vh > H) { vh = H; vw = vh * OW / OH; }
   cx = Math.min(Math.max(cx, vw / 2), W - vw / 2); cy = Math.min(Math.max(cy, vh / 2), H - vh / 2);
@@ -430,6 +449,7 @@ export async function render(m, work, onProg = () => {}) {
     const n = m.audio_clips.length;
     await run(FFMPEG, ['-v', 'error', '-y', ...ins, '-filter_complex', flt.join(';') + ';' + m.audio_clips.map((_, k) => `[a${k}]`).join('') + `amix=inputs=${n}:normalize=0:dropout_transition=0,apad=whole_dur=${m.sec.toFixed(2)}[out]`, '-map', '[out]', '-t', m.sec.toFixed(2), '-c:a', 'libmp3lame', '-b:a', '160k', path.join(work, 'ses.mp3')]);
   } else await fetchTo(m.audio_url, path.join(work, 'ses.mp3'));
+  if (m.tight) { try { await tightAudio(m, work); } catch (e) { console.error('Tempo sıkılaştırma atlandı:', e.message); } }
   for (const [k, h] of (m.hosts || []).entries()) if (h.head_url) {   // gerçek fotoğraf kafa: bir kez indirilip gömülür
     try { const f_ = path.join(work, `kafa-${k}.png`); await fetchTo(h.head_url, f_); h.headData = `kafa-${k}.png`; }   // göreli yol: SVG aynı klasörden okunur
     catch (e) { console.error('Kafa görseli alınamadı:', e.message); }

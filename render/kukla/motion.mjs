@@ -16,6 +16,7 @@ const back = x => { x = clamp01(x); const c = 1.7; return 1 + (c + 1) * Math.pow
 // dil: büyük harf (Türkçe i/İ), sayı biçimi ve "GÜN N" rozeti dile göre
 const LOCALES = { tr: 'tr-TR', en: 'en-US', es: 'es-ES', pt: 'pt-BR', de: 'de-DE', fr: 'fr-FR' };
 const DAYW = { tr: 'GÜN', en: 'DAY', es: 'DÍA', pt: 'DIA', de: 'TAG', fr: 'JOUR' };
+const PILLW = (l, w) => ({ tr: `Yorumlara ${w} yaz`, en: `Comment "${w}"`, es: `Comenta "${w}"`, pt: `Comente "${w}"`, de: `Kommentiere "${w}"`, fr: `Commente « ${w} »` })[l] || `Yorumlara ${w} yaz`;
 const CTAW = { tr: 'YORUMA YAZ', en: 'COMMENT', es: 'COMENTA', pt: 'COMENTE', de: 'KOMMENTIERE', fr: 'COMMENTE' };
 let LANG = 'tr';
 const up = s => T.upper ? String(s || '').toLocaleUpperCase(LANG) : String(s || '');
@@ -74,6 +75,7 @@ function backgroundSVG(A, t) {
 }
 
 /* ---------- sahneler: u = sahne içi saniye, d = sahne süresi ---------- */
+let HANDLE = '';
 const TOP = 230;   // içerik alanının başı (rozetin altı)
 function appear(u, delay, dur = 0.38) { const a = eo((u - delay) / dur); return { op: a, dy: (1 - a) * 40 }; }
 const G = (a, inner, extra = '') => `<g opacity="${f(a.op)}" transform="translate(0 ${f(a.dy)})${extra}">${inner}</g>`;
@@ -161,6 +163,38 @@ function sceneSVG(s, u, d, A) {
         out.push(`<g opacity="${f(a)}" transform="translate(${f(110 - (1 - a) * 30)} ${f(yy)})"><rect x="0" y="-30" width="${w}" height="58" rx="29" fill="${T.bg}" fill-opacity="0.82" stroke="${A}" stroke-width="3"/><circle cx="30" cy="-1" r="9" fill="${A}"/>${text(52, 11, up(pt), 28, { anchor: 'start', w: 700 })}</g>`); });
       break;
     }
+    case 'terminal': {   // terminal: komut harf harf yazılır, sonra ✓ satırları düşer
+      const ls = (s.lines || []).slice(0, 4), h = 150 + ls.length * 62, y0 = TOP + 30, cmd = '> ' + (s.cmd || ''), ty = cmd.slice(0, Math.ceil(cmd.length * eo((u - 0.25) / 0.8)));
+      out.push(G(appear(u, 0), `<rect x="90" y="${y0}" width="900" height="${h}" rx="22" fill="${T.panel}" stroke="${T.line}" stroke-width="2"/><rect x="90" y="${y0}" width="900" height="54" rx="22" fill="${T.dim}" fill-opacity="0.5"/>`
+        + ['#ff5f57', '#febc2e', '#28c840'].map((c, i) => `<circle cx="${130 + i * 34}" cy="${y0 + 27}" r="10" fill="${c}"/>`).join('')
+        + `<text x="130" y="${y0 + 112}" font-family="'IBM Plex Mono', monospace" font-weight="600" font-size="38" fill="${A}" xml:space="preserve">${esc(ty)}${Math.sin(u * 9) > 0 || ty.length < cmd.length ? '▌' : ' '}</text>`));
+      ls.forEach((x, i) => { const a = appear(u, 1.15 + i * 0.4, 0.25); out.push(G(a, `<text x="130" y="${y0 + 178 + i * 62}" font-family="'IBM Plex Mono', monospace" font-size="32" fill="${T.sub}" xml:space="preserve"><tspan fill="${T.good}">✓ </tspan>${esc(x)}</text>`)); });
+      break;
+    }
+    case 'dalga': {   // ses dalgası: boşluklar işaretlenir → KES! → kısalır; süre önce → sonra
+      const y0 = TOP + 40, cut = eo((u - 1.1) / 0.6), N = 64, gaps = [9, 21, 33, 45, 56];
+      if (s.title) out.push(G(appear(u, 0), text(110, y0, up(s.title), 30, { anchor: 'start', fill: T.mute, ls: 3 })));
+      const shrink = 1 - 0.18 * cut, W0 = 860 * shrink, x0 = 540 - W0 / 2; let bars = '';
+      for (let i = 0; i < N; i++) { const g = gaps.includes(i), hgt = g ? 6 : 30 + 110 * Math.abs(Math.sin(i * 1.7) * Math.cos(i * 0.6)); if (g && cut > 0.95) continue;
+        const x = x0 + (i / (N - 1)) * W0; bars += `<rect x="${f(x - 5)}" y="${f(y0 + 150 - hgt / 2)}" width="10" height="${f(hgt)}" rx="5" fill="${g ? '#9aa0a6' : A}" opacity="${g ? f(1 - cut) : 1}"/>`; }
+      out.push(G(appear(u, 0.1), `<rect x="80" y="${y0 + 40}" width="920" height="220" rx="22" fill="${T.panel}" stroke="${T.line}" stroke-width="2"/>${bars}`));
+      const ks = eo((u - 0.75) / 0.25), kf = u > 1.6 ? Math.max(0, 1 - (u - 1.6) / 0.6) : 1;
+      if (ks > 0) out.push(`<g opacity="${f(kf)}" transform="translate(860 ${y0 + 60}) rotate(-12) scale(${f(0.4 + 0.6 * back(ks))})"><path d="${Array.from({ length: 20 }, (_, i) => { const a = i * Math.PI / 10, r = i % 2 ? 62 : 90; return `${i ? 'L' : 'M'}${f(r * Math.cos(a))},${f(r * Math.sin(a) * 0.75)}`; }).join(' ')} Z" fill="#ffd84d" stroke="#1b1b1b" stroke-width="4"/>${text(0, 14, up(s.kes || 'KES!'), 40, { fill: '#1b1b1b', w: 900 })}</g>`);
+      if (s.etiket) out.push(G(appear(u, 1.3), text(540, y0 + 320, s.etiket, 40, { fill: A })));
+      if (s.once || s.sonra) { const a = appear(u, 1.6); out.push(G(a, `<rect x="210" y="${y0 + 360}" width="260" height="76" rx="38" fill="none" stroke="#ff4d4d" stroke-width="4"/>${text(340, y0 + 410, s.once || '', 36, { fill: '#ff6b6b' })}<path d="M500,${y0 + 398} h70 m-18,-16 l18,16 l-18,16" fill="none" stroke="${T.fg}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><rect x="610" y="${y0 + 360}" width="260" height="76" rx="38" fill="${T.good}" fill-opacity="0.15" stroke="${T.good}" stroke-width="4"/>${text(740, y0 + 410, s.sonra || '', 36, { fill: T.good })}`)); }
+      break;
+    }
+    case 'paket': {   // kilitli paket + gönderi kartı: el dokunur → kalp dolar → kelime yazılır → kilit açılır
+      const y0 = TOP + 20, tap = eo((u - 1.0) / 0.2), typed = up(s.kelime || '').slice(0, Math.ceil(up(s.kelime || '').length * eo((u - 1.5) / 0.6))), open = eo((u - 2.3) / 0.3);
+      out.push(G(appear(u, 0), `<g transform="translate(540 ${y0 + 120})"><rect x="-190" y="-60" width="380" height="190" rx="18" fill="#f08a24" stroke="#b55d0c" stroke-width="6"/><rect x="-210" y="-95" width="420" height="60" rx="14" fill="#ff9e3d" stroke="#b55d0c" stroke-width="6"/>${text(0, 50, up(s.title || 'PAKET'), Math.min(44, Math.floor(700 / Math.max(6, (s.title || '').length))), { fill: '#fff4e0', w: 900 })}`
+        + `<g transform="translate(230 -40)"><path d="M-22,-10 v-18 a22,22 0 0 1 44,0 v${f(-14 * open)}" fill="none" stroke="#ffd84d" stroke-width="9" stroke-linecap="round" transform="${open > 0 ? `rotate(${f(-35 * open)} 22 -10)` : ''}"/><rect x="-32" y="-12" width="64" height="52" rx="10" fill="#ffd84d" stroke="#8a6d00" stroke-width="4"/></g></g>`));
+      out.push(G(appear(u, 0.4), `<rect x="110" y="${y0 + 300}" width="860" height="200" rx="24" fill="${T.panel}" stroke="${T.line}" stroke-width="2"/><circle cx="180" cy="${y0 + 360}" r="34" fill="${A}"/>${text(232, y0 + 352, (HANDLE || '@kanal'), 30, { anchor: 'start', w: 700 })}${text(232, y0 + 390, s.alt || '', 24, { anchor: 'start', w: 500, fill: T.mute })}`
+        + `<g transform="translate(900 ${y0 + 365}) scale(${f(1 + 0.25 * Math.sin(Math.min(1, tap) * Math.PI))})"><path d="M0,14 C-26,-6 -24,-26 -10,-26 C-3,-26 0,-20 0,-16 C0,-20 3,-26 10,-26 C24,-26 26,-6 0,14 Z" fill="${tap > 0.5 ? '#ff3b5c' : 'none'}" stroke="${tap > 0.5 ? '#ff3b5c' : T.fg}" stroke-width="4"/></g>`
+        + `<rect x="150" y="${y0 + 418}" width="780" height="60" rx="30" fill="${T.bg}" stroke="${T.line}" stroke-width="2"/>${text(180, y0 + 458, typed || '…', 30, { anchor: 'start', w: 800, fill: typed ? T.fg : T.mute })}`));
+      const hx = 900 + 120 * (1 - eo(u / 0.9)) - (u > 1.3 ? 640 * eo((u - 1.3) / 0.4) : 0), hy = y0 + 400 + 180 * (1 - eo(u / 0.9)) + (u > 1.3 ? 70 * eo((u - 1.3) / 0.4) : 0) - 14 * Math.max(0, Math.sin(tap * Math.PI));
+      out.push(`<g transform="translate(${f(hx)} ${f(hy)}) rotate(-20)" opacity="${f(eo(u / 0.3) * (u > 2.4 ? Math.max(0, 1 - (u - 2.4) / 0.4) : 1))}"><rect x="-16" y="0" width="32" height="150" rx="16" fill="#f2c9a0" stroke="#b9875a" stroke-width="3"/><circle cy="4" r="16" fill="#f2c9a0" stroke="#b9875a" stroke-width="3"/></g>`);
+      break;
+    }
     case 'cta': {   // yoruma yaz + kelime + bağlantı
       out.push(G(appear(u, 0), text(540, TOP + 70, up(s.ust || CTAW[LANG] || CTAW.tr), 70)));
       const w = up(s.kelime || ''), typed = w.slice(0, Math.ceil(w.length * eo((u - 0.35) / 0.6)));
@@ -226,7 +260,7 @@ function shiftOf(s) {
   switch (s.type) {
     case 'baslik': return 190; case 'vurgu': return 170; case 'sayi': return 160; case 'kart': return 70; case 'cta': return 30;
     case 'adimlar': return 140; case 'liste': return Math.max(20, 60 + (5 - n) * 50 - (s.title ? 40 : 0)); case 'grafik': return 110; case 'ikonlar': return 120;
-    case 'gorsel': return 0;
+    case 'gorsel': return 0; case 'terminal': return Math.max(60, 150 - (s.lines || []).length * 30); case 'dalga': return 90; case 'paket': return 20;
     case 'madde': return s.visual === 'izgara' || s.visual === 'gorsel' ? 0 : /^(trend|carpi)/.test(s.visual || '') ? 30 : s.visual === 'yok' ? 170 : 70;
     default: return 0;
   }
@@ -259,7 +293,7 @@ export function motionPrepare(m) {
   for (const l of m.timeline) for (const c of l.cues || []) { const OPEN = { X: 0, A: 0.1, B: 0.45, C: 0.7, D: 1, E: 0.6, F: 0.35, G: 0.4, H: 0.55 }; for (let i = Math.max(0, Math.floor((l.cue0 + c.start) * FPS)); i < Math.min(N, Math.ceil((l.cue0 + c.end) * FPS)); i++) e[i] = Math.max(e[i], OPEN[c.value] || 0); }
   const smooth = new Float32Array(N); let v = 0; for (let i = 0; i < N; i++) { v += (e[i] - v) * 0.1; smooth[i] = v; }
   const blinks = []; { let t = 0.8; let seed = 3; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647; while (t < total) { blinks.push(t); t += 2.2 + r() * 2.8; } }
-  T = tarzFor(mo.tarz || m.tarz);
+  T = tarzFor(mo.tarz || m.tarz); HANDLE = mo.handle || '';
   const A = T.id !== 'varsayilan' && T.A ? T.A : THEMES[mo.theme] || (/^#[0-9a-f]{6}$/i.test(mo.theme || '') ? mo.theme : THEMES.kirmizi); ACCENT = A;
   return { scenes: sc, groups, smooth, blinks, N, A, T0: T };
 }
@@ -290,9 +324,12 @@ export function motionFrame(m, P, t) {
   const flt = sceneFilter(T, t); if (flt) o += flt;
   const wrapF = svg => flt ? `<g filter="url(#tzf)">${svg}</g>` : svg;
   // üst satır: seri rozeti (GÜN N + seri adı) ve kanal adı
-  if (mo.day || mo.series) { const lab = mo.day ? `${DAYW[LANG] || DAYW.tr} ${mo.day}` : ''; const w = lab.length * 19 + 34;
+  if (mo.day || mo.series) { const lab = mo.day ? `${DAYW[LANG] || DAYW.tr} ${mo.day}${mo.total ? '/' + mo.total : ''}` : ''; const w = lab.length * 19 + 34;
     o += (lab ? `<rect x="44" y="56" width="${w}" height="50" rx="${f(12 * T.rx)}" fill="${A}"/>${text(44 + w / 2, 92, lab, 28, { fill: T.onA })}` : '') + (mo.series ? text(lab ? 44 + w + 16 : 44, 90, mo.series, 26, { anchor: 'start', w: 500, fill: T.sub }) : ''); }
   if (mo.handle) o += text(OW - 44, 90, mo.handle, 26, { anchor: 'end', w: 600, fill: T.mute });
+  // kalıcı yorum rozeti ("Yorumlara PAKET yaz"): 2. saniyeden sonra sol üstte, kapanış sahnesinde gizlenir
+  if (mo.pill && mo.cta_word && t > 2 && !['cta', 'paket'].includes(s.type)) { const tx = PILLW(LANG, up(mo.cta_word)), w = tx.length * 15 + 70, a = eo((t - 2) / 0.4);
+    o += `<g opacity="${f(a)}" transform="translate(44 ${mo.day || mo.series ? 122 : 56})"><rect width="${w}" height="46" rx="23" fill="${T.bg}" fill-opacity="0.85" stroke="${A}" stroke-width="3"/>${icon('kalp', 30, 23, 22, A)}${text(52, 32, tx, 24, { anchor: 'start', w: 700, fill: T.fg })}</g>`; }
   if (prev && u < X && !P.T0.per) { const pd = prev.t1 - prev.t0; o += wrapF(`<g opacity="${f(1 - eo(u / X))}" transform="translate(0 ${shiftOf(prev)})">${RX(sceneSVG(prev, pd + u, pd, A), T.rx)}</g>`); }
   o += wrapF(`<g transform="translate(0 ${shiftOf(s)})">${RX(sceneSVG(s, u, d, A), T.rx)}</g>`);
   o += avatarSVG(m, P, s, t);
