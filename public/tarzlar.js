@@ -23,6 +23,7 @@
     ['gravur', 'resim', 'Bakır gravür', 'Krem kâğıt, ince tarama çizgileri, süslü çerçeve, sepya', 'copperplate engraving illustration, fine cross-hatching, 19th century book plate', true],
     ['oyma', 'resim', 'Ahşap oyma baskı (Woodcut)', 'Kalın siyah oyma çizgiler, krem kâğıt, kırmızı ikinci renk', 'woodcut print, bold black carved lines, high contrast', true],
     ['popart', 'resim', 'Pop Art', 'Sarı zemin, büyük kırmızı noktalar, kalın siyah kontur', 'pop art comic style, Ben-Day dots, bold black outlines, saturated colors', true],
+    ['kolaj', 'resim', 'Kolaj (Vox tarzı)', 'Yırtık kâğıt katmanlar, arka planı kesilmiş eski fotoğraflar, figürün arkasında dev kırmızı başlık, el yazısı notlar, ay ışıklı gece göğü; katmanlar farklı hızda kayar', 'vintage black and white archival photograph, single clear subject, plain background', false],
     ['serigrafi', 'resim', 'Serigrafi seyahat posteri', 'Sınırlı düz renkler, katmanlı ufuk, büyük başlık', 'vintage silkscreen travel poster, flat limited palette, layered shapes', false],
     ['swiss', 'grafik', 'İsviçre grafik tasarım', 'Izgara düzeni, kırmızı blok, büyük rakamlar, sade yazı', 'swiss style graphic design, grid, bold red geometric block', false],
     ['bauhaus', 'grafik', 'Bauhaus şekilleri', 'Dönen daire, üçgen, kare; ana renkler', 'bauhaus poster, primary color geometric shapes', false],

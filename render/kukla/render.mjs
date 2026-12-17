@@ -18,6 +18,22 @@ const FFMPEG = process.env.FFMPEG || 'ffmpeg';
 const RHUBARB = process.env.RHUBARB || 'rhubarb';
 const W = 1920, H = 1080, FPS = 30;   // sahne (dünya) koordinatları hep 1920x1080; kamera bunun bir penceresini çeker
 let OW = W, OH = H, VERT = false;      // çıktı boyutu: yatay 1920x1080 ya da dikey 1080x1920
+// KOLAJ: figür sahnelerinin fotoğraflarından kişi/nesne arka planından ayrılır (rembg, ücretsiz, koşucuda); olmazsa yırtık kenarlı baskı kullanılır
+async function kolajCutouts(m, work) {
+  const list = m.motion.scenes.filter(sc => sc.type === 'gorsel' && sc.image_file); if (!list.length) return;
+  const KES = path.join(path.dirname(fileURLToPath(import.meta.url)), 'py', 'kes.py');
+  try { await run('python3', ['-c', 'import rembg, cv2']); }
+  catch { console.log('Kolaj: rembg kuruluyor…'); try { await run('python3', ['-m', 'pip', 'install', '--quiet', '--break-system-packages', 'rembg[cpu,cli]', 'opencv-python-headless']); } catch { try { await run('python3', ['-m', 'pip', 'install', '--quiet', 'rembg[cpu,cli]', 'opencv-python-headless']); } catch (e) { console.error('rembg kurulamadı, yırtık baskı kullanılacak:', e.message); return; } } }
+  for (const sc of list) {
+    const k = m.motion.scenes.indexOf(sc), raw = path.join(work, `kes-ham-${k}.png`), cut = path.join(work, `kes-${k}.png`);
+    try {
+      let okRun = false; for (const model of ['isnet-general-use', 'u2netp']) { try { await run('rembg', ['i', '-m', model, path.join(work, sc.image_file), raw]); okRun = true; break; } catch (e) { console.error('rembg', model, e.message); } }
+      if (!okRun) continue;
+      const r = JSON.parse(String(await run('python3', [KES, raw, cut])).trim().split('\n').pop());
+      if (r.ok) { sc.cut_file = path.basename(cut); sc.cut_ar = r.ar; } console.log(`Kolaj sahne ${k + 1}: ${r.ok ? 'figür kesildi' : 'yırtık baskı'} (kaplama ${r.cov})`);
+    } catch (e) { console.error('Kolaj kesme', k + 1, e.message); }
+  }
+}
 // Tempo: kelime zamanlarına göre uzun boşlukları kısaltır (+ isteğe bağlı hızlandırma); bütün zamanlar yeni sese göre kaydırılır
 async function tightAudio(m, work) {
   const G = +m.tight.gap || 0.26, S = Math.max(1, Math.min(1.15, +m.tight.speed || 1));
@@ -470,6 +486,7 @@ export async function render(m, work, onProg = () => {}) {
       sc.image_file = path.basename(jpg); }
     catch (e) { console.error('Sahne görseli alınamadı:', k, e.message); }
   }
+  if (m.motion && tarzFor(m.motion.tarz).kolaj) await kolajCutouts(m, work);
   let bgSVG;
   if (m.bg && m.bg.url) {   // kullanıcının görseli: 1920x1080'e kırpılıp gömülür
     const src = path.join(work, 'arka-kaynak'); await fetchTo(m.bg.url, src);

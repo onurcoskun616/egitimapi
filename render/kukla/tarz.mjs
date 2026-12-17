@@ -10,6 +10,14 @@ const f = n => (Math.round(n * 10) / 10).toString();
 const rng = s => () => (s = (s * 16807) % 2147483647) / 2147483647;
 const W = 1080, H = 1920;
 
+// yırtık kâğıt kenarlı dikdörtgen (kolaj): kenarlar düzensiz, tekrarlanabilir (seed)
+export function torn(x, y, w, h, seed = 1, amp = 7, step = 16) {
+  const r = rng(seed * 7919 + 3); const pts = [];
+  const edge = (x0, y0, x1, y1) => { const L = Math.hypot(x1 - x0, y1 - y0), n = Math.max(2, Math.round(L / step)), nx = -(y1 - y0) / L, ny = (x1 - x0) / L;
+    for (let i = 0; i < n; i++) { const t = i / n, j = (r() - 0.5) * 2 * amp * (r() < 0.15 ? 2.2 : 1); pts.push([x0 + (x1 - x0) * t + nx * j, y0 + (y1 - y0) * t + ny * j]); } };
+  edge(x, y, x + w, y); edge(x + w, y, x + w, y + h); edge(x + w, y + h, x, y + h); edge(x, y + h, x, y);
+  return 'M' + pts.map(p => `${f(p[0])},${f(p[1])}`).join(' L') + ' Z';
+}
 // ortak arka plan parçaları
 const grid = (step, col, op, sw = 1, w = W, h = H) => { let g = ''; for (let x = 0; x <= w; x += step) g += `<line x1="${x}" y1="0" x2="${x}" y2="${h}"/>`; for (let y = 0; y <= h; y += step) g += `<line x1="0" y1="${y}" x2="${w}" y2="${y}"/>`; return `<g stroke="${col}" stroke-opacity="${op}" stroke-width="${sw}">${g}</g>`; };
 const solid = c => `<rect width="${W}" height="${H}" fill="${c}"/>`;
@@ -75,6 +83,13 @@ const S = {
     back: t => solid('#ffe600') + pat('pd', 34, 34, `<circle cx="17" cy="17" r="8" fill="#ff1f5a" opacity="0.28"/>`) + `<g transform="translate(860 300) rotate(${f(t * 8)})"><path d="${Array.from({ length: 16 }, (_, i) => { const a = i * Math.PI / 8, r = i % 2 ? 120 : 220; return `${i ? 'L' : 'M'}${f(r * Math.cos(a))},${f(r * Math.sin(a))}`; }).join(' ')} Z" fill="#1fb6ff" stroke="#111" stroke-width="8" opacity="0.6"/></g>` },
   serigrafi: { bg: '#f3e3c3', fg: '#1f2d3d', mute: '#5b6a73', sub: '#2f3e4c', panel: '#f8ecd2', line: '#1f2d3d', dim: '#d8c49d', A: '#e4572e', good: '#29a19c', font: 'Bebas Neue', fw: 400, fs: 1.22, ls: 4, rx: 0.2, capStroke: '#1f2d3d', img: "eq=saturation=1.3,lutrgb=r='bitand(val,192)+40':g='bitand(val,192)+36':b='bitand(val,192)+28'", doku: 'gren', dokuOp: 0.3,
     back: t => solid('#f3e3c3') + `<circle cx="540" cy="${f(1380 - 20 * Math.sin(t * 0.3))}" r="250" fill="#e4572e" opacity="0.85"/><path d="M0,1460 L260,1300 L420,1400 L640,1220 L860,1380 L1080,1260 V${H} H0 Z" fill="#29a19c"/><path d="M0,1600 L300,1490 L560,1580 L820,1470 L1080,1560 V${H} H0 Z" fill="#1f2d3d"/>` },
+  kolaj: { bg: '#30455c', fg: '#f3ead2', mute: '#b9c3cc', sub: '#e2dccb', panel: '#1f2c3a', line: '#d9cfb3', dim: '#4a5d70', A: '#e0332f', onA: '#fff4e0', good: '#8cc084', font: 'Anton', fw: 400, fs: 1.0, ls: 1, rx: 0.3, kolaj: true,
+    img: 'format=gray,eq=contrast=1.12:brightness=0.02', doku: 'kagit', dokuOp: 0.32, post: 'noise=alls=5:allf=t',
+    back: t => `<defs><linearGradient id="ksky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a6380"/><stop offset="0.7" stop-color="#2c3e52"/><stop offset="1" stop-color="#1e2b38"/></linearGradient><radialGradient id="kmoon"><stop offset="0.6" stop-color="#e8e6dc"/><stop offset="1" stop-color="#bdbab0"/></radialGradient><radialGradient id="kglow"><stop offset="0" stop-color="#ffffff" stop-opacity="0.25"/><stop offset="1" stop-color="#ffffff" stop-opacity="0"/></radialGradient></defs><rect width="${W}" height="${H}" fill="url(#ksky)"/>`
+      + (() => { const r = rng(5); let o = ''; for (let i = 0; i < 40; i++) o += `<circle cx="${f(r() * W)}" cy="${f(r() * 900)}" r="${f(1 + r() * 2)}" fill="#fff" opacity="${(0.2 + 0.5 * Math.abs(Math.sin(t * 1.5 + i))).toFixed(2)}"/>`; return o; })()
+      + `<g transform="translate(${f(-8 * Math.sin(t * 0.15))} 0)"><circle cx="860" cy="330" r="190" fill="url(#kglow)"/><circle cx="860" cy="330" r="92" fill="url(#kmoon)"/><circle cx="835" cy="310" r="14" fill="#a9a69c" opacity="0.5"/><circle cx="885" cy="350" r="20" fill="#a9a69c" opacity="0.4"/><circle cx="855" cy="372" r="9" fill="#a9a69c" opacity="0.5"/></g>`
+      + `<path d="${torn(-40, H - 420, W + 80, 460, 3, 12, 22)}" fill="#3e5b3a"/><path d="${torn(-40, H - 300, W + 80, 360, 4, 10, 20)}" fill="#2f4a2d"/>`
+      + `<g opacity="0.9"><path d="${torn(-30, 140, 230, 150, 8, 6)}" fill="#e7dcc0" transform="rotate(-8 80 210)"/><path d="${torn(W - 190, H - 520, 240, 170, 9, 6)}" fill="#e7dcc0" transform="rotate(6 ${W - 70} ${H - 430})"/></g>` },
   swiss: { bg: '#f2f0eb', fg: '#111111', mute: '#666666', sub: '#222222', panel: '#ffffff', line: '#111111', dim: '#cccccc', A: '#e30613', good: '#0a8a3a', font: 'Poppins', fw: 800, upper: false, ls: -1, rx: 0, capStroke: '#111111',
     back: (t, k) => solid('#f2f0eb') + `<g stroke="#111" stroke-opacity="0.08">${[1, 2, 3, 4, 5].map(i => `<line x1="${i * 180}" y1="0" x2="${i * 180}" y2="${H}"/>`).join('')}</g><rect x="${f(720 - 40 * Math.sin(t * 0.5))}" y="0" width="360" height="${f(420 + 30 * Math.sin(t * 0.7))}" fill="#e30613"/><text x="${W - 40}" y="${H - 300}" text-anchor="end" font-family="Poppins" font-weight="800" font-size="300" fill="#111" opacity="0.06">${String(k + 1).padStart(2, '0')}</text>` },
   bauhaus: { bg: '#efe9dc', fg: '#1a1a1a', mute: '#5c5c5c', sub: '#2a2a2a', panel: '#f7f3ea', line: '#1a1a1a', dim: '#cfc8b8', A: '#d62828', good: '#1d4e89', font: 'Special Gothic Expanded One', fw: 400, fs: 0.74, rx: 0, capStroke: '#1a1a1a',

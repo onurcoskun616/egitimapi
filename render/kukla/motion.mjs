@@ -4,7 +4,7 @@
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const K = require('../../public/kukla-char.js');
-import { tarzFor, sceneFilter } from './tarz.mjs';
+import { tarzFor, sceneFilter, torn } from './tarz.mjs';
 let T = tarzFor('varsayilan');   // aktif görsel tarz (renk jetonları, yazı tipi…); motionPrepare ayarlar, motionFrame sahneye göre değiştirebilir
 
 const OW = 1080, OH = 1920, FPS = 30;
@@ -148,7 +148,9 @@ function sceneSVG(s, u, d, A) {
       break;
     }
     case 'ikonlar': out.push(visualSVG({ ...s, visual: 'ikonlar' }, u, d, A, TOP + 40, true)); break;
-    case 'gorsel': {   // büyük gerçek fotoğraf / teknik çizim, yavaş yakınlaşma, üstte başlık, üzerinde sırayla beliren etiketler
+    case 'gorsel': if (T.kolaj && s.image_file) { out.push(collageSVG(s, u, d, A)); break; }
+    // fall through
+    case 'gorsel_': {   // büyük gerçek fotoğraf / teknik çizim, yavaş yakınlaşma, üstte başlık, üzerinde sırayla beliren etiketler
       if (!s.image_file) {   // görsel bulunamadı: boş kart yerine büyük başlık + etiketler
         const L = wrap(up(s.title || ''), 15); L.forEach((l, i) => out.push(G(appear(u, 0.05 + i * 0.1), text(540, TOP + 200 + i * 96, l, 88))));
         (s.points || []).slice(0, 3).forEach((pt, i) => { const a = appear(u, 0.5 + i * 0.35), w = Math.min(820, 110 + String(pt).length * 24), yy = TOP + 260 + L.length * 96 + i * 92;
@@ -213,6 +215,46 @@ function imageCard(s, u, d, A, x, y, w, h, id) {
   const inner = s.image_file ? `<g clip-path="url(#clip-${id})"><g transform="translate(${f(cx + dx)} ${f(cy)}) scale(${k.toFixed(4)}) translate(${-cx} ${-cy})"><image x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid slice" href="${s.image_file}" xlink:href="${s.image_file}"/></g></g>`
     : `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${T.panel}"/>${icon('ekran', cx, cy, 160, A)}`;
   return G(a, `<defs><clipPath id="clip-${id}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="26"/></clipPath></defs>${inner}<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="26" fill="none" stroke="${A}" stroke-opacity="0.85" stroke-width="4"/>`);
+}
+// KOLAJ (Vox tarzı): yırtık kâğıt katmanlar + figürün arkasında dev başlık + kesilmiş figür (ya da yırtık kenarlı baskı) + el yazısı not; katmanlar farklı hızda kayar
+function collageSVG(s, u, d, A) {
+  const p = clamp01(u / Math.max(1, d)), id = 'k' + (s.line == null ? 'x' : s.line), seed = (s.line || 0) + 3, o = [];
+  const lay = (dx, inner, a = 1) => `<g opacity="${f(a)}" transform="translate(${f(dx)} 0)">${inner}</g>`;
+  const pts = (s.points || []).slice(0, 3), cut = !!s.cut_file, script = cut ? pts[0] : '', notes = cut ? pts.slice(1) : pts;
+  // 1) kâğıt tabaka + gazete parçası
+  const a1 = eo(u / 0.35);
+  o.push(lay(-14 * p, `<g transform="translate(0 ${f(30 * (1 - a1))}) rotate(-3 540 900)"><path d="${torn(150, 430, 780, 860, seed, 8)}" fill="#000" opacity="0.28" transform="translate(12 16)"/><path d="${torn(150, 430, 780, 860, seed, 8)}" fill="#ece0c2"/>`
+    + `<g transform="rotate(5 760 500)"><path d="${torn(600, 400, 330, 230, seed + 1, 5)}" fill="#d9d2c0"/>${Array.from({ length: 7 }, (_, i) => `<rect x="${625 + (i % 2) * 10}" y="${425 + i * 27}" width="${270 - (i % 3) * 30}" height="9" fill="#6d675a" opacity="0.45"/>`).join('')}</g></g>`, a1));
+  // 2) dev başlık (figürün arkasında) + el yazısı
+  const title = up(s.title || ''), words = title.split(/\s+/).filter(Boolean);
+  const lines = title.length > 11 && words.length > 1 ? [words.slice(0, Math.ceil(words.length / 2)).join(' '), words.slice(Math.ceil(words.length / 2)).join(' ')] : [title];
+  let big = Math.min(250, Math.floor(880 / Math.max(3, Math.max(...lines.map(l => l.length)) * 0.5)));
+  const ty = cut ? 860 : 600, a2 = eo((u - 0.15) / 0.3);
+  big = Math.min(big, Math.floor((ty - 300) / Math.max(1, lines.length - 1 + 0.9)));   // başlık rozetin altında kalsın
+  if (title) o.push(lay(-26 * p, `<g transform="translate(540 ${ty}) scale(${f(0.85 + 0.15 * back(a2))}) translate(-540 ${-ty})">${lines.map((l, i) => `<text x="540" y="${f(ty - (lines.length - 1 - i) * big * 0.92)}" text-anchor="middle" font-family="'Anton'" font-size="${big}" fill="${A}" stroke="#7a0f0c" stroke-width="3" letter-spacing="2">${esc(l)}</text>`).join('')}</g>`, a2));
+  if (script) { const a3 = eo((u - 0.45) / 0.35); o.push(lay(-30 * p, `<text x="${f(540 - big * 0.6)}" y="${f(ty - (lines.length - 1) * big * 0.92 - big * 0.95)}" font-family="'Caveat'" font-weight="700" font-size="84" fill="${A}" transform="rotate(-7 400 ${ty - big})" opacity="${f(a3)}">${esc(script)}</text>`)); }
+  // 3) figür: kesilmiş (gölgeli) ya da yırtık kenarlı fotoğraf baskısı + bant
+  const a4 = eo((u - 0.25) / 0.45);
+  if (cut) {
+    const ar = +s.cut_ar || 0.6; let hh = 1080, ww = hh * ar; if (ww > 860) { ww = 860; hh = ww / ar; }
+    const x = 540 - ww / 2, yb = 1640, y = yb - hh, sc = 0.94 + 0.06 * eo(u / 0.6) + 0.03 * p;
+    o.push(lay(-44 * p, `<defs><filter id="sh${id}" x="-10%" y="-10%" width="130%" height="130%"><feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0.55 0"/><feGaussianBlur stdDeviation="9"/><feOffset dx="14" dy="18" result="s"/><feMerge><feMergeNode in="s"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>`
+      + `<ellipse cx="540" cy="${yb - 6}" rx="${f(ww * 0.42)}" ry="26" fill="#000" opacity="0.3"/><g transform="translate(540 ${yb}) scale(${f(sc)}) translate(-540 ${-yb})"><image x="${f(x)}" y="${f(y + 40 * (1 - a4))}" width="${f(ww)}" height="${f(hh)}" href="${s.cut_file}" xlink:href="${s.cut_file}" filter="url(#sh${id})"/></g>`, a4));
+  } else {
+    const x = 170, y = 640, w = 740, h = 560, k = 1 + 0.06 * p;
+    o.push(lay(-40 * p, `<g transform="translate(0 ${f(40 * (1 - a4))}) rotate(2.5 540 920)"><path d="${torn(x, y, w, h, seed + 5, 6)}" fill="#000" opacity="0.3" transform="translate(12 16)"/><path d="${torn(x - 14, y - 14, w + 28, h + 28, seed + 6, 6)}" fill="#f4ecd6"/>`
+      + `<defs><clipPath id="cp${id}"><path d="${torn(x, y, w, h, seed + 5, 6)}"/></clipPath></defs><g clip-path="url(#cp${id})"><g transform="translate(540 ${y + h / 2}) scale(${f(k)}) translate(-540 ${-(y + h / 2)})"><image x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid slice" href="${s.image_file}" xlink:href="${s.image_file}"/></g></g>`
+      + `<rect x="${x - 30}" y="${y - 22}" width="150" height="46" fill="#efe6cf" opacity="0.8" transform="rotate(-28 ${x + 45} ${y})"/><rect x="${x + w - 110}" y="${y + h - 26}" width="150" height="46" fill="#efe6cf" opacity="0.8" transform="rotate(-28 ${x + w - 35} ${y + h})"/></g>`, a4));
+  }
+  // 4) el yazısı not kâğıdı (tikli maddeler)
+  if (notes.length) {
+    const nx = cut ? 700 : 600, ny = cut ? 1150 : 1250, nh = 70 + notes.length * 62, a5 = eo((u - 0.7) / 0.35);
+    let n = `<g transform="rotate(4 ${nx + 150} ${ny})"><path d="${torn(nx, ny, 320, nh, seed + 9, 5)}" fill="#000" opacity="0.25" transform="translate(8 10)"/><path d="${torn(nx, ny, 320, nh, seed + 9, 5)}" fill="#f3ead2"/>`;
+    notes.forEach((t, i) => { const c = eo((u - 1.0 - i * Math.max(0.4, (d - 1.6) / Math.max(1, notes.length))) / 0.25), yy = ny + 62 + i * 62;
+      n += `<rect x="${nx + 24}" y="${yy - 30}" width="32" height="32" fill="none" stroke="#3b2f2a" stroke-width="3"/>${c > 0 ? `<path d="M${nx + 28},${yy - 14} l9,10 l18,-22" fill="none" stroke="${A}" stroke-width="5" stroke-linecap="round" opacity="${f(c)}"/>` : ''}<text x="${nx + 70}" y="${yy}" font-family="'Caveat'" font-weight="700" font-size="40" fill="#2a2420">${esc(String(t).slice(0, 18))}</text>`; });
+    o.push(lay(-58 * p, n + '</g>', a5));
+  }
+  return o.join('');
 }
 // "madde"/"grafik" sahnelerinin görseli
 function visualSVG(s, u, d, A, y0, big) {
@@ -300,6 +342,7 @@ export function motionPrepare(m) {
 
 function avatarSVG(m, P, s, t) {
   const h = m.hosts[0]; if (!h || m.motion.avatar === false) return '';
+  if (T.kolaj && s.type === 'gorsel' && s.image_file) return '';   // kolajda figür sahnesi avatarsız
   const u = t - s.t0, side = s.side === 'sol' ? 'sol' : 'sag', x = side === 'sol' ? 210 : 870, dir = side === 'sol' ? 1 : -1;
   const fr = Math.min(P.N - 1, Math.floor(t * FPS)), g = P.smooth[fr];
   let mouth = 'X'; const l = m.timeline.find(x => t >= x.t0 - 0.02 && t <= x.t1 + 0.05);
