@@ -50,7 +50,7 @@ async function tightAudio(m, work) {
   fs.renameSync(out, path.join(work, 'ses.mp3'));
   const map = t => { let d = 0; for (const [a, b] of cuts) { if (t >= b) d += b - a; else if (t > a) d += t - a; } return +((t - d) / S).toFixed(3); };
   (m.timeline || []).forEach(l => { l.t0 = map(l.t0); l.t1 = map(l.t1); if (l.cue0 != null) l.cue0 = map(l.cue0); (l.w || []).forEach(w => { w[1] = map(w[1]); w[2] = map(w[2]); }); });
-  for (const sc of [...((m.motion && m.motion.scenes) || []), ...((m.gezi && m.gezi.scenes) || [])]) { if (sc.t0 != null) sc.t0 = map(sc.t0); if (sc.t1 != null) sc.t1 = map(sc.t1); }
+  for (const sc of [...((m.motion && m.motion.scenes) || []), ...((m.gezi && m.gezi.scenes) || []), ...((m.mek && m.mek.scenes) || [])]) { if (sc.t0 != null) sc.t0 = map(sc.t0); if (sc.t1 != null) sc.t1 = map(sc.t1); }
   const old = m.sec; m.sec = map(m.sec); console.log(`Tempo: ${cuts.length} boşluk kısaltıldı, ${old.toFixed(1)} sn → ${m.sec.toFixed(1)} sn${S > 1 ? ` (×${S})` : ''}`);
 }
 function fitView(cx, cy, vh) {   // merkez + yükseklik → çıktı oranında, sahne içinde kalan pencere
@@ -466,6 +466,7 @@ export async function render(m, work, onProg = () => {}) {
     await run(FFMPEG, ['-v', 'error', '-y', ...ins, '-filter_complex', flt.join(';') + ';' + m.audio_clips.map((_, k) => `[a${k}]`).join('') + `amix=inputs=${n}:normalize=0:dropout_transition=0,apad=whole_dur=${m.sec.toFixed(2)}[out]`, '-map', '[out]', '-t', m.sec.toFixed(2), '-c:a', 'libmp3lame', '-b:a', '160k', path.join(work, 'ses.mp3')]);
   } else await fetchTo(m.audio_url, path.join(work, 'ses.mp3'));
   if (m.tight) { try { await tightAudio(m, work); } catch (e) { console.error('Tempo sıkılaştırma atlandı:', e.message); } }
+  if (m.mek) return mekRender(m, work, onProg, t0);
   for (const [k, h] of (m.hosts || []).entries()) if (h.head_url) {   // gerçek fotoğraf kafa: bir kez indirilip gömülür
     try { const f_ = path.join(work, `kafa-${k}.png`); await fetchTo(h.head_url, f_); h.headData = `kafa-${k}.png`; }   // göreli yol: SVG aynı klasörden okunur
     catch (e) { console.error('Kafa görseli alınamadı:', e.message); }
@@ -550,6 +551,33 @@ export async function render(m, work, onProg = () => {}) {
   const cover = path.join(work, 'kapak.jpg');
   const best = m.gezi ? Math.min(2.2, m.sec / 3) : m.motion ? ((m.motion.scenes[1] || m.motion.scenes[0]).t0 + 1.0) : m.story ? ((P.shots.find(s => s.shot === 'yakin' && s.t0 > 1) || P.shots[Math.min(1, P.shots.length - 1)]).t0 + 0.8) : (P.shots.find(s => s.kind === 'close') || { t: Math.min(3, m.sec / 2) }).t + 1.2;
   await run(FFMPEG, ['-v', 'error', '-y', '-ss', Math.min(m.sec - 0.5, best).toFixed(2), '-i', video, '-frames:v', '1', '-q:v', '3', cover]);
+  console.log(`Bitti: ${((Date.now() - t0) / 1000).toFixed(0)} sn`);
+  return { video, cover };
+}
+
+/* ---------------- 3D MEKANİZMA: three.js sahnesi başsız Chrome'da kare kare (render/mek3d) ---------------- */
+async function mekRender(m, work, onProg, t0) {
+  const { cek } = await import('../mek3d/cek.mjs');
+  const sc = m.mek.scenes;
+  const steps = sc.map((s, k) => ({ ...s, t0: k === 0 ? 0 : +s.t0, t1: k + 1 < sc.length ? +sc[k + 1].t0 : m.sec + 1 }));
+  // altyazı: 2–3 kelimelik kısa gruplar; noktalama ya da uzun duraklamada grup biter; vurgu kelimeleri kırmızı
+  const norm = x => String(x || '').toLocaleLowerCase('tr').replace(/[^\p{L}\p{N}]+/gu, '');
+  const words = []; let g = 0, inG = 0;
+  (m.timeline || []).forEach((l, k) => {
+    const vset = new Set(((sc[k] && sc[k].vurgu_kelime) || []).map(norm));
+    (l.w || []).forEach((w, j, arr) => {
+      const prev = words[words.length - 1];
+      if (prev && (inG >= 3 || /[.,!?…:;]$/.test(prev.w) || +w[1] - prev.e > .35 || (j === 0))) { g++; inG = 0; }
+      words.push({ w: String(w[0]), s: +w[1], e: +w[2], g, v: vset.has(norm(w[0])) ? 1 : 0 }); inG++;
+    });
+  });
+  const man = { rig: m.mek.rig || 'motor', w: 1080, h: 1920, dur: m.sec, steps, words, captions: m.captions !== false, badge: m.mek.handle || null };
+  const silent = path.join(work, 'mek-sessiz.mp4'), video = path.join(work, 'kukla.mp4');
+  console.log(`3D mekanizma: ${steps.length} adım, ${m.sec.toFixed(1)} sn`);
+  await cek(man, { out: silent, onProg: (d, n) => onProg(d, n) });
+  await run(FFMPEG, ['-v', 'error', '-y', '-i', silent, '-i', path.join(work, 'ses.mp3'), '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', video]);
+  const cover = path.join(work, 'kapak.jpg');
+  await run(FFMPEG, ['-v', 'error', '-y', '-ss', Math.min(m.sec - 0.5, (steps[2] || steps[1] || steps[0]).t0 + 1.2).toFixed(2), '-i', video, '-frames:v', '1', '-q:v', '3', cover]);
   console.log(`Bitti: ${((Date.now() - t0) / 1000).toFixed(0)} sn`);
   return { video, cover };
 }

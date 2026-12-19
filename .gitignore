@@ -2,3 +2,4 @@ node_modules/
 render/out.mp4
 render/audio.mp3
 .env
+render/mek3d/node_modules

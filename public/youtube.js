@@ -17,7 +17,7 @@ window.addEventListener('hashchange', render);
 const LANGS = { tr: '🇹🇷 Türkçe (Türkiye)', en: '🌍 İngilizce (küresel)', es: '🇪🇸 İspanyolca (İspanya + Latin Amerika)', pt: '🇧🇷 Portekizce (Brezilya + Portekiz)', de: '🇩🇪 Almanca', fr: '🇫🇷 Fransızca' };
 const DAYW = { tr: 'GÜN', en: 'DAY', es: 'DÍA', pt: 'DIA', de: 'TAG', fr: 'JOUR' };
 const THEMES = { kirmizi: ['Kırmızı', '#ff2d2d'], turuncu: ['Turuncu', '#ff8a1f'], mavi: ['Mavi', '#2d8cff'], yesil: ['Yeşil', '#22c55e'], mor: ['Mor', '#a855f7'], sari: ['Sarı', '#facc15'] };
-const TYPES = { gorsel: '🖼️ Görsel', sayi: 'Büyük rakam', baslik: 'Başlık', vurgu: 'Vurgulu cümle', kart: 'Kart', adimlar: 'Adımlar', madde: 'Numaralı madde', grafik: 'Mini grafik', liste: 'Onay listesi', ikonlar: 'İkon kartları', cta: 'Kapanış çağrısı' };
+const TYPES = { gorsel: '🖼️ Görsel', sayi: 'Büyük rakam', baslik: 'Başlık', vurgu: 'Vurgulu cümle', kart: 'Kart', adimlar: 'Adımlar', madde: 'Numaralı madde', grafik: 'Mini grafik', liste: 'Onay listesi', ikonlar: 'İkon kartları', cta: 'Kapanış çağrısı', mek: '⚙️ 3D adım' };
 const GEST = { isaret: 'İşaret eder', el_salla: 'El sallar', eller_belde: 'Eller belde', dusunme: 'Düşünür', el_agizda: 'Eli ağzında', omuz_silk: 'Omuz silker', sevinc: 'Sevinir', yumruk: 'Yumruk', tutma: 'Gösterir', yok: 'Jest yok' };
 const EXPR = { mutlu: 'Mutlu', normal: 'Normal', gururlu: 'Gururlu', saskin: 'Şaşkın', kizgin: 'Kızgın', korkmus: 'Korkmuş', uzgun: 'Üzgün', terli: 'Terli', utangac: 'Utangaç', kizarmis: 'Kıpkırmızı' };
 const CEV = { evet: ['✅', 'Evet'], kismen: ['🟡', 'Kısmen'], hayir: ['❌', 'Hayır'] };
@@ -54,12 +54,13 @@ async function listView() {
 function channelForm(d, hosts, name) {
   d = d || {};
   return `<label>Kanal adı</label><input id="c_name" value="${esc(name || '')}" placeholder="Örn: Usta Ne Der?">
-    <label>Video tarzı</label><select id="c_style">${[['motion', '📊 Bilgi: hareketli yazı + görseller + konuşan avatar'], ['skec', '🎭 Skeç: kukla karakterler, dış söz ↔ iç ses, komedi'], ['yer', '📍 Yer tanıtımı: kendi çekimlerin + harita + sarı başlıklar']].map(([k, n]) => `<option value="${k}" ${(d.style || 'motion') === k ? 'selected' : ''}>${n}</option>`).join('')}</select>
+    <label>Video tarzı</label><select id="c_style">${[['motion', '📊 Bilgi: hareketli yazı + görseller + konuşan avatar'], ['skec', '🎭 Skeç: kukla karakterler, dış söz ↔ iç ses, komedi'], ['yer', '📍 Yer tanıtımı: kendi çekimlerin + harita + sarı başlıklar'], ['mek3d', '⚙️ 3D Mekanizma: parça parça kurulan 3D makine anlatımı']].map(([k, n]) => `<option value="${k}" ${(d.style || 'motion') === k ? 'selected' : ''}>${n}</option>`).join('')}</select>
     <div id="c_skec" ${(d.style || 'motion') === 'skec' ? '' : 'hidden'} class="card" style="margin-top:8px;padding:12px">
       <label style="margin-top:0">Skeç oyuncuları <span class="small mute">(ilk işaretlenen ana karakter/anlatıcı; en fazla 5)</span></label>
       <div style="display:flex;flex-wrap:wrap;gap:8px 16px">${hosts.map(h => `<label style="display:flex;gap:6px;align-items:center;margin:0;font-weight:400"><input type="checkbox" data-cast="${h.i}" style="width:auto" ${(d.cast || []).includes(h.i) ? 'checked' : ''}> ${esc(h.name)}${h.kukla ? '' : ' <span class="small mute">(kukla yok)</span>'}${h.voice ? '' : ' <span class="small mute">· ses yok</span>'}</label>`).join('')}</div>
       <label>Altyazı</label><select id="c_cap"><option value="kelime" ${(d.capstyle || 'kelime') === 'kelime' ? 'selected' : ''}>Kelime kelime, ortada büyük (konuşan etiketiyle)</option><option value="cumle" ${d.capstyle === 'cumle' ? 'selected' : ''}>Cümle (2 satır)</option></select>
       <p class="help" style="margin:6px 0 0">Skeçte her bölüm tek bir "ya şöyle olsaydı?" fikrini 4–5 günlük durumda işler: karakter bir şey söyler, iç sesi tersini düşünür (ağız kapalı, düşünce balonu, yankılı ses), sonda ters köşe. Karakterleri ve seslerini Podcast → Sunucular ile <a href="/kukla">Kukla Stüdyosu</a>'nda ayarlarsınız; İngilizce kanal için İngilizce ElevenLabs sesleri seçin.</p></div>
+    <div id="c_mek" ${d.style === 'mek3d' ? '' : 'hidden'} class="card" style="margin-top:8px;padding:12px"><p class="help" style="margin:0">Açık gri zeminde, kesit görünüşlü 3D bir makine parça parça kurulur: her yeni parça bir sorunu çözer, sonra bütün düzenek çalışır (tur sayacı, zamanlar, ateşleme sırası). Claude anlatımı ve her adımda hangi parçanın geleceğini, kamerayı ve efekti yazar; video GitHub'da ücretsiz çizilir. Hazır düzenekler: ${window.MEK3D ? Object.values(MEK3D.RIGS).map(r => r.ikon + ' ' + r.ad).join(', ') : ''}. Avatar ve görsel tarz bu kanalda kullanılmaz.</p></div>
     <div id="c_yer" ${d.style === 'yer' ? '' : 'hidden'} class="card" style="margin-top:8px;padding:12px">
       <p class="help" style="margin:0 0 8px">Her bölümde kendi kliplerinizi (drone, telefon) yüklersiniz. Claude klip karelerine bakıp hangi cümlede hangi çekimin görüneceğini seçer, yeri web'de araştırıp anlatımı yazar; ElevenLabs okur. Videoda çekimlerin üstüne sarı başlıklar, konum etiketleri, sayaçlar, listeler ve OpenStreetMap verisiyle animasyonlu haritalar (konum, rota + km, ilçe ve komşuları) çizilir. Avatar ve görsel tarz bu kanalda kullanılmaz.</p>
       <label style="margin-top:0">Haritanın ülkesi</label><input id="c_country" value="${esc(d.country || 'Türkiye')}" placeholder="Türkiye"></div>
@@ -95,7 +96,7 @@ const tzName = id => (window.TARZLAR && (TARZLAR.BY[id] || TARZLAR.BY.varsayilan
 const tzDesc = id => { const x = window.TARZLAR && (TARZLAR.BY[id] || TARZLAR.BY.varsayilan); return x ? x.aciklama + (x.kukla ? ' · Skeç (kukla) videolarında da kullanılabilir.' : ' · Yalnız bilgi (hareketli yazı) videolarında; skeçte varsayılan görünüm kullanılır.') : ''; };
 function bindStyle() {
   const s = $('#c_style'); const dim = () => document.querySelectorAll('.tz').forEach(b => { b.style.opacity = s && s.value === 'skec' && b.dataset.kukla !== '1' ? 0.35 : 1; });
-  if (s) s.onchange = () => { $('#c_skec').hidden = s.value !== 'skec'; if ($('#c_yer')) $('#c_yer').hidden = s.value !== 'yer'; dim(); };
+  if (s) s.onchange = () => { $('#c_skec').hidden = s.value !== 'skec'; if ($('#c_yer')) $('#c_yer').hidden = s.value !== 'yer'; if ($('#c_mek')) $('#c_mek').hidden = s.value !== 'mek3d'; dim(); };
   document.querySelectorAll('.tz').forEach(b => b.onclick = () => { $('#c_tarz').value = b.dataset.tz; document.querySelectorAll('.tz').forEach(x => x.style.borderColor = x === b ? 'var(--gold,#e8b04b)' : 'transparent'); $('#tz_ad').textContent = tzName(b.dataset.tz); $('#tz_help').textContent = tzDesc(b.dataset.tz); });
   dim();
 }
@@ -208,7 +209,25 @@ const FIELDS = { gorsel: [['title', 'Başlık (*vurgu*)'], ['points', 'Etiketler
   grafik: [['items', 'Grafikler (etiket | up/down/flat)'], ['verdict', 'X kartı yazısı']], liste: [['title', 'Başlık'], ['items', 'Maddeler (satır satır)'], ['sonuc', 'Sonuç']], ikonlar: [['title', 'Başlık'], ['items', 'Kartlar (etiket | ikon)']], terminal: [['cmd', 'Komut (> ile başlar)'], ['lines', 'Satırlar (✓, satır satır)']], dalga: [['title', 'Üst etiket'], ['etiket', 'Sonuç yazısı'], ['once', 'Önce'], ['sonra', 'Sonra'], ['kes', 'Damga']], paket: [['title', 'Kutu adı'], ['kelime', 'Yorum kelimesi'], ['alt', 'Açıklama']], cta: [['ust', 'Üst'], ['kelime', 'Yorum kelimesi'], ['alt', 'Kart yazısı'], ['son', 'Son satır']] };
 const isTrend = s => s.type === 'grafik' || (s.type === 'madde' && /^(trend|carpi)/.test(s.visual || ''));
 const itemsText = s => (s.items || []).map(x => typeof x === 'string' ? x : [x.label, isTrend(s) ? x.trend : x.icon].filter(Boolean).join(' | ')).join('\n');
+function mekRow(s, i, working) {   // 3D mekanizma adımı
+  const dis = working ? 'disabled' : '', R = (window.MEK3D && MEK3D.RIGS[window.MEKRIG || 'motor']) || { parcalar: {}, kameralar: {}, efekt: {} }, O = (window.MEK3D && MEK3D.ORTAK) || { hareket: {}, isaret: {} };
+  const sel = (f, obj, cur, empty) => `<select data-f="${f}" ${dis} style="width:auto">${empty ? `<option value="">${empty}</option>` : ''}${Object.keys(obj).map(k => `<option value="${k}" ${k === cur ? 'selected' : ''} title="${esc(obj[k])}">${k}</option>`).join('')}</select>`;
+  const parts = Object.keys(R.parcalar).join(', ');
+  return `<div class="scn" data-i="${i}" data-type="mek"><div class="no">${i + 1}</div><div>
+    <textarea data-f="say" rows="2" ${dis} title="Anlatıcının söyleyeceği">${esc(s.say)}</textarea>
+    <div class="flds"><div style="grid-column:1/-1"><label>Eklenecek parçalar <span class="small mute">(virgülle: ${esc(parts)})</span></label><input data-f="parca_ekle" value="${esc((s.parca_ekle || []).join(', '))}" ${dis}></div>
+      <div><label>Kaldırılacak</label><input data-f="parca_cikar" value="${esc((s.parca_cikar || []).join(', '))}" ${dis}></div>
+      <div><label>Üst başlık</label><input data-f="baslik" value="${esc(s.baslik || '')}" ${dis} placeholder="BUJİ"></div>
+      <div><label>Altyazıda kırmızı kelime</label><input data-f="vurgu_kelime" value="${esc((s.vurgu_kelime || []).join(', '))}" ${dis}></div></div>
+    <div class="sel3" style="flex-wrap:wrap">${sel('kamera', R.kameralar, s.kamera)}${sel('hareket', O.hareket, s.hareket)}${sel('efekt', R.efekt, s.efekt)}${sel('vurgu', R.parcalar, s.vurgu, 'vurgu yok')}${sel('isaret', O.isaret, s.isaret, 'işaret yok')}
+      <select data-f="baslik_renk" ${dis} style="width:auto"><option value="sari">sarı başlık</option><option value="kirmizi" ${s.baslik_renk === 'kirmizi' ? 'selected' : ''}>kırmızı başlık</option></select>
+      ${Object.entries(R.alanlar || {}).map(([k, ty]) => ty === 'bool' ? `<label style="display:flex;gap:4px;align-items:center;margin:0;font-weight:400"><input type="checkbox" data-f="${k}" data-ty="bool" ${s[k] ? 'checked' : ''} ${dis} style="width:auto"> ${k.replace(/_/g, ' ')}</label>`
+        : Array.isArray(ty) ? `<select data-f="${k}" data-ty="list" ${dis} style="width:auto"><option value="">${k}: —</option>${ty.map(x => `<option value="${x}" ${String(s[k]) === String(x) ? 'selected' : ''}>${k}: ${x}</option>`).join('')}</select>`
+        : `<input data-f="${k}" data-ty="${ty}" value="${esc(s[k] == null ? '' : s[k])}" placeholder="${k.replace(/_/g, ' ')}" ${dis} style="width:130px">`).join('')}</div>
+  </div></div>`;
+}
 function sceneRow(s, i, working, icons, imgUrl) {
+  if (s.type === 'mek') return mekRow(s, i, working);
   const dis = working ? 'disabled' : '';
   const hasImg = s.type === 'gorsel' || (s.type === 'madde' && s.visual === 'gorsel'), im = s.image || {};
   const imgBox = hasImg ? `<div style="grid-column:1/-1;display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap;margin-top:4px">
@@ -233,7 +252,11 @@ function collectScenes(orig) {
   return [...document.querySelectorAll('.scn')].map((r, i) => {
     const o = { ...orig[i] }; r.querySelectorAll('[data-f]').forEach(el => {
       const k = el.dataset.f, v = el.value;
-      if (k === 'emph') o.emph = v.split(',').map(x => x.trim()).filter(Boolean);
+      if (o.type === 'mek' && ['parca_ekle', 'parca_cikar', 'vurgu_kelime'].includes(k)) o[k] = v.split(',').map(x => x.trim()).filter(Boolean);
+      else if (o.type === 'mek' && el.dataset.ty === 'bool') o[k] = el.checked;
+      else if (o.type === 'mek' && el.dataset.ty === 'list') { if (v === '') delete o[k]; else o[k] = /^\d+$/.test(v) ? +v : v; }
+      else if (o.type === 'mek' && el.dataset.ty === 'num') { if (v === '') delete o[k]; else o[k] = +v; }
+      else if (k === 'emph') o.emph = v.split(',').map(x => x.trim()).filter(Boolean);
       else if (k === 'lines') o.lines = v.split('\n').map(x => x.trim()).filter(Boolean).slice(0, 4);
       else if (k === 'points') o.points = v.split('\n').map(x => x.trim()).filter(Boolean).slice(0, 3);
       else if (k === 'img_src' || k === 'img_q' || k === 'img_prompt') { const key = { img_src: 'src', img_q: 'q', img_prompt: 'prompt_en' }[k]; o.image = { ...(o.image || {}) }; if ((o.image[key] || '') !== v) { o.image[key] = v; o.image.path = null; o.image.credit = null; o.image.kind = null; } }
@@ -358,7 +381,7 @@ function skecView(ep) {
 }
 async function episodeView(id) {
   const ep = await api('/episodes/' + id); if (ep.opts && ep.opts.pod) return skecView(ep); if (ep.yer) return yerView(ep);
-  const sc = ep.script, working = ep.status === 'working', d = ep.channel.data || {};
+  const sc = ep.script, working = ep.status === 'working', d = ep.channel.data || {}; window.MEKRIG = sc && sc.rig;
   const steps = [['script', 'Senaryo'], ['review', 'Onay'], ['voice', 'Ses'], ['render', 'Video'], ['done', 'Hazır']];
   const si = steps.findIndex(s => s[0] === ep.stage);
   app.innerHTML = `<a class="small mute" href="#/k/${ep.channel.id}/bolumler">← ${esc(ep.channel.name)}</a>
@@ -380,7 +403,7 @@ async function episodeView(id) {
       <h2 style="margin-top:18px">Sahneler <span class="small mute">· ${sc.scenes.length} sahne</span></h2>
       <div id="scenes">${sc.scenes.map((s, i) => sceneRow(s, i, working, ep.icons, (ep.images || [])[i])).join('')}</div>
       ${working ? '' : `<div class="card" style="margin:12px 0"><div class="row tight" style="flex-wrap:wrap;gap:8px"><button id="save">Değişiklikleri kaydet</button><button class="gold" id="produce">🎬 ${ep.voice ? 'Videoyu çiz' : 'Seslendir ve videoyu oluştur'}</button>${sc.scenes.some(x => x.type === 'gorsel' || x.visual === 'gorsel') ? '<button class="small" id="imgs">🖼️ Görselleri hazırla</button>' : ''}${ep.voice ? '<button class="small" id="revoice">🔊 Yeniden seslendir</button>' : ''}</div>
-        <p class="help" style="margin:6px 0 0">Seslendirme ElevenLabs'te (≈ ${sc.scenes.reduce((a, s) => a + s.say.length, 0).toLocaleString('tr')} karakter), video GitHub Actions'ta ücretsiz çizilir (1 dakikalık video ≈ 5–10 dk). Konuşma metni değişirse ses yeniden üretilir.</p>
+        <p class="help" style="margin:6px 0 0">Seslendirme ElevenLabs'te (≈ ${sc.scenes.reduce((a, s) => a + s.say.length, 0).toLocaleString('tr')} karakter), video GitHub Actions'ta ücretsiz çizilir (${sc.rig ? '3D: 1 dakikalık video ≈ 15–25 dk' : '1 dakikalık video ≈ 5–10 dk'}). Konuşma metni değişirse ses yeniden üretilir.</p>
         <label style="margin-top:12px">Claude'a düzelttir</label><textarea id="fb" rows="2" placeholder="Örn: 3. sahnede rakamı çıkar; sonu daha merak uyandırıcı olsun"></textarea><button class="small" id="rescript" style="margin-top:6px">Düzeltmeyle yeniden yaz</button></div>`}
       ${(sc.sources || []).length ? `<details class="card"><summary class="small">Kaynaklar (${sc.sources.length})</summary>${sc.sources.map(s => `<p class="small" style="margin:4px 0">${s.url ? `<a href="${esc(s.url)}" target="_blank" rel="noopener">${esc(s.title)}</a>` : esc(s.title)}</p>`).join('')}</details>` : ''}` : ''}
     <details class="card" style="margin-top:14px"><summary class="small">Bölüm ayarları</summary><label>Gün numarası</label><input id="dayn" type="number" min="1" value="${ep.day || 1}" style="width:120px"> <button class="small" id="dayb">Kaydet</button>
