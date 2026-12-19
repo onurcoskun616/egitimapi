@@ -35,6 +35,7 @@
     ['crt', 'film', 'CRT terminal', 'Yeşil fosfor yazı, tarama çizgileri, yanıp sönen imleç', 'green monochrome CRT terminal screen, phosphor glow, scanlines', true],
     ['neon', 'film', 'Neon tüpler', 'Koyu tuğla duvar, parlayan pembe/mavi neon', 'neon tube sign glowing pink and cyan on dark brick wall', false],
     ['hologram', 'film', 'Hologram HUD', 'Camgöbeği hologram, dönen halkalar, tarama çizgisi', 'sci-fi hologram HUD interface, cyan glowing wireframe', false],
+    ['teknoloji', 'film', 'Teknoloji (koyu + neon yeşil)', 'Siyaha yakın zemin, neon-limon vurgu, uygulama pencereleri; avatar altta ortada, altyazıda çerçeveli vurgu kelimesi', 'clean dark UI illustration, near-black background, lime green accent', false],
     ['keynote', 'film', 'Karanlık teknoloji sunumu', 'Siyah sahne, yumuşak renk ışıması, sade büyük yazı', 'minimal product keynote render, black background, soft gradient light', false],
     ['dither', 'film', '1-bit dither', 'Yalnız siyah-beyaz, piksel yazı, eski bilgisayar ekranı', '1-bit dithered black and white pixel art', true]
   ];
