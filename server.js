@@ -162,6 +162,10 @@ async function runVisuals(id, onlyK, feedback, fixes) {
   await setStatus(id, 'visuals_generating', { error: null });
   const topic = content.data.topic;
   const pst = await db.one('projects', `id=eq.${q(id)}&select=visual_style,format,style_opts`);
+  if (pst && pst.visual_style === 'mek3d') {   // 3B mekanizma: sahne kodu yok; içerik aynen görsel sürümü olur, ses ve video hemen üretilir
+    await db.insert('versions', { project_id: id, stage: 'visuals', version: await nextVersion(id, 'visuals'), data: { topic, rig: content.data.rig, scenes: content.data.scenes.map(s => ({ ...s })) }, feedback: null, approved_at: now() });
+    return runVoiceAndRender(id);
+  }
   if (pst && pst.visual_style === 'sinema') return runCineVisuals(id, content, prevV, onlyK, feedback, pst.format || 'dikey');
   const sopts = { style: (pst && pst.visual_style) || 'teknik', anchor: content.data.anchor || null, cast: content.data.cast || null, bible: content.data.bible || null, methods: content.data.methods || null, presenter: ((pst && pst.style_opts) || {}).presenter || null };
   const desc = s => s ? `${s.title} — ${(s.visual && s.visual.subject) || ''} ${(s.visual && s.visual.animation) || ''}`.slice(0, 400) : null;
@@ -337,7 +341,7 @@ async function bundleFor(id, withAudio, format, versionId) {
   const vis = versionId ? await db.one('versions', `id=eq.${q(versionId)}`) : await latest(id, 'visuals');
   if (!vis) return null;
   const cine = p.visual_style === 'sinema';
-  const scenes = await Promise.all(vis.data.scenes.map(async s => cine
+  const scenes = await Promise.all(vis.data.scenes.map(async s => p.visual_style === 'mek3d' ? (({ visual, ...r }) => r)(s) : cine
     ? { k: s.k, ch: s.ch, title: s.title, cap: s.cap, role: s.role, hook: s.hook, hl: s.hl, card: s.card, count: s.count, answer: s.answer, cta: s.cta, cam: s.cam, fx: s.fx, img2_at: s.img2_at,
         img: s.img_path ? await thumbUrl(s.img_path) : null, img2: s.img2_path ? await thumbUrl(s.img2_path) : null }
     : p.visual_style === 'hikaye' ? { k: s.k, ch: s.ch, title: s.title, cap: s.cap, em: s.em, bg: s.bg, code: s.code }
@@ -350,6 +354,7 @@ async function bundleFor(id, withAudio, format, versionId) {
   const b = { topic: vis.data.topic || p.title, brand: 'NASIL ÇALIŞIR', format: format || p.format || 'dikey', style: p.visual_style || 'teknik', scenes };
   const lg = (await projectLogo(p)).effective; if (lg && lg.path) b.logo = { url: await thumbUrl(lg.path), pos: lg.pos || 'tr', size: lg.size || .14, opacity: lg.opacity != null ? lg.opacity : .9 };
   if (cine) b.hud = vis.data.hud || null;
+  if (p.visual_style === 'mek3d') b.rig = vis.data.rig || 'motor';
   if (p.visual_style === 'hikaye') { const so = p.style_opts || {}; const ep = +so.episode || 1; b.series = so.series || p.title; b.episodeLabel = `Bölüm ${ep}`; b.nextLabel = `Bölüm ${ep + 1}`; b.next = vis.data.next || null; }
   if (p.visual_style === 'fikra') { const so = p.style_opts || {}; b.title = vis.data.title || p.title; b.hook = so.hook === false ? null : (vis.data.hook || null); b.moral = so.moral === false ? null : (vis.data.moral || null); b.cast = vis.data.cast || []; }
   if (p.visual_style === 'pastel') { const so = p.style_opts || {}; b.title = vis.data.title || p.title; b.badge = so.label === '' ? '' : `${so.label || 'Gün'} ${+so.episode || 1}`; b.ask = vis.data.ask || null; b.presenter = so.presenter === 'f' ? 'f' : 'm'; }
@@ -639,7 +644,7 @@ on('POST', '/api/projects', async (req, res) => {
     if (st.mode === 'continue' && st.series_id) { const ser = await db.one('story_series', `id=eq.${q(st.series_id)}${isAdmin(req.user) ? '' : `&owner_id=eq.${q(req.user.id)}`}`); if (!ser) return send(res, 400, { error: 'Seri bulunamadı' }); story = { series_id: ser.id, series: ser.title, episode: (ser.episodes || 0) + 1 }; }
     else { const t = String(st.title || b.title).trim().slice(0, 60); const ser = await db.insert('story_series', { owner_id: req.user.id, title: t }); story = { series_id: ser.id, series: t, episode: 1 }; }
   }
-  const p = await db.insert('projects', { owner_id: req.user.id, title: String(b.title).slice(0, 120), brief: String(b.brief).slice(0, 4000), audience: b.audience || null, target_seconds: Math.min(300, Math.max(30, +b.target_seconds || 90)), voice_id: b.voice_id || null, tone, format: FORMATS[b.format] ? b.format : 'dikey', speech_rate: SPEEDS[b.speech_rate] ? b.speech_rate : 'normal', visual_style: ['sade', 'sinema', 'deney', 'tarih', 'nasil', 'hikaye', 'pastel', 'fikra'].includes(b.visual_style) ? b.visual_style : 'teknik', style_opts: story ? story : b.visual_style === 'fikra' ? { moral: b.fikra_moral !== false } : b.visual_style === 'pastel' ? { label: String(b.pastel_label == null ? 'Gün' : b.pastel_label).trim().slice(0, 12), episode: Math.max(1, Math.min(999, Math.round(+b.pastel_episode || 1))), series: String(b.pastel_series || '').trim().slice(0, 40) || null, presenter: b.pastel_presenter === 'f' ? 'f' : 'm' } : b.visual_style === 'nasil' ? { handle: (s => s ? (s.startsWith('@') ? s : '@' + s) : null)(String(b.handle || '').trim().replace(/\s+/g, '').slice(0, 30)), cta: b.cta == null ? 'Arkadaşına gönder' : String(b.cta).trim().slice(0, 30) } : b.visual_style === 'deney' ? { series: String(b.series == null ? 'Ya Olsaydı' : b.series).trim().slice(0, 30), next: String(b.next_topic || '').trim().slice(0, 80) || null } : b.visual_style === 'tarih' ? { series: String(b.series_t || '').trim().slice(0, 30) || null, episode: String(b.episode || '').trim().slice(0, 20) || null, next: String(b.next_topic_t || '').trim().slice(0, 80) || null } : null, cine_mode: b.visual_style === 'sinema' ? (['soru', 'algi', 'anlatim'].includes(b.cine_mode) ? b.cine_mode : 'anlatim') : null, status: 'content_generating' });
+  const p = await db.insert('projects', { owner_id: req.user.id, title: String(b.title).slice(0, 120), brief: String(b.brief).slice(0, 4000), audience: b.audience || null, target_seconds: Math.min(300, Math.max(30, +b.target_seconds || 90)), voice_id: /^[A-Za-z0-9]{8,40}$/.test(String(b.voice_id || '')) ? b.voice_id : null, tone, format: FORMATS[b.format] ? b.format : 'dikey', speech_rate: SPEEDS[b.speech_rate] ? b.speech_rate : 'normal', visual_style: ['sade', 'sinema', 'deney', 'tarih', 'nasil', 'hikaye', 'pastel', 'fikra', 'mek3d'].includes(b.visual_style) ? b.visual_style : 'teknik', style_opts: story ? story : b.visual_style === 'fikra' ? { moral: b.fikra_moral !== false } : b.visual_style === 'pastel' ? { label: String(b.pastel_label == null ? 'Gün' : b.pastel_label).trim().slice(0, 12), episode: Math.max(1, Math.min(999, Math.round(+b.pastel_episode || 1))), series: String(b.pastel_series || '').trim().slice(0, 40) || null, presenter: b.pastel_presenter === 'f' ? 'f' : 'm' } : b.visual_style === 'nasil' ? { handle: (s => s ? (s.startsWith('@') ? s : '@' + s) : null)(String(b.handle || '').trim().replace(/\s+/g, '').slice(0, 30)), cta: b.cta == null ? 'Arkadaşına gönder' : String(b.cta).trim().slice(0, 30) } : b.visual_style === 'deney' ? { series: String(b.series == null ? 'Ya Olsaydı' : b.series).trim().slice(0, 30), next: String(b.next_topic || '').trim().slice(0, 80) || null } : b.visual_style === 'tarih' ? { series: String(b.series_t || '').trim().slice(0, 30) || null, episode: String(b.episode || '').trim().slice(0, 20) || null, next: String(b.next_topic_t || '').trim().slice(0, 80) || null } : null, cine_mode: b.visual_style === 'sinema' ? (['soru', 'algi', 'anlatim'].includes(b.cine_mode) ? b.cine_mode : 'anlatim') : null, status: 'content_generating' });
   await saveSources(p.id, b.sources);
   if (b.logo && ['custom', 'none'].includes(b.logo.mode)) { try { const lg = { mode: b.logo.mode, ...(b.logo.mode === 'custom' ? logoOpts(b.logo) : {}), path: null }; if (lg.mode === 'custom') lg.path = b.logo.data ? await saveLogoImage(b.logo.data, 'p/' + p.id) : null; if (lg.mode === 'none' || lg.path) await db.update('projects', `id=eq.${q(p.id)}`, { logo: lg }); } catch (e) { console.error('logo', e.message); } }
   background(p.id, 'content', []);
@@ -691,10 +696,38 @@ on('POST', '/api/projects/:id/visuals/fix', async (req, res, { id }) => {
 on('GET', '/api/projects/:id/bundle', async (req, res, { id }) => { const b = await bundleFor(id, new URL(req.url, 'http://x').searchParams.get('audio') === '1'); b ? send(res, 200, b) : send(res, 404, { error: 'Görsel yok' }); });
 
 on('POST', '/api/projects/:id/content/revise', async (req, res, { id }) => { const { feedback } = await readBody(req); if (!feedback) return send(res, 400, { error: 'Düzeltme notu gerekli' }); if (!await guard(res, id, ['content_review'])) return; background(id, 'content', [feedback]); send(res, 202, { ok: true }); });
+// seçilen ses ('' → anlatım diline göre otomatik) ve anlatım hızı
+async function setVoiceRate(id, b) {
+  const up = {}; if (b && SPEEDS[b.speech_rate]) up.speech_rate = b.speech_rate;
+  if (b && b.voice_id !== undefined && b.voice_id !== null) { const v = String(b.voice_id); if (v === '' || /^[A-Za-z0-9]{8,40}$/.test(v)) up.voice_id = v || null; }
+  if (Object.keys(up).length) await db.update('projects', `id=eq.${q(id)}`, up);
+}
+// ElevenLabs ses listesi (önizleme bağlantılarıyla); 10 dk önbellek
+let VOICES = null;
+on('GET', '/api/voices', async (req, res) => {
+  try {
+    if (!VOICES || Date.now() - VOICES.at > 10 * 60 * 1000) {
+      if (!process.env.ELEVENLABS_API_KEY) return send(res, 200, { voices: [], error: 'ElevenLabs anahtarı tanımlı değil' });
+      const all = []; let token = null;
+      for (let i = 0; i < 5; i++) {
+        const r = await fetch(`https://api.elevenlabs.io/v2/voices?page_size=100${token ? '&next_page_token=' + encodeURIComponent(token) : ''}`, { headers: { 'xi-api-key': process.env.ELEVENLABS_API_KEY } });
+        if (!r.ok) throw new Error('ElevenLabs ses listesi alınamadı: ' + r.status);
+        const j = await r.json();
+        for (const v of j.voices || []) all.push({ voice_id: v.voice_id, name: v.name, category: v.category || '', preview: v.preview_url || null, labels: [v.labels && v.labels.gender, v.labels && v.labels.age, v.labels && (v.labels.accent || v.labels.language), v.labels && (v.labels.description || v.labels.descriptive)].filter(Boolean).join(', ') });
+        if (!j.has_more || !j.next_page_token) break; token = j.next_page_token;
+      }
+      VOICES = { at: Date.now(), voices: all };
+    }
+    const TV = require('./lib/tones').TONE_VOICES;
+    send(res, 200, { voices: VOICES.voices, tone_default: TV, env_default: process.env.ELEVENLABS_VOICE_ID || null });
+  } catch (e) { send(res, 200, { voices: [], error: e.message }); }
+});
 on('POST', '/api/projects/:id/content/approve', async (req, res, { id }) => {
   if (!await guard(res, id, ['content_review'])) return;
+  const ab = await readBody(req, 2000).catch(() => ({})); await setVoiceRate(id, ab);
   const v = await latest(id, 'content'); await db.update('versions', `id=eq.${v.id}`, { approved_at: now() });
-  const pp = await db.one('projects', `id=eq.${q(id)}&select=visual_style,style_opts`);
+  const pp = await db.one('projects', `id=eq.${q(id)}&select=visual_style,style_opts,quiz_status`);
+  if (pp && pp.visual_style === 'mek3d' && !pp.quiz_status) runQuizBg(id, null);
   if (pp && pp.visual_style === 'hikaye' && pp.style_opts && pp.style_opts.series_id && v.data.bible) { const ser = await db.one('story_series', `id=eq.${q(pp.style_opts.series_id)}&select=episodes`); if (ser) await db.update('story_series', `id=eq.${q(pp.style_opts.series_id)}`, { bible: v.data.bible, episodes: Math.max(ser.episodes || 0, +pp.style_opts.episode || 1), updated_at: now() }).catch(e => console.error('seri defteri', e.message)); }
   background(id, 'visuals', []); send(res, 202, { ok: true });
 });
@@ -702,7 +735,7 @@ on('POST', '/api/projects/:id/visuals/revise', async (req, res, { id }) => { con
 on('POST', '/api/projects/:id/visuals/approve', async (req, res, { id }) => {
   const b = await readBody(req, 2000).catch(() => ({}));
   if (!await guard(res, id, ['visuals_review', 'delivered'])) return; // teslimden sonra: aynı görsellerle yeni sesle yeniden üret
-  if (b && SPEEDS[b.speech_rate]) await db.update('projects', `id=eq.${q(id)}`, { speech_rate: b.speech_rate });
+  await setVoiceRate(id, b);
   const v = await latest(id, 'visuals'); await db.update('versions', `id=eq.${v.id}`, { approved_at: now() });
   background(id, 'voice', []); send(res, 202, { ok: true });
   const pq = await db.one('projects', `id=eq.${q(id)}&select=quiz_status`);
@@ -854,7 +887,7 @@ on('POST', '/api/projects/:id/publish/generate', async (req, res, { id }) => {
 });
 on('GET', '/api/formats', async (req, res) => send(res, 200, FORMATS));
 on('POST', '/api/projects/:id/cancel', async (req, res, { id }) => { await setStatus(id, 'archived'); send(res, 200, { ok: true }); });
-on('POST', '/api/projects/:id/reopen', async (req, res, { id }) => { if (!await guard(res, id, ['delivered'], false)) return; await setStatus(id, 'visuals_review'); send(res, 200, { ok: true }); });
+on('POST', '/api/projects/:id/reopen', async (req, res, { id }) => { if (!await guard(res, id, ['delivered'], false)) return; const pr = await db.one('projects', `id=eq.${q(id)}&select=visual_style`); await setStatus(id, pr && pr.visual_style === 'mek3d' ? 'content_review' : 'visuals_review'); send(res, 200, { ok: true }); });
 on('POST', '/api/projects/:id/retry', async (req, res, { id }) => {
   if (!await guard(res, id, ['failed'])) return;
   const p = await db.one('projects', `id=eq.${q(id)}`); const stage = (p.error || '').split('|')[0];

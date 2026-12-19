@@ -249,7 +249,7 @@ function motor({ THREE, scene, M, opts }) {
 
   // ateşleme sırası göstergesi (4 silindirde)
   function overlay({ ox, W, H, t, st, cyc, strokeText }) {
-    if (!st.ates_sirasi) return; const S = W / 1080; const order = [1, 3, 4, 2];
+    if (!st.ates_sirasi) return; const S = Math.min(W, H) / 1080; const order = [1, 3, 4, 2];
     const cur = Math.floor((((cyc % 720) + 720) % 720) / 180);   // 0..3 → sırayla
     strokeText('ATEŞLEME SIRASI', W / 2, H * .16, 34 * S, '#fff', '#111', 8 * S, 'Baslik');
     order.forEach((n, i) => { const x = W / 2 + (i - 1.5) * 120 * S; const on = i === cur; strokeText(String(n), x, H * .16 + 110 * S, (on ? 120 : 84) * S, on ? '#ffc928' : '#ffffff', '#111', 12 * S, 'Baslik'); if (i < 3) strokeText('-', x + 60 * S, H * .16 + 100 * S, 70 * S, '#fff', '#111', 8 * S, 'Baslik'); });
@@ -367,7 +367,7 @@ function fren({ THREE, scene, M, opts }) {
     led.material.color.set(ef === 'abs' && Math.sin(t * 20) > 0 ? '#ffb020' : on('abs') ? '#2fbf5a' : '#333');
   }
   function overlay({ ox, W: w, H, st, strokeText }) {
-    if (!st.hiz_goster) return; const S = w / 1080; strokeText(`${Math.round(sp * 100)} km/sa`, w / 2, H * .2, 90 * S, '#fff', '#111', 12 * S, 'Baslik');
+    if (!st.hiz_goster) return; const S = Math.min(w, H) / 1080; strokeText(`${Math.round(sp * 100)} km/sa`, w / 2, H * .2, 90 * S, '#fff', '#111', 12 * S, 'Baslik');
   }
   return { parts, cams, update, overlay, conflicts: {}, tuketilen: [], baslangic: opts.baslangic || [] };
 }
@@ -477,7 +477,7 @@ function sanziman({ THREE, scene, M, opts }) {
     sparks.forEach(S => { S.m.visible = spk; if (!spk) return; const u = (S.ph + t * 2) % 1; const a = S.ph * 6.28 + t; S.m.position.set(-12.4, Math.cos(a) * (3.7 + u * 2), Math.sin(a) * (3.7 + u * 2) + 1); S.m.scale.setScalar(1 - u); });
   }
   function overlay({ ox, W, H, st, strokeText }) {
-    if (st.vites == null || st.vites_goster === false) return; const S = W / 1080; const v = st.vites;
+    if (st.vites == null || st.vites_goster === false) return; const S = Math.min(W, H) / 1080; const v = st.vites;
     const R = { 1: '3,95 : 1', 2: '2,36 : 1', 3: '1,60 : 1', 4: '1 : 1', R: 'GERİ' };
     strokeText(v === 0 ? 'BOŞ' : (v === 'R' ? 'R' : v + '. VİTES'), W * .5, H * .2, 70 * S, '#fff', '#111', 10 * S, 'Baslik');
     if (R[v]) strokeText(R[v], W * .5, H * .2 + 64 * S, 44 * S, '#ffc928', '#3b2600', 8 * S, 'Baslik');
@@ -551,7 +551,7 @@ function diferansiyel({ THREE, scene, M, opts }) {
   }
   let lastDif = 0;
   function overlay({ ox, W, H, st, strokeText }) {
-    if (!st.hiz_goster) return; const S = W / 1080; const l = Math.round(100 * (1 + lastDif)), r = Math.round(100 * (1 - lastDif));
+    if (!st.hiz_goster) return; const S = Math.min(W, H) / 1080; const l = Math.round(100 * (1 + lastDif)), r = Math.round(100 * (1 - lastDif));
     strokeText('SOL %' + Math.max(0, l), W * .27, H * .2, 58 * S, '#fff', '#111', 10 * S, 'Baslik'); strokeText('SAĞ %' + Math.max(0, r), W * .73, H * .2, 58 * S, '#fff', '#111', 10 * S, 'Baslik');
   }
   return { parts, cams, update, overlay, conflicts: {}, tuketilen: [], kalici: ['viraj'], baslangic: opts.baslangic || [] };

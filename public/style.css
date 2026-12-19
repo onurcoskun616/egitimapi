@@ -326,3 +326,7 @@ h1.pgt{font-size:clamp(24px,6vw,34px);margin:14px 0 6px}
 .stprev.st-pastel b{position:absolute;left:18%;top:28%;width:16%;height:46%;border-radius:40% 40% 8px 8px;background:linear-gradient(#e9b48e 0 30%,#c96a43 30% 70%,#8fae8b 70%);border:2px solid #4a2e24}
 .stprev.st-pastel i{position:absolute;left:46%;top:30%;width:36%;height:30%;border-radius:8px;background:#f2c76a;border:2px solid #4a2e24}
 .stprev.st-pastel em{position:absolute;left:24%;top:80%;width:52%;height:12%;border-radius:20px;background:#fffdf8;border:2px solid #4a2e24}
+.stprev.st-mek3d{background:linear-gradient(#e6e8ec,#cfd3d9)}
+.stprev.st-mek3d b{position:absolute;left:30%;top:22%;width:40%;height:42%;border-radius:4px;background:#3d4248;box-shadow:inset 0 -10px 0 #9aa1a9}
+.stprev.st-mek3d i{position:absolute;left:36%;top:46%;width:28%;height:14%;border-radius:3px;background:#e4e7eb;box-shadow:0 3px 0 #2b2f34}
+.stprev.st-mek3d em{position:absolute;left:46%;top:60%;width:8%;height:24%;background:#d8392c;border-radius:3px}

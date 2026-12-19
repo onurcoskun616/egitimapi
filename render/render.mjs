@@ -1,5 +1,4 @@
 // GitHub Actions render işçisi: kareleri çizer, sesi ekler, MP4'ü Supabase'e yükler.
-import { chromium } from 'playwright';
 import { spawn } from 'node:child_process';
 import { writeFile, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
@@ -28,15 +27,19 @@ async function main() {
     try { const o = path.join(here, 'audio_bed.wav'); await ambient(audioIn, o); audioIn = o; } catch (e) { console.log('Ambiyans eklenemedi:', e.message); }
   }
 
+  const out = path.join(here, 'out.mp4');
+  let n;
+  if (bundle.style === 'mek3d') n = await mekVideo(bundle, audioIn, out);   // 3B mekanizma: three.js sahnesi (render/mek3d)
+  else {
+  const { chromium } = await import('playwright');
   const browser = await chromium.launch();
   const page = await browser.newPage({ viewport: { width: 560, height: 980 } });
   const errors = []; page.on('pageerror', e => errors.push(e.message));
   await page.goto(pathToFileURL(path.join(here, 'player.html')).href);
   const total = await page.evaluate(b => window.setup(b), bundle);
-  const n = Math.ceil(total * FPS);
+  n = Math.ceil(total * FPS);
   console.log(`Sahne: ${bundle.scenes.length}, süre: ${total.toFixed(2)} sn, kare: ${n}`);
 
-  const out = path.join(here, 'out.mp4');
   const args = ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-framerate', String(FPS), '-i', '-'];
   if (bundle.audioUrl) args.push('-i', audioIn, '-map', '0:v', '-map', '1:a', '-c:a', 'aac', '-b:a', '128k', '-af', 'apad');
   // Supabase ücretsiz planında dosya sınırı 50 MB: uzun videolarda bit hızını süreye göre sınırla
@@ -56,6 +59,7 @@ async function main() {
   }
   ff.stdin.end(); await ffDone; await browser.close();
   if (errors.length) console.log('Sayfa uyarıları:', errors.slice(0, 5));
+  }
 
   let file = out, size = (await stat(out)).size;
   console.log(`Dosya: ${(size / 1048576).toFixed(1)} MB`);
@@ -114,6 +118,36 @@ async function ambient(input, output) {
     `[v1][duck]amix=inputs=2:normalize=0:duration=longest[out]`;
   await new Promise((ok, no) => spawn('ffmpeg', ['-y', '-loglevel', 'error', '-i', input, '-filter_complex', f, '-map', '[out]', '-ar', '44100', '-ac', '1', output], { stdio: 'inherit' }).on('close', c => c === 0 ? ok() : no(new Error('ambiyans ffmpeg ' + c))));
   console.log('Ambiyans zemini eklendi');
+}
+
+// 3B mekanizma videosu: sahne süreleri (dur) ve cümle başları (capT) sesle hizalı; kelimeler cümle içinde harf uzunluğuna göre dağıtılır
+async function mekVideo(bundle, audioIn, out) {
+  const { cek } = await import('./mek3d/cek.mjs');
+  const SIZE = { dikey: [1080, 1920], yatay: [1920, 1080], kare: [1080, 1080], dikey45: [1080, 1350] }[bundle.format] || [1080, 1920];
+  const words = []; const steps = []; let t = 0, g = 0;
+  const norm = x => String(x || '').toLocaleLowerCase('tr').replace(/[^\p{L}\p{N}]+/gu, '');
+  bundle.scenes.forEach((s, k) => {
+    const dur = +s.dur || 4; steps.push({ ...s, t0: k === 0 ? 0 : t, t1: t + dur });
+    const vset = new Set((s.vurgu_kelime || []).map(norm));
+    (s.cap || []).forEach((c, i) => {
+      const st = t + (+(s.capT || [])[i] || 0), r = +(s.capR || [])[i] || 13, len = String(c).length, sd = len / Math.max(6, r);
+      const ws = String(c).split(/\s+/).filter(Boolean); let x = st; let inG = 0;
+      ws.forEach((w, j) => { const d = sd * (w.length + 1) / (len + 1); if (j === 0 || inG >= 3 || /[,;:]$/.test(ws[j - 1])) { g++; inG = 0; } words.push({ w, s: +x.toFixed(3), e: +(x + d).toFixed(3), g, v: vset.has(norm(w)) ? 1 : 0 }); x += d; inG++; });
+    });
+    t += dur;
+  });
+  const dur = Math.max(t, +bundle.audioDuration || 0) + 0.3;
+  const man = { rig: bundle.rig || 'motor', w: SIZE[0], h: SIZE[1], dur, steps, words, captions: true, badge: null };
+  const silent = path.join(here, 'mek-sessiz.mp4');
+  console.log(`3B mekanizma: ${steps.length} adım, ${dur.toFixed(1)} sn, ${SIZE.join('×')}`);
+  let lastPct = -1;
+  await cek(man, { out: silent, fps: 30, onProg: (d, n) => { const pct = Math.floor(d / n * 95); if (pct >= lastPct + 5) { lastPct = pct; post('status', { progress: pct }).catch(() => {}); } } });
+  const vKbps = videoKbps(dur);
+  const args = ['-y', '-loglevel', 'error', '-i', silent];
+  if (bundle.audioUrl) args.push('-i', audioIn, '-map', '0:v', '-map', '1:a', '-c:a', 'aac', '-b:a', '128k', '-af', 'apad');
+  args.push('-c:v', 'libx264', '-preset', 'medium', '-crf', '24', '-maxrate', vKbps + 'k', '-bufsize', vKbps * 2 + 'k', '-pix_fmt', 'yuv420p', '-t', dur.toFixed(3), '-movflags', '+faststart', out);
+  await new Promise((ok, no) => spawn('ffmpeg', args, { stdio: 'inherit' }).on('close', c => c === 0 ? ok() : no(new Error('3B birleştirme ffmpeg ' + c))));
+  return Math.ceil(dur * FPS);
 }
 
 const MAX_BYTES = 46 * 1048576;

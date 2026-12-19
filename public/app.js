@@ -23,7 +23,7 @@
   /* ---------- liste ---------- */
   // Öğretmen ana sayfası: adım adım yeni video + videolarım
   const FMT_OPTS = [['yatay', 'Yatay 16:9', 'YouTube, akıllı tahta, sunum', '16/9'], ['dikey', 'Dikey 9:16', 'Reels, TikTok, Shorts', '9/16'], ['kare', 'Kare 1:1', 'Instagram ve Facebook gönderisi', '1/1'], ['dikey45', 'Dikey 4:5', 'Instagram ve Facebook akışı', '4/5']];
-  const STY_OPTS = [['teknik', 'Teknik', 'Koyu zemin, derinlikli, ayrıntılı çizim'], ['sade', 'Sade anlatım', 'Açık zemin, düz renk, anahtar kelimeli editoryal anlatım'], ['pastel', 'Pastel ipucu', 'Krem zemin, sevimli anlatıcı karakter, numaralı adımlar, yorum sorusu (Reels serisi)'], ['fikra', 'Fıkra', 'Çizgi film fıkra: karakterler, konuşana göre renkli altyazı, vurucu son, fıkradan ders'], ['hikaye', 'Hikâye', 'Bölümlü özgün öykü, düz çizim, vurgulu altyazı'], ['nasil', 'Nasıl çalışır', 'Röntgen/kesit, hızlı çekim, sayaç, vurgu etiketleri'], ['tarih', 'Çizgi tarih', 'Çizgi karakterler, harita, çizgi roman başlıkları'], ['deney', 'Ya olsaydı', 'Düşünce deneyi: canlı sayaç, hesapla kanıt, seri kapanışı'], ['sinema', 'Sinematik', 'Gerçekçi görseller, kelime kelime altyazı (Reels/Shorts)']];
+  const STY_OPTS = [['teknik', 'Teknik', 'Koyu zemin, derinlikli, ayrıntılı çizim'], ['sade', 'Sade anlatım', 'Açık zemin, düz renk, anahtar kelimeli editoryal anlatım'], ['pastel', 'Pastel ipucu', 'Krem zemin, sevimli anlatıcı karakter, numaralı adımlar, yorum sorusu (Reels serisi)'], ['fikra', 'Fıkra', 'Çizgi film fıkra: karakterler, konuşana göre renkli altyazı, vurucu son, fıkradan ders'], ['hikaye', 'Hikâye', 'Bölümlü özgün öykü, düz çizim, vurgulu altyazı'], ['nasil', 'Nasıl çalışır', 'Röntgen/kesit, hızlı çekim, sayaç, vurgu etiketleri'], ['tarih', 'Çizgi tarih', 'Çizgi karakterler, harita, çizgi roman başlıkları'], ['deney', 'Ya olsaydı', 'Düşünce deneyi: canlı sayaç, hesapla kanıt, seri kapanışı'], ['sinema', 'Sinematik', 'Gerçekçi görseller, kelime kelime altyazı (Reels/Shorts)'], ['mek3d', '3D Mekanizma', 'Kesit 3D makine parça parça kurulur: motor, fren, şanzıman, diferansiyel']];
   const CINE_OPTS = [['soru', 'Soru‑cevap', 'Soru kartı, 3‑2‑1 geri sayım, cevap'], ['algi', 'Dikkat / algı oyunu', 'Gizli motif, sonunda bilimsel açıklama'], ['anlatim', 'Sinematik anlatım', 'Konuyu gerçekçi sahnelerle anlatır']];
   const DUR_OPTS = [[60, '1 dk'], [90, '1,5 dk'], [150, '2,5 dk'], [240, '4 dk']];
   const SPD_OPTS = [['yavas', 'Yavaş', 'ders dinler gibi'], ['normal', 'Normal', 'önerilen'], ['hizli', 'Hızlı', 'tekrar ve özet']];
@@ -47,6 +47,7 @@
           <label>Anlatım dili</label><div class="tiles" id="tones"><div class="empty">Yükleniyor…</div></div>
           <div id="tnoWrap" hidden><label for="tno">Anlatım dilini tarif edin</label><input id="tno" maxlength="300" placeholder="Örn. esprili ama saygılı, kısa cümlelerle"></div>
           <label>Anlatım hızı</label><div class="tiles row3">${radios('spd', SPD_OPTS, def.spd, o => `<b>${o[1]}</b><span>${o[2]}</span>`)}</div>
+          ${VSEL(lsGet('v_voice', ''))}
         </section>
         <section class="wstep" data-s="3" hidden>
           <label>Görsel stil</label><div class="tiles">${radios('sty', STY_OPTS, def.sty, o => `<i class="stprev st-${o[0]}" aria-hidden="true"><b></b><i></i><em></em></i><b>${o[1]}</b><span>${o[2]}</span>`)}</div>
@@ -66,6 +67,7 @@
           <div id="dnWrap" hidden><label for="dser">Seri adı <span class="muted opt">(sağ üstte ve kapanışta görünür)</span></label><input id="dser" maxlength="30" value="${esc(lsGet('v_dser', 'Ya Olsaydı'))}">
             <label for="dnext">Sıradaki bölüm <span class="muted opt">(isteğe bağlı; boş bırakılırsa önerilir)</span></label><input id="dnext" maxlength="80" placeholder="Ya bütün buzullar erimiş olsaydı?">
             <p class="note">Konuyu "Ya … olsaydı?" sorusu gibi yazın: “Ya Dünya'yı saran ipi 1 metre uzatsaydık?”. Zamanla biriken olaylarda (“Ya bir yıl hiç durmadan yağmur yağsaydı?”) video tek bir mekânda zaman atlamalı anlatılır: tarih tabelası, yükselen su, yağmur/kar/sis. Sosyal medya için en uygun biçim: Dikey 9:16, 1 dk.</p></div>
+          <div id="mkWrap" hidden><p class="note">Açık gri zeminde, ön yarısı kesik 3D bir makine parça parça kurulur: her yeni parça bir sorunu çözer, sonra bütün düzenek çalışır (tur sayacı, zamanlar, vites, viraj…). Hazır düzenekler: 4 zamanlı motor, disk fren + ABS, debriyaj + manuel şanzıman, diferansiyel. Konuyu bunlardan birine göre yazın (ör. "Dört zamanlı motor nasıl çalışır?"). Görsel onayı adımı yoktur: içeriği onaylayınca seslendirilir ve 3D video çizilir (1 dakikalık video ≈ 15–25 dk).</p></div>
           <div id="cmWrap" hidden><label>Sinematik kalıp</label><div class="tiles row3">${radios('cm', CINE_OPTS, def.cm, o => `<b>${o[1]}</b><span>${o[2]}</span>`)}</div>
             <p class="note" id="cmNote">Her sahne için gerçekçi görsel üretilir (video başına yaklaşık 0,15–0,40 $ ek görsel maliyeti). Sosyal medya için en uygun biçim: Dikey 9:16, 1 dk.</p></div>
           <label>Video biçimi</label><div class="tiles">${radios('fmt', FMT_OPTS, def.fmt, o => `<i class="ar" style="aspect-ratio:${o[3]}"></i><b>${o[1]}</b><span>${o[2]}</span>`)}</div>
@@ -105,7 +107,7 @@
     if (!ME.cine) { const r = f.querySelector('input[name="sty"][value="sinema"]'); if (r) { if (r.checked) f.querySelector('input[name="sty"][value="teknik"]').checked = true; r.disabled = true; const t = r.closest('.tile'); t.classList.add('off'); t.title = 'Görsel servisi bağlanınca açılır'; const sp = t.querySelector('span'); if (sp) sp.textContent = 'Yakında: görsel servisi bağlanınca açılır'; } }
     const wlst = {}, wlget = wireLogoFields('wl', wlst);
     f.querySelectorAll('input[name="lgm"]').forEach(r => r.addEventListener('change', () => { document.getElementById('wlg').hidden = val('lgm') !== 'custom'; }));
-    const syncCine = () => { const on = val('sty') === 'sinema'; document.getElementById('cmWrap').hidden = !on; document.getElementById('dnWrap').hidden = val('sty') !== 'deney'; document.getElementById('thWrap').hidden = val('sty') !== 'tarih'; document.getElementById('nsWrap').hidden = val('sty') !== 'nasil'; document.getElementById('hkWrap').hidden = val('sty') !== 'hikaye'; document.getElementById('psWrap').hidden = val('sty') !== 'pastel'; if (val('sty') === 'hikaye') loadSeries(); };
+    const syncCine = () => { const on = val('sty') === 'sinema'; document.getElementById('cmWrap').hidden = !on; document.getElementById('dnWrap').hidden = val('sty') !== 'deney'; document.getElementById('thWrap').hidden = val('sty') !== 'tarih'; document.getElementById('nsWrap').hidden = val('sty') !== 'nasil'; document.getElementById('hkWrap').hidden = val('sty') !== 'hikaye'; document.getElementById('psWrap').hidden = val('sty') !== 'pastel'; document.getElementById('mkWrap').hidden = val('sty') !== 'mek3d'; if (val('sty') === 'hikaye') loadSeries(); };
     let seriesLoaded = false;
     const loadSeries = async () => { if (seriesLoaded) return; seriesLoaded = true; const sel = document.getElementById('hks'); try { const list = await api('/api/my/story-series'); sel.innerHTML = list.length ? list.map(x => `<option value="${esc(x.id)}">${esc(x.title)} · ${x.episodes} bölüm</option>`).join('') : '<option value="">Henüz seriniz yok</option>'; } catch { sel.innerHTML = '<option value="">Yüklenemedi</option>'; } };
     f.querySelectorAll('input[name="hkm"]').forEach(r => r.addEventListener('change', () => { document.getElementById('hkNew').hidden = val('hkm') !== 'new'; document.getElementById('hkCont').hidden = val('hkm') !== 'continue'; }));
@@ -120,11 +122,12 @@
       try {
         const files = [...(document.getElementById('src').files || [])];
         const sources = files.length ? await extractAll(files, msg) : [];
-        ['tone', 'fmt', 'dur', 'spd', 'sty', 'cm'].forEach(k => lsSet('v_' + k, val(k))); lsSet('v_dser', document.getElementById('dser').value); lsSet('v_tser', document.getElementById('tser').value); lsSet('v_nhan', document.getElementById('nhan').value); lsSet('v_ncta', document.getElementById('ncta').value); if (val('sty') === 'pastel') { lsSet('v_plab', document.getElementById('plab').value); lsSet('v_pep', document.getElementById('pep').value); lsSet('v_ppre', document.getElementById('ppre').value); }
-        const p = await api('/api/projects', { method: 'POST', body: { title: document.getElementById('t').value, brief: document.getElementById('b').value, audience: document.getElementById('a').value, target_seconds: +val('dur'), tone: val('tone'), tone_note: document.getElementById('tno').value, format: val('fmt'), speech_rate: val('spd'), visual_style: val('sty'), cine_mode: val('cm'), series: document.getElementById('dser').value, next_topic: document.getElementById('dnext').value, series_t: document.getElementById('tser').value, episode: document.getElementById('tep').value, next_topic_t: document.getElementById('tnext').value, handle: document.getElementById('nhan').value, cta: document.getElementById('ncta').value, pastel_label: document.getElementById('plab').value, pastel_episode: +document.getElementById('pep').value || 1, pastel_presenter: document.getElementById('ppre').value, story: val('sty') === 'hikaye' ? { mode: val('hkm'), title: document.getElementById('hkt').value, series_id: document.getElementById('hks').value } : null, logo: val('lgm') === 'default' ? null : { mode: val('lgm'), ...(val('lgm') === 'custom' ? wlget() : {}) }, sources } });
+        ['tone', 'fmt', 'dur', 'spd', 'sty', 'cm'].forEach(k => lsSet('v_' + k, val(k))); lsSet('v_voice', (document.getElementById('vsel') || {}).value || ''); lsSet('v_dser', document.getElementById('dser').value); lsSet('v_tser', document.getElementById('tser').value); lsSet('v_nhan', document.getElementById('nhan').value); lsSet('v_ncta', document.getElementById('ncta').value); if (val('sty') === 'pastel') { lsSet('v_plab', document.getElementById('plab').value); lsSet('v_pep', document.getElementById('pep').value); lsSet('v_ppre', document.getElementById('ppre').value); }
+        const p = await api('/api/projects', { method: 'POST', body: { title: document.getElementById('t').value, brief: document.getElementById('b').value, audience: document.getElementById('a').value, target_seconds: +val('dur'), tone: val('tone'), tone_note: document.getElementById('tno').value, format: val('fmt'), speech_rate: val('spd'), voice_id: (document.getElementById('vsel') || {}).value || '', visual_style: val('sty'), cine_mode: val('cm'), series: document.getElementById('dser').value, next_topic: document.getElementById('dnext').value, series_t: document.getElementById('tser').value, episode: document.getElementById('tep').value, next_topic_t: document.getElementById('tnext').value, handle: document.getElementById('nhan').value, cta: document.getElementById('ncta').value, pastel_label: document.getElementById('plab').value, pastel_episode: +document.getElementById('pep').value || 1, pastel_presenter: document.getElementById('ppre').value, story: val('sty') === 'hikaye' ? { mode: val('hkm'), title: document.getElementById('hkt').value, series_id: document.getElementById('hks').value } : null, logo: val('lgm') === 'default' ? null : { mode: val('lgm'), ...(val('lgm') === 'custom' ? wlget() : {}) }, sources } });
         location.hash = '#/p/' + p.id;
       } catch (err) { msg.textContent = err.message; busy(btn, false); }
     };
+    fillVoices();
     api('/api/tones').then(list => {
       tones = list;
       document.getElementById('tones').innerHTML = radios('tone', list.map(x => [x.k, x.label, String(x.desc || '').split(/(?<=[.!?])\s/)[0]]).concat([['ozel', 'Diğer', 'Kendim tarif edeyim']]), def.tone, o => `<b>${esc(o[1])}</b><span>${esc(o[2])}</span>`);
@@ -172,7 +175,7 @@
       pollTimer = setTimeout(() => route(), 8000);
     } else if (p.status === 'rendering') {
       const pr = d.job ? d.job.progress : 0;
-      body = `<div class="card"><strong>Video üretiliyor</strong><p class="note">Video hazırlanıyor, lütfen bekleyiniz. 1 dakikalık video yaklaşık 4–5, 4 dakikalık video 12–15 dakika sürer; sayfayı kapatabilirsiniz.</p><div class="bar"><i style="width:${pr}%"></i></div><p class="note">%${pr} · ${d.job && d.job.status === 'queued' ? 'başlatılıyor' : 'hazırlanıyor'}</p></div>`;
+      body = `<div class="card"><strong>Video üretiliyor</strong><p class="note">Video hazırlanıyor, lütfen bekleyiniz. ${p.visual_style === 'mek3d' ? '3D videoda 1 dakika yaklaşık 15–25 dakika sürer' : '1 dakikalık video yaklaşık 4–5, 4 dakikalık video 12–15 dakika sürer'}; sayfayı kapatabilirsiniz.</p><div class="bar"><i style="width:${pr}%"></i></div><p class="note">%${pr} · ${d.job && d.job.status === 'queued' ? 'başlatılıyor' : 'hazırlanıyor'}</p></div>`;
       pollTimer = setTimeout(() => route(), 6000);
     } else if (p.status === 'content_review') body = contentReview(d);
     else if (p.status === 'visuals_review') body = visualsReview(d);
@@ -185,14 +188,31 @@
   }
 
   function contentReview(d) {
-    const sc = d.content.data.scenes; const chars = sc.reduce((n, s) => n + s.cap.join(' ').length, 0);
+    const sc = d.content.data.scenes; const chars = sc.reduce((n, s) => n + s.cap.join(' ').length, 0); const mek = d.project.visual_style === 'mek3d';
     const srcs = d.sources || [];
     const srcLine = s => (s.src && s.src.length) ? `<div class="vis">Kaynak: ${s.src.map(r => `${esc(r.doc)} s.${esc(r.p)}`).join(', ')}</div>` : (srcs.length ? `<div class="vis" style="color:var(--yel)">Kaynakta karşılığı yok (genel bilgi)</div>` : '');
     return `<p class="muted">Sürüm ${d.content.version} · ${sc.length} sahne · tahmini ${Math.round(chars / 14.5)} saniye${srcs.length ? ` · Kaynak: ${srcs.map(x => esc(x.name)).join(', ')}` : ''}</p>
       <div class="grid">${sc.map(s => `<div class="scene"><h3><small>${esc(s.k)} · ${esc(s.ch)}</small>${esc(s.title)}${s.tag ? ` <span class="pill" style="color:var(--red)">${esc(s.tag.text)}</span>` : ''}</h3><ol>${s.cap.map(x => `<li>${esc(x)}</li>`).join('')}</ol>${s.big ? `<div class="big">${esc(s.big.text)}</div>` : ''}<div class="vis">Görsel: ${esc(s.visual && s.visual.subject)}</div>${srcLine(s)}</div>`).join('')}</div>
+      ${mek ? `<div class="card" style="margin-top:16px"><p class="note" style="margin-top:0">3D düzenek: <b>${esc(d.content.data.rig || '')}</b>. Her sahnenin altındaki "3B" satırı o anda gelen parçaları, kamerayı ve efekti gösterir; değiştirmek için düzeltme isteğine yazın (ör. "4. sahnede kamera üstten baksın, supaplar parlasın").</p><label for="sr">Anlatım hızı</label><select id="sr">${SR_OPTS(d.project.speech_rate)}</select>${VSEL(d.project.voice_id)}</div>` : ''}
       <div class="card" style="margin-top:16px"><label for="fb">Düzeltme isteği</label><textarea id="fb" placeholder="Örn. 3. sahneyi kısalt, arızalara bir örnek daha ekle"></textarea>
-      <div class="btns stickyact"><button class="primary" data-act="content-approve">Onayla, görselleri hazırla</button><button data-act="content-revise">Düzelt</button><button class="danger" data-act="cancel">İptal</button></div></div>
+      <div class="btns stickyact"><button class="primary" data-act="content-approve">${mek ? 'Onayla: seslendir ve 3D videoyu üret' : 'Onayla, görselleri hazırla'}</button><button data-act="content-revise">Düzelt</button><button class="danger" data-act="cancel">İptal</button></div></div>
       <div class="card" style="margin-top:12px"><label for="src2">Kaynak ekle</label><input id="src2" type="file" multiple accept="${window.Kaynak.ACCEPT}"><div class="btns"><button data-act="add-source">Kaynağı ekle ve içeriği kaynağa göre yeniden yaz</button></div><p class="note" id="srcmsg"></p></div>`;
+  }
+  // ses seçimi (ElevenLabs): boş → anlatım diline göre otomatik
+  const VSEL = cur => `<label for="vsel">Ses</label><div style="display:flex;gap:8px;align-items:center"><select id="vsel" data-cur="${esc(cur || '')}" style="flex:1"><option value="">Anlatım diline göre otomatik</option>${cur ? `<option value="${esc(cur)}" selected>Seçili ses</option>` : ''}</select><button type="button" id="vplay" style="white-space:nowrap">▶ Dinle</button></div><p class="note" id="vnote"></p>`;
+  let VLIST = null, VAUD = null;
+  async function fillVoices() {
+    const sel = document.getElementById('vsel'); if (!sel) return;
+    const btn = document.getElementById('vplay'), note = document.getElementById('vnote');
+    if (btn) btn.onclick = () => { const v = (VLIST || []).find(x => x.voice_id === sel.value); if (VAUD) VAUD.pause(); if (!v || !v.preview) { note.textContent = sel.value ? 'Bu sesin örneği yok.' : 'Otomatik: anlatım diline göre ses seçilir. Dinlemek için listeden bir ses seçin.'; return; } VAUD = new Audio(v.preview); VAUD.play().catch(() => {}); note.textContent = v.name + (v.labels ? ' · ' + v.labels : ''); };
+    try {
+      if (!VLIST) { const r = await api('/api/voices'); VLIST = r.voices || []; if (r.error && note) note.textContent = r.error; }
+      const cur = sel.dataset.cur || '';
+      const grp = (t, list) => list.length ? `<optgroup label="${t}">${list.map(v => `<option value="${esc(v.voice_id)}" ${v.voice_id === cur ? 'selected' : ''}>${esc(v.name)}${v.labels ? ' · ' + esc(v.labels) : ''}</option>`).join('')}</optgroup>` : '';
+      const mine = VLIST.filter(v => ['cloned', 'generated', 'professional'].includes(v.category)), rest = VLIST.filter(v => !mine.includes(v));
+      sel.innerHTML = `<option value="">Anlatım diline göre otomatik</option>${grp('Kendi seslerim', mine)}${grp('Hazır sesler', rest)}`;
+      if (cur && !VLIST.some(v => v.voice_id === cur)) sel.insertAdjacentHTML('beforeend', `<option value="${esc(cur)}" selected>Seçili ses (${esc(cur.slice(0, 6))}…)</option>`);
+    } catch (e) { if (note) note.textContent = 'Ses listesi alınamadı: ' + e.message; }
   }
   const SR = { yavas: 'Yavaş · ders dinler gibi, en anlaşılır', normal: 'Normal · öğrenci için önerilen', hizli: 'Hızlı · tekrar ve özet için' };
   const SR_OPTS = cur => Object.entries(SR).map(([k, v]) => `<option value="${k}" ${k === (cur || 'normal') ? 'selected' : ''}>${v}</option>`).join('');
@@ -204,7 +224,7 @@
       <label for="sk">Hangi sahne?</label><select id="sk"><option value="">Tüm sahneler</option>${d.visuals.scenes.map(s => `<option value="${esc(s.k)}">${esc(s.k)} · ${esc(s.title)}</option>`).join('')}</select>
       <label for="fb">Düzeltme isteği</label><textarea id="fb" placeholder="Örn. motoru daha büyük çiz, etiketler üst üste biniyor"></textarea>
       <div class="btns"><button data-act="visuals-revise">Yeniden çiz</button></div></div>
-      <div class="card" style="margin-top:12px"><label for="sr">Anlatım hızı</label><select id="sr">${SR_OPTS(d.project.speech_rate)}</select></div>
+      <div class="card" style="margin-top:12px"><label for="sr">Anlatım hızı</label><select id="sr">${SR_OPTS(d.project.speech_rate)}</select>${VSEL(d.project.voice_id)}</div>
       <div class="btns stickyact"><button class="primary" data-act="visuals-approve">Onayla: seslendir ve videoyu üret</button><button class="danger" data-act="cancel">İptal</button></div></div></div>
       <div id="audit" class="audit"></div>`;
   }
@@ -500,7 +520,7 @@
     return `<div class="player"><div><div class="canvasWrap" style="aspect-ratio:${ASPECT[d.mainFormat] || '9/16'}"><video controls playsinline preload="metadata" src="${esc(d.videoUrl)}"></video></div></div>
       <div><div class="card"><strong>Video hazır</strong><p class="note">60 FPS, seslendirme gömülü. İndirme bağlantıları 24 saat geçerlidir; sayfayı yenileyince yenisi oluşur.</p>
       <div class="btns">${links}</div>${more}
-      <label for="sr">Anlatım hızı</label><select id="sr">${SR_OPTS(d.project.speech_rate)}</select><p class="note">Hızı değiştirip "Yeniden seslendir"e basarsanız aynı görsellerle yeni hızda ses ve video üretilir.</p>
+      <label for="sr">Anlatım hızı</label><select id="sr">${SR_OPTS(d.project.speech_rate)}</select>${VSEL(d.project.voice_id)}<p class="note">Hızı ya da sesi değiştirip "Yeniden seslendir"e basarsanız aynı görsellerle yeni sesle video üretilir.</p>
       <div class="btns"><button data-act="reopen">Bir sahneyi düzelt</button><button data-act="revoice">Yeniden seslendir</button></div></div>
       <div class="card" style="margin-top:12px" id="pub"><strong>Yayına hazırlık</strong><p class="note">YouTube ve sosyal medyaya yüklemeden önce gerekenler.</p>
         <div class="btns"><button data-pub="srt">Altyazı dosyası (.srt)</button><button data-pub="text">YouTube başlık, açıklama ve bölümler</button></div>
@@ -536,6 +556,7 @@
   }
 
   function wire(id, d) {
+    fillVoices();
     if (d.project.status === 'visuals_review') { startPreview(id).catch(e => console.error(e)); loadAudit(id); }
     if (d.project.status === 'delivered') setupPublish(id, d).catch(e => console.error(e));
     app.querySelectorAll('[data-act]').forEach(btn => btn.onclick = async () => {
@@ -551,7 +572,8 @@
       if (act === 'revoice' && !btn.dataset.sure) { btn.dataset.sure = 1; btn.textContent = 'Güncel sesle yeniden üretilsin mi? Tekrar bas'; return; }
       if (act === 'cancel' && !btn.dataset.sure) { btn.dataset.sure = 1; btn.textContent = 'Emin misin? Tekrar bas'; return; }
       busy(btn, true); app.querySelectorAll('[data-act]').forEach(b => b.disabled = true);
-      const map = { 'content-approve': ['content/approve'], 'content-revise': ['content/revise', { feedback: fb && fb.value }], 'visuals-approve': ['visuals/approve', { speech_rate: (document.getElementById('sr') || {}).value }], 'visuals-revise': ['visuals/revise', (() => { const k = (document.getElementById('sk') || {}).value || null, er = window.EVEngine && window.EVEngine.errors || {}; let f = fb && fb.value; if (k && er[k]) f += ` (Tarayıcıdaki çizim hatası: ${er[k]})`; return { feedback: f, k }; })()], cancel: ['cancel'], retry: ['retry'], reopen: ['reopen'], revoice: ['visuals/approve', { speech_rate: (document.getElementById('sr') || {}).value }], 'render-format': ['render', { format: (document.getElementById('nf2') || {}).value }] }[act];
+      const vr = () => ({ speech_rate: (document.getElementById('sr') || {}).value, ...(document.getElementById('vsel') ? { voice_id: document.getElementById('vsel').value } : {}) });
+      const map = { 'content-approve': ['content/approve', vr()], 'content-revise': ['content/revise', { feedback: fb && fb.value }], 'visuals-approve': ['visuals/approve', vr()], 'visuals-revise': ['visuals/revise', (() => { const k = (document.getElementById('sk') || {}).value || null, er = window.EVEngine && window.EVEngine.errors || {}; let f = fb && fb.value; if (k && er[k]) f += ` (Tarayıcıdaki çizim hatası: ${er[k]})`; return { feedback: f, k }; })()], cancel: ['cancel'], retry: ['retry'], reopen: ['reopen'], revoice: ['visuals/approve', vr()], 'render-format': ['render', { format: (document.getElementById('nf2') || {}).value }] }[act];
       try { await api(`/api/projects/${id}/${map[0]}`, { method: 'POST', body: map[1] || {} }); route(); } catch (e) { alertBox(e.message); busy(btn, false); app.querySelectorAll('[data-act]').forEach(b => b.disabled = false); }
     });
   }

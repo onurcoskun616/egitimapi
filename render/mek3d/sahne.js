@@ -72,7 +72,7 @@ function drawCaption(t) {
   // aynı anda 2–3 kelimelik grup (örnekteki gibi kısa)
   let i = words.findIndex(w => t >= w.s && t < (w.e + .25)); if (i < 0) return;
   const g0 = words[i].g, grp = words.filter(w => w.g === g0);
-  const S = W / 1080, size = Math.round(54 * S), y = H * .735;
+  const S = Math.min(W, H) / 1080, size = Math.round(54 * S), y = H * (W > H ? .88 : .735);
   ox.font = `${size}px Cap`;
   const parts = grp.map(w => ({ w, tw: ox.measureText(w.w + ' ').width }));
   const tot = parts.reduce((a, p) => a + p.tw, 0) - ox.measureText(' ').width;
@@ -86,7 +86,7 @@ function drawCaption(t) {
 }
 function drawTitle(st, t) {
   if (!st.baslik) return;
-  const S = W / 1080, k = eo((t - st.t0) / .25), sc = back((t - st.t0) / .3);
+  const S = Math.min(W, H) / 1080, k = eo((t - st.t0) / .25), sc = back((t - st.t0) / .3);
   const red = st.baslik_renk === 'kirmizi';
   const txt = TRU(st.baslik); let size = Math.round(92 * S); ox.font = `${size}px Baslik`;
   while (ox.measureText(txt).width > W * .86 && size > 40) { size -= 4; ox.font = `${size}px Baslik`; }
@@ -96,7 +96,7 @@ function drawTitle(st, t) {
 }
 function drawCounter(st, t, cyc) {
   if (!st.sayac) return;
-  const S = W / 1080, tur = cyc / 360, k = eo((t - st.t0) / .25);
+  const S = Math.min(W, H) / 1080, tur = cyc / 360, k = eo((t - st.t0) / .25);
   const x0 = W * .2, y0 = H * .07;
   ox.save(); ox.globalAlpha = k;
   // kadran
@@ -107,11 +107,12 @@ function drawCounter(st, t, cyc) {
   strokeText(turTxt, x0 + 66 * S, y0 + 22 * S, 66 * S, '#ffc928', '#3b2600', 12 * S, 'Baslik', 'left');
   const ZN = ['1 EMME', '2 SIKIŞTIRMA', '3 ATEŞLEME', '4 EGZOZ'];
   const z = Math.min(3, Math.floor((cyc % 720) / 180));
-  strokeText(st.sayac_yazi ? TRU(st.sayac_yazi) : ZN[z], W / 2 + 40 * S, y0 + 108 * S, 72 * S, '#ffc928', '#3b2600', 12 * S, 'Baslik');
+  if (W > H) strokeText(st.sayac_yazi ? TRU(st.sayac_yazi) : ZN[z], x0 - 46 * S, y0 + 110 * S, 60 * S, '#ffc928', '#3b2600', 10 * S, 'Baslik', 'left');
+  else strokeText(st.sayac_yazi ? TRU(st.sayac_yazi) : ZN[z], W / 2 + 40 * S, y0 + 108 * S, 72 * S, '#ffc928', '#3b2600', 12 * S, 'Baslik');
   ox.restore();
 }
 function drawMark(st, t) {
-  const S = W / 1080, k = eo((t - st.t0 - .2) / .3); if (!st.isaret || k <= 0) return;
+  const S = Math.min(W, H) / 1080, k = eo((t - st.t0 - .2) / .3); if (!st.isaret || k <= 0) return;
   ox.save(); ox.globalAlpha = k; const x = W * .78, y = H * .3;
   if (st.isaret === 'soru') { ox.translate(x, y); ox.rotate(Math.sin(t * 3) * .12); strokeText('?', 0, 40 * S, 150 * S, '#e8392c', '#5a0d06', 14 * S, 'Baslik'); }
   else if (st.isaret === 'carpi') { ox.strokeStyle = '#e8392c'; ox.lineWidth = 18 * S; ox.lineCap = 'round'; const r = 46 * S * back((t - st.t0 - .2) / .3); ox.beginPath(); ox.moveTo(x - r, y - r); ox.lineTo(x + r, y + r); ox.moveTo(x + r, y - r); ox.lineTo(x - r, y + r); ox.stroke(); }
@@ -121,7 +122,7 @@ function drawMark(st, t) {
   ox.restore();
 }
 function drawBadge(t) {
-  const b = man.badge; if (!b) return; const S = W / 1080;
+  const b = man.badge; if (!b) return; const S = Math.min(W, H) / 1080;
   ox.save(); ox.font = `${30 * S}px Cap`; const tw = ox.measureText(b).width;
   ox.fillStyle = 'rgba(20,22,26,.72)'; const x = W - tw - 70 * S, y = 46 * S; ox.beginPath(); ox.roundRect(x, y, tw + 40 * S, 52 * S, 26 * S); ox.fill();
   strokeText(b, x + 20 * S, y + 37 * S, 30 * S, '#fff', '#000', 0, 'Cap', 'left'); ox.restore();
@@ -150,7 +151,7 @@ let PS = null;
 function camFor(st, t) {
   const pre = cams[st.kamera] || cams.genel;
   const drift = (t - st.t0) * (pre.drift ?? .035);
-  const p = pre.p.clone().sub(pre.l); const ang = drift; const c = Math.cos(ang), s = Math.sin(ang);
+  const p = pre.p.clone().sub(pre.l); if (W > H) p.multiplyScalar(.62 * Math.max(.75, H / W * 1.78) / 1); const ang = drift; const c = Math.cos(ang), s = Math.sin(ang);
   const q = new THREE.Vector3(p.x * c - p.z * s, p.y, p.x * s + p.z * c).add(pre.l);
   return { p: q, l: pre.l.clone(), fov: pre.fov || 34 };
 }
