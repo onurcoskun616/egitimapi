@@ -52,7 +52,7 @@ async function cekAralik(man, a, b, out, { log, fps, port, onFrame }) {
 
 // man: {rig, steps[{t0,t1,...}], words[], w,h, dur}; out: mp4 (sessiz) ya da stills: [t...] → jpg dizini
 // Uzun videolar çekirdek sayısı kadar parçaya bölünüp aynı anda çizilir, sonra uç uca eklenir.
-export async function cek(man, { out, stills, dir, log = console.log, fps = 30, onProg = () => {} } = {}) {
+export async function cek(man, { out, stills, dir, log = console.log, fps = 30, onProg = () => {}, range = null } = {}) {
   const srv = await serve(); const port = srv.address().port;
   try {
     if (stills) {
@@ -66,10 +66,10 @@ export async function cek(man, { out, stills, dir, log = console.log, fps = 30, 
         return res;
       } finally { await br.close().catch(() => {}); }
     }
-    const n = Math.ceil(man.dur * fps);
+    const N = Math.ceil(man.dur * fps), [A, B] = range || [0, N], n = B - A;   // range: yalnız bu kareler (çok makineli çizim)
     const par = Math.max(1, Math.min(+process.env.MEK3D_PAR || os.cpus().length, 8, Math.ceil(n / 240)));
-    const cuts = Array.from({ length: par + 1 }, (_, k) => Math.round(n * k / par));
-    log(`3D: ${n} kare, ${par} parça aynı anda`);
+    const cuts = Array.from({ length: par + 1 }, (_, k) => A + Math.round(n * k / par));
+    log(`3D: ${n} kare (${A}–${B}), ${par} parça aynı anda`);
     let made = 0; const t0 = Date.now();
     const tick = () => { made++; if (made % 15 === 0) onProg(made, n); if (made % (fps * 10) === 0) log(`3D kare ${made}/${n} (${((Date.now() - t0) / 1000).toFixed(0)} sn)`); };
     const parts = cuts.slice(0, -1).map((a, k) => out.replace(/\.mp4$/, '') + `-p${k}.mp4`);

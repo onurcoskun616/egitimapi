@@ -175,7 +175,7 @@
       pollTimer = setTimeout(() => route(), 8000);
     } else if (p.status === 'rendering') {
       const pr = d.job ? d.job.progress : 0;
-      body = `<div class="card"><strong>Video üretiliyor</strong><p class="note">Video hazırlanıyor, lütfen bekleyiniz. ${p.visual_style === 'mek3d' ? '3D videoda 1 dakika yaklaşık 5–10 dakika sürer' : '1 dakikalık video yaklaşık 4–5, 4 dakikalık video 12–15 dakika sürer'}; sayfayı kapatabilirsiniz.</p><div class="bar"><i style="width:${pr}%"></i></div><p class="note">%${pr} · ${d.job && d.job.status === 'queued' ? 'başlatılıyor' : 'hazırlanıyor'}</p></div>`;
+      body = `<div class="card"><strong>Video üretiliyor</strong><p class="note">Video hazırlanıyor, lütfen bekleyiniz. ${p.visual_style === 'mek3d' ? '3D videoda 1 dakika yaklaşık 5–10 dakika sürer' : '1 dakikalık video yaklaşık 4–5, 4 dakikalık video 12–15 dakika sürer'}; sayfayı kapatabilirsiniz.</p><div class="bar"><i style="width:${pr}%"></i></div><p class="note">%${pr} · ${d.job && d.job.status === 'queued' ? 'başlatılıyor' : 'hazırlanıyor'}</p>${d.job && Date.now() - new Date(d.job.created_at).getTime() > 40 * 60 * 1000 ? `<p class="note">Uzun sürdü mü? Çizimi baştan başlatabilirsiniz (ses yeniden üretilmez).</p><div class="btns"><button data-act="render-restart">Çizimi yeniden başlat</button></div>` : ''}</div>`;
       pollTimer = setTimeout(() => route(), 6000);
     } else if (p.status === 'content_review') body = contentReview(d);
     else if (p.status === 'visuals_review') body = visualsReview(d);
@@ -573,7 +573,7 @@
       if (act === 'cancel' && !btn.dataset.sure) { btn.dataset.sure = 1; btn.textContent = 'Emin misin? Tekrar bas'; return; }
       busy(btn, true); app.querySelectorAll('[data-act]').forEach(b => b.disabled = true);
       const vr = () => ({ speech_rate: (document.getElementById('sr') || {}).value, ...(document.getElementById('vsel') ? { voice_id: document.getElementById('vsel').value } : {}) });
-      const map = { 'content-approve': ['content/approve', vr()], 'content-revise': ['content/revise', { feedback: fb && fb.value }], 'visuals-approve': ['visuals/approve', vr()], 'visuals-revise': ['visuals/revise', (() => { const k = (document.getElementById('sk') || {}).value || null, er = window.EVEngine && window.EVEngine.errors || {}; let f = fb && fb.value; if (k && er[k]) f += ` (Tarayıcıdaki çizim hatası: ${er[k]})`; return { feedback: f, k }; })()], cancel: ['cancel'], retry: ['retry'], reopen: ['reopen'], revoice: ['visuals/approve', vr()], 'render-format': ['render', { format: (document.getElementById('nf2') || {}).value }] }[act];
+      const map = { 'content-approve': ['content/approve', vr()], 'content-revise': ['content/revise', { feedback: fb && fb.value }], 'visuals-approve': ['visuals/approve', vr()], 'visuals-revise': ['visuals/revise', (() => { const k = (document.getElementById('sk') || {}).value || null, er = window.EVEngine && window.EVEngine.errors || {}; let f = fb && fb.value; if (k && er[k]) f += ` (Tarayıcıdaki çizim hatası: ${er[k]})`; return { feedback: f, k }; })()], cancel: ['cancel'], retry: ['retry'], 'render-restart': ['render/restart'], reopen: ['reopen'], revoice: ['visuals/approve', vr()], 'render-format': ['render', { format: (document.getElementById('nf2') || {}).value }] }[act];
       try { await api(`/api/projects/${id}/${map[0]}`, { method: 'POST', body: map[1] || {} }); route(); } catch (e) { alertBox(e.message); busy(btn, false); app.querySelectorAll('[data-act]').forEach(b => b.disabled = false); }
     });
   }

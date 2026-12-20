@@ -2,6 +2,7 @@
 import { spawn } from 'node:child_process';
 import { writeFile, readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
+import fs from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const { JOB_ID, API_BASE, JOB_TOKEN } = process.env;
@@ -14,6 +15,8 @@ async function main() {
   const r = await fetch(api('bundle'));
   if (!r.ok) throw new Error('Paket alınamadı: ' + r.status + ' ' + await r.text());
   const bundle = await r.json();
+  // çok makineli 3B çizim: bu makine yalnız kendi kare aralığını çizer, parçayı bırakır (birleştirme ayrı işte)
+  if (process.env.SHARD != null && process.env.SHARD !== '' && bundle.style === 'mek3d') return mekShard(bundle);
   const audioFile = path.join(here, 'audio.mp3');
   let audioIn = audioFile;
   if (bundle.audioUrl) {
@@ -121,8 +124,7 @@ async function ambient(input, output) {
 }
 
 // 3B mekanizma videosu: sahne süreleri (dur) ve cümle başları (capT) sesle hizalı; kelimeler cümle içinde harf uzunluğuna göre dağıtılır
-async function mekVideo(bundle, audioIn, out) {
-  const { cek } = await import('./mek3d/cek.mjs');
+function mekMan(bundle) {
   const SIZE = { dikey: [1080, 1920], yatay: [1920, 1080], kare: [1080, 1080], dikey45: [1080, 1350] }[bundle.format] || [1080, 1920];
   const words = []; const steps = []; let t = 0, g = 0;
   const norm = x => String(x || '').toLocaleLowerCase('tr').replace(/[^\p{L}\p{N}]+/gu, '');
@@ -139,10 +141,32 @@ async function mekVideo(bundle, audioIn, out) {
   const dur = Math.max(t, +bundle.audioDuration || 0) + 0.3;
   // 3B sahne 2/3 çözünürlükte çizilir (yazılımsal WebGL yavaş), sonda hedef boyuta büyütülür
   const man = { rig: bundle.rig || 'motor', w: Math.round(SIZE[0] * 2 / 3 / 2) * 2, h: Math.round(SIZE[1] * 2 / 3 / 2) * 2, dur, steps, words, captions: true, badge: null, q: { shadow: 1024 } };
+  return { man, dur, SIZE };
+}
+async function mekShard(bundle) {
+  const { cek } = await import('./mek3d/cek.mjs');
+  const { man, dur } = mekMan(bundle); const k = +process.env.SHARD, N = Math.max(1, +process.env.SHARD_N || 1), n = Math.ceil(dur * 30);
+  const range = [Math.round(n * k / N), Math.round(n * (k + 1) / N)];
+  console.log(`3B parça ${k + 1}/${N}: kare ${range[0]}–${range[1]} / ${n}`);
+  let lastPct = -1;
+  await cek(man, { out: path.join(here, `seg-${String(k).padStart(2, '0')}.mp4`), fps: 30, range, onProg: (d, m) => { if (k !== 0) return; const pct = Math.floor(d / m * 90); if (pct >= lastPct + 5) { lastPct = pct; post('status', { progress: pct }).catch(() => {}); } } });
+}
+async function mekVideo(bundle, audioIn, out) {
+  const { cek } = await import('./mek3d/cek.mjs');
+  const { man, dur, SIZE } = mekMan(bundle); const steps = man.steps;
   const silent = path.join(here, 'mek-sessiz.mp4');
   console.log(`3B mekanizma: ${steps.length} adım, ${dur.toFixed(1)} sn, ${SIZE.join('×')}`);
-  let lastPct = -1;
-  await cek(man, { out: silent, fps: 30, onProg: (d, n) => { const pct = Math.floor(d / n * 95); if (pct >= lastPct + 5) { lastPct = pct; post('status', { progress: pct }).catch(() => {}); } } });
+  const segDir = process.env.MERGE_DIR;
+  if (segDir) {   // parçalar başka makinelerde çizildi: uç uca ekle
+    const segs = fs.readdirSync(segDir).filter(f => /^seg-\d+\.mp4$/.test(f)).sort();
+    if (!segs.length || (process.env.SHARD_N && segs.length !== +process.env.SHARD_N)) throw new Error(`3B parçaları eksik: ${segs.length}/${process.env.SHARD_N}`);
+    const lst = path.join(here, 'seg-liste.txt'); fs.writeFileSync(lst, segs.map(f => `file '${path.resolve(segDir, f)}'`).join('\n'));
+    await new Promise((ok, no) => spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', lst, '-c', 'copy', silent], { stdio: 'inherit' }).on('close', c => c === 0 ? ok() : no(new Error('3B parça birleştirme ' + c))));
+    post('status', { progress: 93 }).catch(() => {});
+  } else {
+    let lastPct = -1;
+    await cek(man, { out: silent, fps: 30, onProg: (d, n) => { const pct = Math.floor(d / n * 95); if (pct >= lastPct + 5) { lastPct = pct; post('status', { progress: pct }).catch(() => {}); } } });
+  }
   const vKbps = videoKbps(dur);
   const args = ['-y', '-loglevel', 'error', '-i', silent];
   if (bundle.audioUrl) args.push('-i', audioIn, '-map', '0:v', '-map', '1:a', '-c:a', 'aac', '-b:a', '128k', '-af', 'apad');

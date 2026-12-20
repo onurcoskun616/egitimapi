@@ -286,7 +286,10 @@ async function startRender(id, format) {
   if (!FORMATS[format]) { const p = await db.one('projects', `id=eq.${q(id)}&select=format`); format = (p && FORMATS[p.format]) ? p.format : 'dikey'; }
   const job = await db.insert('render_jobs', { project_id: id, token, status: 'queued', format });
   await setStatus(id, 'rendering', { error: null });
-  await dispatch('render.yml', { job_id: job.id, token });
+  // 3B mekanizma yavaş çizilir: kareler birden çok GitHub makinesine bölünür (her ~40 sn video bir makine, en fazla 12)
+  const ps = await db.one('projects', `id=eq.${q(id)}&select=visual_style`); let shards = '';
+  if (ps && ps.visual_style === 'mek3d') { const a = await db.one('audio_tracks', `project_id=eq.${q(id)}&order=created_at.desc&select=duration_s`); const n = Math.max(2, Math.min(12, Math.ceil(((a && +a.duration_s) || 90) / 40))); shards = Array.from({ length: n }, (_, i) => i).join(','); }
+  await dispatch('render.yml', shards ? { job_id: job.id, token, shards } : { job_id: job.id, token });
 }
 
 /* ---------- etkileşimli ders soruları ---------- */
@@ -894,6 +897,13 @@ on('POST', '/api/projects/:id/publish/generate', async (req, res, { id }) => {
 on('GET', '/api/formats', async (req, res) => send(res, 200, FORMATS));
 on('POST', '/api/projects/:id/cancel', async (req, res, { id }) => { await setStatus(id, 'archived'); send(res, 200, { ok: true }); });
 on('POST', '/api/projects/:id/reopen', async (req, res, { id }) => { if (!await guard(res, id, ['delivered'], false)) return; const pr = await db.one('projects', `id=eq.${q(id)}&select=visual_style`); await setStatus(id, pr && pr.visual_style === 'mek3d' ? 'content_review' : 'visuals_review'); send(res, 200, { ok: true }); });
+// takılan çizimi yeniden başlat (eski GitHub işi sürse bile sonuçları kabul edilmez)
+on('POST', '/api/projects/:id/render/restart', async (req, res, { id }) => {
+  if (!await guard(res, id, ['rendering'], false)) return;
+  const j = await db.one('render_jobs', `project_id=eq.${q(id)}&order=created_at.desc&select=id,format,status`);
+  if (j && !['done', 'failed'].includes(j.status)) await db.update('render_jobs', `id=eq.${q(j.id)}`, { status: 'failed', error: 'Kullanıcı yeniden başlattı', finished_at: now() });
+  await startRender(id, j && j.format); send(res, 202, { ok: true });
+});
 on('POST', '/api/projects/:id/retry', async (req, res, { id }) => {
   if (!await guard(res, id, ['failed'])) return;
   const p = await db.one('projects', `id=eq.${q(id)}`); const stage = (p.error || '').split('|')[0];

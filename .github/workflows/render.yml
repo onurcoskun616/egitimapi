@@ -11,8 +11,13 @@ on:
       token:
         description: Tek kullanımlık iş jetonu
         required: true
+      shards:
+        description: "3B çok makineli çizim: parça numaraları (ör. 0,1,2,3); boşsa tek makine"
+        required: false
+        default: ''
 jobs:
   render:
+    if: inputs.shards == ''
     runs-on: ubuntu-latest
     timeout-minutes: 110
     concurrency:
@@ -45,4 +50,84 @@ jobs:
         run: |
           curl -s -X POST -H 'Content-Type: application/json' -H "x-job-token: $JOB_TOKEN" \
             --data '{"status":"failed","error":"Video çizimi durduruldu (süre sınırı ya da iptal). Tekrar deneyin."}' \
+            "$API_BASE/api/render/$JOB_ID/status" || true
+
+  # 3B mekanizma: kareler makinelere bölünür
+  parca:
+    if: inputs.shards != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 80
+    strategy:
+      fail-fast: true
+      matrix:
+        k: ${{ fromJSON(format('[{0}]', inputs.shards)) }}
+    steps:
+      - name: Jetonu gizle
+        env:
+          JOB_TOKEN: ${{ inputs.token }}
+        run: echo "::add-mask::$JOB_TOKEN"
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: ffmpeg
+        run: sudo apt-get update -q && sudo apt-get install -y -q ffmpeg
+      - name: Parçayı çiz
+        env:
+          JOB_ID: ${{ inputs.job_id }}
+          API_BASE: ${{ inputs.api_base }}
+          JOB_TOKEN: ${{ inputs.token }}
+          SHARD: ${{ matrix.k }}
+          SHARDS: ${{ inputs.shards }}
+        run: |
+          export SHARD_N=$(echo "$SHARDS" | tr ',' '\n' | grep -c .)
+          node render/render.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: seg-${{ matrix.k }}
+          path: render/seg-*.mp4
+          retention-days: 1
+          if-no-files-found: error
+
+  birlestir:
+    if: inputs.shards != '' && !cancelled()
+    needs: parca
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Jetonu gizle
+        env:
+          JOB_TOKEN: ${{ inputs.token }}
+        run: echo "::add-mask::$JOB_TOKEN"
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: ffmpeg
+        run: sudo apt-get update -q && sudo apt-get install -y -q ffmpeg
+      - uses: actions/download-artifact@v4
+        if: needs.parca.result == 'success'
+        with:
+          pattern: seg-*
+          path: render/segs
+          merge-multiple: true
+      - name: Birleştir ve yükle
+        if: needs.parca.result == 'success'
+        env:
+          JOB_ID: ${{ inputs.job_id }}
+          API_BASE: ${{ inputs.api_base }}
+          JOB_TOKEN: ${{ inputs.token }}
+          SHARDS: ${{ inputs.shards }}
+        run: |
+          export SHARD_N=$(echo "$SHARDS" | tr ',' '\n' | grep -c .)
+          MERGE_DIR=render/segs node render/render.mjs
+      - name: İptal ya da hata bildir
+        if: cancelled() || failure() || needs.parca.result != 'success'
+        env:
+          JOB_ID: ${{ inputs.job_id }}
+          API_BASE: ${{ inputs.api_base }}
+          JOB_TOKEN: ${{ inputs.token }}
+        run: |
+          curl -s -X POST -H 'Content-Type: application/json' -H "x-job-token: $JOB_TOKEN" \
+            --data '{"status":"failed","error":"3B video parçaları çizilemedi (süre sınırı ya da hata). Tekrar deneyin."}' \
             "$API_BASE/api/render/$JOB_ID/status" || true
