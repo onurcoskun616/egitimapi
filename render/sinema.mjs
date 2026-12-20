@@ -62,7 +62,7 @@ async function main() {
   const fps = m.fps || 24, xf = Math.max(0, +m.crossfade || 0);
   const font = (FONTS[m.font] || FONTS.serif).find(f => existsSync(f)) || '';
   const dir = await mkdtemp(path.join(tmpdir(), 'kurgu-'));
-  const n = m.scenes.length;
+  let n = m.scenes.length;
   log(`${n} sahne, ${W}x${H}, geçiş ${xf} sn`);
 
   // 1) Her sahneyi normalleştir: boyut, fps, süre (anlatım klipten uzunsa son kareyi beklet), ekran yazısı
@@ -160,6 +160,21 @@ async function main() {
       await writeFile(assFile, `[Script Info]\nScriptType: v4.00+\nPlayResX: ${W}\nPlayResY: ${H}\nWrapStyle: 0\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\nStyle: K,DejaVu Sans Condensed,${fs},&H00FFFFFF,&H00FFFFFF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,${Math.max(3, Math.round(fs / 11))},2,2,${Math.round(W * 0.06)},${Math.round(W * 0.06)},${Math.round(H * 0.30)},1\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n${ev}`);
       vf += `,ass='${assFile}'`;
     }
+    // Vurgulu kelime grubu (kıssa videoları): 2–4 kelimelik beyaz gruplar, anahtar kelimeler sarı (libass)
+    if (!biDone && !assFile && m.subtitles && m.sub_mode === 'vurgulu' && spoken && (s.chunks || []).length) {
+      const norm = x => String(x || '').toLocaleLowerCase('tr').replace(/[^\p{L}\p{N}]+/gu, '');
+      const keys = new Set((m.vurgu || []).flatMap(v => String(v).split(/\s+/)).map(norm).filter(x => x.length > 1));
+      const tc = x => { const h = Math.floor(x / 3600), mm = Math.floor(x / 60) % 60, ss = (x % 60).toFixed(2).padStart(5, '0'); return `${h}:${String(mm).padStart(2, '0')}:${ss}`; };
+      const fs = Math.round(Math.min(W, H) / 19), ws = s.chunks, off = off0; let ev = '';
+      for (let k = 0; k < ws.length; k++) {
+        const a = off + ws[k].t, b = k + 1 < ws.length ? off + ws[k + 1].t : capEnd(off + (s.voice_sec || 2) + 0.4);
+        const line = String(ws[k].txt).replace(/[{}\\]/g, '').split(/\s+/).map(w => keys.has(norm(w)) ? `{\\c&H3CD2FF&}${w}{\\c&HFFFFFF&}` : w).join(' ');
+        ev += `Dialogue: 0,${tc(a)},${tc(Math.max(a + 0.05, b))},V,,0,0,0,,{\\fad(60,0)}${line}\n`;
+      }
+      assFile = path.join(dir, `v${i}.ass`);
+      await writeFile(assFile, `[Script Info]\nScriptType: v4.00+\nPlayResX: ${W}\nPlayResY: ${H}\nWrapStyle: 0\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\nStyle: V,DejaVu Sans,${fs},&H00FFFFFF,&H00FFFFFF,&H00000000,&H90000000,-1,0,0,0,100,100,0,0,1,${Math.max(3, Math.round(fs / 9))},2,2,${Math.round(W * 0.08)},${Math.round(W * 0.08)},${Math.round(H * 0.20)},1\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n${ev}`);
+      vf += `,ass='${assFile}'`;
+    }
     // Kelime grubu altyazısı (Reels tarzı): sesle eş zamanlı 2–4 kelimelik parçalar, ortanın biraz altında, kalın ve konturlu
     const bold = BOLD.find(f => existsSync(f)) || font;
     if (assFile || biDone) {}
@@ -204,6 +219,25 @@ async function main() {
     ff([...(s.card ? ['-f', 'lavfi', '-i', `color=c=black:s=${W}x${H}:r=${fps}:d=${D}`] : s.still ? ['-loop', '1', '-framerate', String(fps), '-t', String(D), '-i', src] : ['-i', src]), '-an', '-vf', vf, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '17', '-pix_fmt', 'yuv420p', out], `Sahne ${s.n}`);
     parts.push({ file: out, D: probeSec(out) || D, voice: s.voice, voice_sec: s.voice_sec, radio: !!s.radio, sfx: s.sfx });
     log(`Sahne ${i + 1}/${n} hazır (${D.toFixed(1)} sn)`); step(i + 1, n);
+  }
+
+  // Kapanış kartı (kıssa videoları): koyu zemin, seri adı, kanal adı, beğen · kaydet · paylaş
+  if (m.outro && (m.outro.handle || m.outro.series)) {
+    const bold = BOLD.find(f => existsSync(f)) || font, sym = ['/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'].find(f => existsSync(f)) || bold, D = 3.5, U = Math.min(W, H);
+    const tx = async (nm, txt) => { const f = path.join(dir, nm); await writeFile(f, txt); return f; };
+    const al = d => `alpha='if(lt(t\\,${d})\\,0\\,min(1\\,(t-${d})/0.4))'`;
+    let vf = `drawbox=x=${Math.round(W * 0.06)}:y=${Math.round(H * 0.06)}:w=${Math.round(W * 0.88)}:h=${Math.round(H * 0.88)}:color=0xC9A227@0.55:t=2`;
+    if (m.outro.series) vf += `,drawtext=fontfile='${bold}':textfile='${await tx('o1.txt', m.outro.series.toLocaleUpperCase('tr').split('').join(' '))}':fontsize=${Math.round(U / 30)}:fontcolor=0xC9A227:x=(w-text_w)/2:y=h*0.30:expansion=none:${al(0.1)}`;
+    if (m.outro.handle) vf += `,drawtext=fontfile='${bold}':textfile='${await tx('o2.txt', m.outro.handle)}':fontsize=${Math.round(U / 13)}:fontcolor=white:x=(w-text_w)/2:y=h*0.36:expansion=none:${al(0.3)}`;
+    const ic = ['\u2665', '\u2605', '\u27A6'], gx = Math.round(U / 6.5);
+    for (let k = 0; k < 3; k++) vf += `,drawtext=fontfile='${sym}':textfile='${await tx(`o3${k}.txt`, ic[k])}':fontsize=${Math.round(U / 14)}:fontcolor=0xC9A227:x=(w-text_w)/2+${(k - 1) * gx}:y=h*0.47:expansion=none:${al(0.6 + k * 0.15)}`;
+    vf += `,drawtext=fontfile='${bold}':textfile='${await tx('o4.txt', 'BEĞEN · KAYDET · PAYLAŞ')}':fontsize=${Math.round(U / 32)}:fontcolor=white@0.85:x=(w-text_w)/2:y=h*0.55:expansion=none:${al(1.1)}`;
+    vf += `,drawbox=x=(iw-${Math.round(U * 0.3)})/2:y=${Math.round(H * 0.66)}:w=${Math.round(U * 0.3)}:h=4:color=0xC9A227@0.9:t=fill`;
+    const out = path.join(dir, 'outro.mp4');
+    ff(['-f', 'lavfi', '-i', `color=c=0x0d0b09:s=${W}x${H}:r=${fps}:d=${D}`, '-vf', vf + ',fade=t=in:d=0.4', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '17', '-pix_fmt', 'yuv420p', out], 'Kapanış kartı');
+    parts.push({ file: out, D: probeSec(out) || D });
+    log('Kapanış kartı eklendi');
+    n = parts.length;
   }
 
   // 2) Başlangıç zamanları ve toplam süre
