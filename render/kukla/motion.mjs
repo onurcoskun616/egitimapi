@@ -471,6 +471,19 @@ function avatarSVG(m, P, s, t) {
 // sahneye göre tarz jetonları (flaş kesmeleri, renk kodu, casus jeneriği sahne sahne değişir)
 const tokensFor = (P, k) => { const B = P.T0; if (!B.per) return { T: B, A: P.A }; const x = { ...B, ...B.per(k, B) }; return { T: x, A: x.A || P.A }; };
 const RX = (svg, k) => k === 1 ? svg : svg.replace(/ rx="([\d.]+)"/g, (_, v) => ` rx="${f(+v * k)}"`);
+// "Abone ol" hatırlatması: kanal kartı, imleç tıklar, düğme "abone olundu"ya döner, zil sallanır
+const ABW = { tr: ['ABONE OL', 'ABONE OLUNDU'], en: ['SUBSCRIBE', 'SUBSCRIBED'], es: ['SUSCRÍBETE', 'SUSCRITO'], pt: ['INSCREVA-SE', 'INSCRITO'], de: ['ABONNIEREN', 'ABONNIERT'], fr: ["S'ABONNER", 'ABONNÉ'] };
+function aboneSVG(mo, t, at, A, T) {
+  const u = t - at, D = 3.2; if (u < 0 || u > D) return '';
+  const a = Math.min(eo(u / 0.35), eo((D - u) / 0.35)), y = 1480 + (1 - a) * 60, done = u > 1.35, W = ABW[LANG] || ABW.tr, name = mo.handle || mo.series || '';
+  const cx = 540, w = 700, h = 120, x0 = cx - w / 2, bx = x0 + w - 250, cur = u < 0.8 ? [x0 + w + 80 - (u / 0.8) * 120, y + 140 - (u / 0.8) * 70] : [bx + 120, y + 70], click = u > 1.15 && u < 1.35 ? 0.9 : 1;
+  const bell = done ? Math.sin((u - 1.35) * 22) * 18 * Math.max(0, 1 - (u - 1.35) / 1) : 0;
+  return `<g opacity="${f(a)}"><rect x="${x0}" y="${f(y)}" width="${w}" height="${h}" rx="60" fill="#ffffff" fill-opacity="0.96"/><circle cx="${x0 + 62}" cy="${f(y + 60)}" r="40" fill="${A}"/>${text(x0 + 62, y + 76, (name.replace('@', '')[0] || '★').toLocaleUpperCase('tr'), 40, { fill: '#fff' })}
+    ${text(x0 + 116, y + 70, name.length > 18 ? name.slice(0, 17) + '…' : name, 30, { anchor: 'start', fill: '#111' })}
+    <g transform="translate(${bx + 115} ${f(y + 60)}) scale(${click}) translate(${-(bx + 115)} ${f(-(y + 60))})"><rect x="${bx}" y="${f(y + 25)}" width="230" height="70" rx="35" fill="${done ? '#cfcfcf' : '#ff0000'}"/>${text(bx + 115, y + 72, done ? W[1] : W[0], W[0].length > 10 ? 22 : 26, { fill: done ? '#333' : '#fff' })}</g>
+    ${done ? `<g transform="translate(${x0 + w - 4} ${f(y + 8)}) rotate(${f(bell)})"><path d="M-18 8 Q-18 -14 0 -16 Q18 -14 18 8 L22 14 L-22 14 Z" fill="${A}"/><circle cx="0" cy="18" r="5" fill="${A}"/></g>` : ''}
+    <path transform="translate(${f(cur[0])} ${f(cur[1])})" d="M0 0 L0 44 L11 34 L19 52 L27 48 L19 31 L34 31 Z" fill="#fff" stroke="#111" stroke-width="3" stroke-linejoin="round"/></g>`;
+}
 export function motionFrame(m, P, t) {
   const mo = m.motion;
   let s = P.scenes[0]; for (const x of P.scenes) if (x.t0 <= t + 1e-6) s = x;
@@ -487,9 +500,17 @@ export function motionFrame(m, P, t) {
   // kalıcı yorum rozeti ("Yorumlara PAKET yaz"): 2. saniyeden sonra sol üstte, kapanış sahnesinde gizlenir
   if (mo.pill && mo.cta_word && t > 2 && !['cta', 'paket'].includes(s.type)) { const tx = PILLW(LANG, up(mo.cta_word)), w = tx.length * 15 + 70, a = eo((t - 2) / 0.4);
     o += `<g opacity="${f(a)}" transform="translate(44 ${mo.day || mo.series ? 122 : 56})"><rect width="${w}" height="46" rx="23" fill="${T.bg}" fill-opacity="0.85" stroke="${A}" stroke-width="3"/>${icon('kalp', 30, 23, 22, A)}${text(52, 32, tx, 24, { anchor: 'start', w: 700, fill: T.fg })}</g>`; }
-  if (prev && u < X && !P.T0.per) { const pd = prev.t1 - prev.t0; o += wrapF(`<g opacity="${f(1 - eo(u / X))}" transform="${T.avMid ? 'translate(59.4 6) scale(0.89) ' : ''}translate(0 ${T.avMid ? Math.round(shiftOf(prev) * 0.55 + 110) : shiftOf(prev)})">${RX(sceneSVG(prev, pd + u, pd, A), T.rx)}</g>`); }
+  // sahne geçişi: yumuşak (varsayılan), kaydır, zoom, flaş (beyazdan geçiş), glitch; "karisik" sahneden sahneye değişir
+  const GT = ['kaydir', 'zoom', 'flas', 'glitch'], gt = s.gecis || (mo.gecis === 'karisik' ? GT[k % GT.length] : mo.gecis) || 'yumusak', inT = prev && u < X && !P.T0.per, e = inT ? eo(u / X) : 1;
+  const outer = (kind) => { if (!inT) return ['', 1]; if (gt === 'kaydir') return kind === 'prev' ? [`translate(${f(-OW * e)} 0) `, 1] : [`translate(${f(OW * (1 - e))} 0) `, 1];
+    if (gt === 'zoom') { const sc = kind === 'prev' ? 1 + 0.25 * e : 0.85 + 0.15 * e; return [`translate(540 960) scale(${f(sc)}) translate(-540 -960) `, kind === 'prev' ? 1 - e : e]; }
+    return ['', kind === 'prev' ? 1 - e : 1]; };
+  if (inT) { const pd = prev.t1 - prev.t0, [tr, op] = outer('prev'); o += wrapF(`<g opacity="${f(op)}" transform="${tr}${T.avMid ? 'translate(59.4 6) scale(0.89) ' : ''}translate(0 ${T.avMid ? Math.round(shiftOf(prev) * 0.55 + 110) : shiftOf(prev)})">${RX(sceneSVG(prev, pd + u, pd, A), T.rx)}</g>`); }
   const SC = T.avMid ? 'translate(59.4 6) scale(0.89) ' : '';
-  o += wrapF(`<g transform="${SC}translate(0 ${T.avMid ? Math.round(shiftOf(s) * 0.55 + 110) : shiftOf(s)})">${RX(sceneSVG(s, u, d, A), T.rx)}</g>`);
+  { const [tr, op] = outer('cur'), body = `<g transform="${tr}${SC}translate(0 ${T.avMid ? Math.round(shiftOf(s) * 0.55 + 110) : shiftOf(s)})">${RX(sceneSVG(s, u, d, A), T.rx)}</g>`;
+    if (inT && gt === 'glitch' && u < 0.22) { const j = Math.sin(t * 97) * 14; o += wrapF(`<g opacity="0.45" transform="translate(${f(j)} 0)">${body}</g><g opacity="0.45" transform="translate(${f(-j)} 0)">${body}</g>`) + [0, 1, 2].map(i => { const y = (Math.abs(Math.sin(t * 53 + i * 7)) * OH) | 0; return `<rect x="0" y="${y}" width="${OW}" height="${10 + i * 8}" fill="${i % 2 ? A : '#ffffff'}" opacity="0.35"/>`; }).join(''); }
+    else o += wrapF(op < 1 ? `<g opacity="${f(op)}">${body}</g>` : body); }
+  if (inT && gt === 'flas' && u < 0.3) o += `<rect width="${OW}" height="${OH}" fill="#ffffff" opacity="${f(0.85 * (1 - u / 0.3))}"/>`;
   o += avatarSVG(m, P, s, t);
   // altyazı (alt orta, iki satır; vurgu kelimeleri renkli)
   if (m.captions !== false) {
@@ -509,6 +530,8 @@ export function motionFrame(m, P, t) {
     }
   }
   if (T.over) o += T.over(t, k, T, ctx);
+  if (mo.ilerleme) o += `<rect x="0" y="0" width="${OW}" height="10" fill="#000" opacity="0.35"/><rect x="0" y="0" width="${f(OW * Math.min(1, t / Math.max(1, m.sec - 0.5)))}" height="10" fill="${A}"/>`;   // üstte ilerleme çubuğu
+  if (mo.abone && !['cta', 'paket'].includes(s.type)) o += aboneSVG(mo, t, Math.max(4, Math.min(m.sec - 6, m.sec * 0.42)), A, T);
   const fade = t < 0.25 ? 1 - t / 0.25 : t > m.sec - 0.5 ? Math.min(1, (t - (m.sec - 0.5)) / 0.5) : 0;
   if (fade > 0) o += `<rect width="${OW}" height="${OH}" fill="#000" opacity="${f(fade)}"/>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${OW}" height="${OH}" viewBox="0 0 ${OW} ${OH}">${o}</svg>`;
