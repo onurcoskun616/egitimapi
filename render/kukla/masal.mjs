@@ -175,19 +175,31 @@ export function masalPrepare(m) {
 const AS = 1.85;   // karakterlerin sahnedeki temel ölçeği (dikey tuvalde insan ≈ 480 px)
 function actorAt(P, sc, a, t) {
   const u = t - sc.t0, d = Math.max(.5, sc.t1 - sc.t0);
-  let x = +a.x || 800, moving = false;
-  if (a.hedef_x != null && isFinite(+a.hedef_x)) { const k = clamp((u - (+a.gecikme || 0)) / Math.max(.6, (+a.sure || d * .8))); if (k > 0 && k < 1) moving = true; x = x + (+a.hedef_x - x) * eio(k); }
+  let x = +a.x || 800, moving = false, dy = 0;
   const C = P.chars[a.id]; const sk = C ? C.sk : 'insan';
-  let poz = a.poz || 'dur'; if (moving) poz = a.hareket_poz || (sk === 'kus' && a.poz === 'uc' ? 'uc' : 'yuru');
-  return { x, poz, moving };
+  const zipla = +a.zipla > 0 ? Math.min(900, +a.zipla) : 0;
+  if (a.hedef_x != null && isFinite(+a.hedef_x)) { const k = clamp((u - (+a.gecikme || 0)) / Math.max(.6, (+a.sure || (zipla ? Math.min(1.4, d * .6) : d * .8)))); if (k > 0 && k < 1) moving = true;
+    x = x + (+a.hedef_x - x) * (zipla ? k : eio(k)); if (zipla) dy = Math.sin(Math.PI * k) * zipla; }   // zıplama: yay çizerek hedefe
+  else if (zipla) { const k = clamp((u - (+a.gecikme || 0)) / .9); if (k > 0 && k < 1) { moving = true; dy = Math.sin(Math.PI * k) * zipla; } }
+  let poz = a.poz || 'dur'; if (moving) poz = a.hareket_poz || (zipla ? (sk === 'kus' ? 'uc' : 'kos') : sk === 'kus' && a.poz === 'uc' ? 'uc' : 'yuru');
+  return { x, poz, moving, dy };
 }
 function camAt(P, sc, t, pl) {
   const u = t - sc.t0, d = Math.max(.5, sc.t1 - sc.t0), K = sc.kamera || {};
-  const z = K.tip === 'cok_yakin' ? 2.1 : K.tip === 'yakin' ? 1.55 : 1;
+  let z = K.tip === 'cok_yakin' ? 2.1 : K.tip === 'yakin' ? 1.55 : 1;
   let cx, cy;
   const tgt = (sc.aktorler || []).find(a => a.id === K.hedef) || (sc.aktorler || [])[0];
-  if (tgt && z > 1) { const A = actorAt(P, sc, tgt, t); const C = P.chars[tgt.id]; const h = C ? (C.sk === 'insan' ? 300 : C.sk === 'kus' ? 110 : 160) * AS * (tgt.olcek || C.olcek || 1) : 300; cx = A.x; cy = (pl.zemin - (+tgt.y || 0)) - h * .55; }
-  else { const xs = (sc.aktorler || []).map(a => actorAt(P, sc, a, t).x); cx = xs.length ? (Math.min(...xs) + Math.max(...xs)) / 2 : pl.genislik / 2; cy = P.VH / 2; }
+  // karakterin görünen gövde merkezi (yüz +x yönünde; dört ayaklı ve kuşta gövde önde uzar)
+  const body = a => { const C = P.chars[a.id], s = AS * (+a.olcek || (C && C.olcek) || 1), dir = a.yon === 'sol' ? -1 : 1; return { s, off: dir * (C && C.sk === 'dortayak' ? 45 : C && C.sk === 'kus' ? 10 : 0) * s, w: (C && C.sk === 'dortayak' ? 300 : C && C.sk === 'kus' ? 110 : 120) * s, h: (C ? (C.sk === 'insan' ? 330 : C.sk === 'kus' ? 130 : 190) : 330) * s }; };
+  if (tgt && z > 1) { const A = actorAt(P, sc, tgt, t), B = body(tgt); cx = A.x + B.off; cy = (pl.zemin - (+tgt.y || 0)) - B.h * .55; }
+  else {   // genel çekim: herkes kadrajda, zemin ekranın ~%72'sinde (boş yer az, karakterler büyük)
+    // sahnenin başı ve sonundaki yerlerin birleşimi: yürüyen/atlayan karakterle kamera titremez
+    const as = (sc.aktorler || []).flatMap(a => [sc.t0 + .01, Math.min(sc.t1, sc.t0 + 30) - .01].map(tt => { const A = actorAt(P, sc, a, tt), B = body(a); return [A.x + B.off - B.w / 2, A.x + B.off + B.w / 2, (pl.zemin - (+a.y || 0)) - B.h]; }));
+    const L = as.length ? Math.min(...as.map(x => x[0])) : pl.genislik / 2 - 300, Rr = as.length ? Math.max(...as.map(x => x[1])) : pl.genislik / 2 + 300, top = as.length ? Math.min(...as.map(x => x[2])) : pl.zemin - 600;
+    cx = (L + Rr) / 2;
+    z = clamp(Math.min(P.VW * .9 / Math.max(200, Rr - L), P.VH * .55 / Math.max(200, pl.zemin - top)), 1, 1.3);
+    cy = pl.zemin - (.72 - .5) * P.VH / z;
+  }
   const vw = P.VW / z, vh = P.VH / z;
   cx += (K.kaydir || 0) * vw * .18 * (eio(u / d) - .5) * 2;   // yavaş kaydırma
   cx = clamp(cx, vw / 2, pl.genislik - vw / 2); cy = clamp(cy, vh / 2, P.VH - vh / 2);
@@ -215,7 +227,7 @@ export function masalScene(m, P, sc, t) {
     const bl = P.blinks[a.id] || []; const kirp = bl.some(b => t >= b && t < b + .14) ? 1 : 0;
     const s = AS * (+a.olcek || C.olcek || 1), dir = a.yon === 'sol' ? -1 : 1;
     const shadow = `<ellipse cx="0" cy="0" rx="${f((C.sk === 'insan' ? 50 : C.sk === 'kus' ? 30 : 120) * s)}" ry="${f(10 * s)}" fill="#000" opacity="0.18"/>`;
-    mid += `<g transform="translate(${f(A.x)} ${f(pl.zemin - (+a.y || 0))})">${+a.y ? '' : shadow}<g transform="scale(${f(dir * s * 100) / 100} ${f(s * 100) / 100})">${charSVG(C, { poz: A.poz, t: t + (a.id.length * .37), konus: mouth, kirp, ifade: a.ifade })}</g></g>`;
+    mid += `<g transform="translate(${f(A.x)} ${f(pl.zemin - (+a.y || 0) - (A.dy || 0))})">${+a.y || A.dy > 20 ? '' : shadow}<g transform="scale(${f(dir * s * 100) / 100} ${f(s * 100) / 100})">${charSVG(C, { poz: A.poz, t: t + (a.id.length * .37), konus: mouth, kirp, ifade: a.ifade })}</g></g>`;
   }
   o += `<g transform="${W1}">${back}${mid}${front}</g>`;
   for (const L of layers.filter(L => L.d > 1)) o += `<g transform="${view(L.d)}">${L.svg}</g>`;
