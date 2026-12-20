@@ -36,3 +36,13 @@ jobs:
           API_BASE: ${{ inputs.api_base }}
           JOB_TOKEN: ${{ inputs.token }}
         run: node render/render.mjs
+      - name: İptal ya da hata bildir
+        if: cancelled() || failure()
+        env:
+          JOB_ID: ${{ inputs.job_id }}
+          API_BASE: ${{ inputs.api_base }}
+          JOB_TOKEN: ${{ inputs.token }}
+        run: |
+          curl -s -X POST -H 'Content-Type: application/json' -H "x-job-token: $JOB_TOKEN" \
+            --data '{"status":"failed","error":"Video çizimi durduruldu (süre sınırı ya da iptal). Tekrar deneyin."}' \
+            "$API_BASE/api/render/$JOB_ID/status" || true

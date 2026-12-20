@@ -571,11 +571,11 @@ async function mekRender(m, work, onProg, t0) {
       words.push({ w: String(w[0]), s: +w[1], e: +w[2], g, v: vset.has(norm(w[0])) ? 1 : 0 }); inG++;
     });
   });
-  const man = { rig: m.mek.rig || 'motor', w: 1080, h: 1920, dur: m.sec, steps, words, captions: m.captions !== false, badge: m.mek.handle || null };
+  const man = { rig: m.mek.rig || 'motor', w: 720, h: 1280, dur: m.sec, steps, words, captions: m.captions !== false, badge: m.mek.handle || null, q: { shadow: 1024 } };   // 2/3 çözünürlük, sonda büyütülür
   const silent = path.join(work, 'mek-sessiz.mp4'), video = path.join(work, 'kukla.mp4');
   console.log(`3D mekanizma: ${steps.length} adım, ${m.sec.toFixed(1)} sn`);
   await cek(man, { out: silent, onProg: (d, n) => onProg(d, n) });
-  await run(FFMPEG, ['-v', 'error', '-y', '-i', silent, '-i', path.join(work, 'ses.mp3'), '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', video]);
+  await run(FFMPEG, ['-v', 'error', '-y', '-i', silent, '-i', path.join(work, 'ses.mp3'), '-map', '0:v', '-map', '1:a', '-vf', 'scale=1080:1920:flags=lanczos', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', video]);
   const cover = path.join(work, 'kapak.jpg');
   await run(FFMPEG, ['-v', 'error', '-y', '-ss', Math.min(m.sec - 0.5, (steps[2] || steps[1] || steps[0]).t0 + 1.2).toFixed(2), '-i', video, '-frames:v', '1', '-q:v', '3', cover]);
   console.log(`Bitti: ${((Date.now() - t0) / 1000).toFixed(0)} sn`);

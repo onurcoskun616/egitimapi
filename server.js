@@ -654,6 +654,12 @@ on('GET', '/api/projects/:id', async (req, res, { id }) => {
   const p = await db.one('projects', `id=eq.${q(id)}`); if (!p) return send(res, 404, { error: 'Bulunamadı' });
   const content = await latest(id, 'content'); const visuals = await latest(id, 'visuals');
   const job = await db.one('render_jobs', `project_id=eq.${q(id)}&order=created_at.desc&select=id,status,progress,output_path,error,created_at,finished_at`);
+  // GitHub'daki çizim süre sınırında kesildiyse (iptal haber veremez) iş takılı kalmasın: 2 saatten eski, bitmemiş iş → başarısız
+  if (p.status === 'rendering' && job && !['done', 'failed'].includes(job.status) && Date.now() - new Date(job.created_at).getTime() > 125 * 60 * 1000) {
+    const msg = 'Video çizimi GitHub süre sınırını aştı ve durduruldu. "Tekrar dene" ile yeniden başlatın; video çok uzunsa süreyi kısaltın.';
+    await db.update('render_jobs', `id=eq.${q(job.id)}`, { status: 'failed', error: msg, finished_at: now() });
+    await setStatus(id, 'failed', { error: 'render|' + msg }); p.status = 'failed'; p.error = 'render|' + msg; job.status = 'failed'; job.error = msg;
+  }
   // Son seslendirmeden sonra üretilmiş, her biçimin en yeni videosu
   const at = await db.one('audio_tracks', `project_id=eq.${q(id)}&order=created_at.desc&select=created_at`);
   const done = await db.select('render_jobs', `project_id=eq.${q(id)}&status=eq.done&order=created_at.desc&select=format,output_path,created_at`);

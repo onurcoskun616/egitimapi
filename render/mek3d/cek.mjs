@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import os from 'node:os';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
@@ -28,33 +29,60 @@ async function chrome() {
   return pp.launch({ executablePath: exe, headless: true, args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--disable-dev-shm-usage', '--hide-scrollbars'], protocolTimeout: 600000 });
 }
 
-// man: {rig, steps[{t0,t1,...}], words[], w,h, fps, dur}; out: mp4 (sessiz) ya da stills: [t...] → png dizini
-export async function cek(man, { out, stills, dir, log = console.log, fps = 30, onProg = () => {} } = {}) {
-  const srv = await serve(); const port = srv.address().port; const br = await chrome();
+// tek bir tarayıcıda [a, b) karelerini çiz → out (sessiz mp4). Durum sıralı tümlendiği için a'ya kadar çizmeden ilerler.
+async function cekAralik(man, a, b, out, { log, fps, port, onFrame }) {
+  const br = await chrome();
   try {
     const page = await br.newPage(); await page.setViewport({ width: 400, height: 400 });
-    page.on('console', m => log('[sahne] ' + m.text())); page.on('pageerror', e => log('[sahne hata] ' + e.message));
+    page.on('pageerror', e => log('[sahne hata] ' + e.message));
     await page.goto(`http://127.0.0.1:${port}/index.html`); await page.waitForFunction('window.mekReady === true', { timeout: 60000 });
-    const info = await page.evaluate(m => window.mekSetup(m), man); log('parçalar: ' + info.parts.join(', '));
-    const grab = async t => Buffer.from((await page.evaluate((t) => window.mekFrame(t, .88), t)).split(',')[1], 'base64');
-    if (stills) {
-      // sıralı tümleme için baştan yürü (kaba adım), istenen anlarda kaydet
-      const want = stills.slice().sort((a, b) => a - b); let t = 0; const res = [];
-      for (const w of want) { while (t < w - 1 / 15) { await page.evaluate(t => window.mekFrame(t, .1), t); t += 1 / 15; } const b = await grab(w); const f = path.join(dir, `k${String(res.length).padStart(3, '0')}.jpg`); fs.writeFileSync(f, b); res.push(f); t = w; }
-      return res;
-    }
-    const n = Math.ceil(man.dur * fps), ff = process.env.FFMPEG || 'ffmpeg';
-    const p = spawn(ff, ['-v', 'error', '-y', '-f', 'image2pipe', '-framerate', String(fps), '-c:v', 'mjpeg', '-i', '-', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', out], { stdio: ['pipe', 'inherit', 'inherit'] });
+    await page.evaluate(m => window.mekSetup(m), man);
+    if (a > 0) await page.evaluate((a, fps) => { for (let i = 0; i < a; i++) window.mekStep(i / fps); }, a, fps);
+    const ff = process.env.FFMPEG || 'ffmpeg';
+    const p = spawn(ff, ['-v', 'error', '-y', '-f', 'image2pipe', '-framerate', String(fps), '-c:v', 'mjpeg', '-i', '-', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p', '-r', String(fps), out], { stdio: ['pipe', 'inherit', 'inherit'] });
     const done = new Promise((r, j) => p.on('close', c => c ? j(new Error('ffmpeg ' + c)) : r()));
-    const t0 = Date.now();
-    for (let i = 0; i < n; i++) {
-      const b = await grab(i / fps);
-      if (!p.stdin.write(b)) await new Promise(r => p.stdin.once('drain', r));
-      if (i % 15 === 0) onProg(i, n);
-      if (i % (fps * 5) === 0) log(`3D kare ${i}/${n} (${((Date.now() - t0) / 1000).toFixed(0)} sn)`);
+    for (let i = a; i < b; i++) {
+      const buf = Buffer.from((await page.evaluate(t => window.mekFrame(t, .9), i / fps)).split(',')[1], 'base64');
+      if (!p.stdin.write(buf)) await new Promise(r => p.stdin.once('drain', r));
+      onFrame();
     }
-    p.stdin.end(); await done; return out;
-  } finally { await br.close().catch(() => {}); srv.close(); }
+    p.stdin.end(); await done;
+  } finally { await br.close().catch(() => {}); }
+}
+
+// man: {rig, steps[{t0,t1,...}], words[], w,h, dur}; out: mp4 (sessiz) ya da stills: [t...] → jpg dizini
+// Uzun videolar çekirdek sayısı kadar parçaya bölünüp aynı anda çizilir, sonra uç uca eklenir.
+export async function cek(man, { out, stills, dir, log = console.log, fps = 30, onProg = () => {} } = {}) {
+  const srv = await serve(); const port = srv.address().port;
+  try {
+    if (stills) {
+      const br = await chrome();
+      try {
+        const page = await br.newPage(); page.on('pageerror', e => log('[sahne hata] ' + e.message));
+        await page.goto(`http://127.0.0.1:${port}/index.html`); await page.waitForFunction('window.mekReady === true', { timeout: 60000 });
+        await page.evaluate(m => window.mekSetup(m), man);
+        const want = stills.slice().sort((a, b) => a - b); let t = 0; const res = [];
+        for (const w of want) { while (t < w - 1 / 15) { await page.evaluate(t => window.mekStep(t), t); t += 1 / 15; } const b = Buffer.from((await page.evaluate(t => window.mekFrame(t, .88), w)).split(',')[1], 'base64'); const f = path.join(dir, `k${String(res.length).padStart(3, '0')}.jpg`); fs.writeFileSync(f, b); res.push(f); t = w; }
+        return res;
+      } finally { await br.close().catch(() => {}); }
+    }
+    const n = Math.ceil(man.dur * fps);
+    const par = Math.max(1, Math.min(+process.env.MEK3D_PAR || os.cpus().length, 8, Math.ceil(n / 240)));
+    const cuts = Array.from({ length: par + 1 }, (_, k) => Math.round(n * k / par));
+    log(`3D: ${n} kare, ${par} parça aynı anda`);
+    let made = 0; const t0 = Date.now();
+    const tick = () => { made++; if (made % 15 === 0) onProg(made, n); if (made % (fps * 10) === 0) log(`3D kare ${made}/${n} (${((Date.now() - t0) / 1000).toFixed(0)} sn)`); };
+    const parts = cuts.slice(0, -1).map((a, k) => out.replace(/\.mp4$/, '') + `-p${k}.mp4`);
+    await Promise.all(parts.map((f, k) => cekAralik(man, cuts[k], cuts[k + 1], f, { log, fps, port, onFrame: tick })));
+    if (parts.length === 1) fs.renameSync(parts[0], out);
+    else {
+      const lst = out.replace(/\.mp4$/, '') + '-liste.txt'; fs.writeFileSync(lst, parts.map(f => `file '${path.resolve(f)}'`).join('\n'));
+      await new Promise((r, j) => spawn(process.env.FFMPEG || 'ffmpeg', ['-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', lst, '-c', 'copy', out], { stdio: 'inherit' }).on('close', c => c ? j(new Error('birleştirme ' + c)) : r()));
+      parts.forEach(f => fs.rmSync(f, { force: true })); fs.rmSync(lst, { force: true });
+    }
+    log(`3D bitti: ${((Date.now() - t0) / 1000).toFixed(0)} sn`);
+    return out;
+  } finally { srv.close(); }
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

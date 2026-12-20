@@ -137,7 +137,8 @@ async function mekVideo(bundle, audioIn, out) {
     t += dur;
   });
   const dur = Math.max(t, +bundle.audioDuration || 0) + 0.3;
-  const man = { rig: bundle.rig || 'motor', w: SIZE[0], h: SIZE[1], dur, steps, words, captions: true, badge: null };
+  // 3B sahne 2/3 çözünürlükte çizilir (yazılımsal WebGL yavaş), sonda hedef boyuta büyütülür
+  const man = { rig: bundle.rig || 'motor', w: Math.round(SIZE[0] * 2 / 3 / 2) * 2, h: Math.round(SIZE[1] * 2 / 3 / 2) * 2, dur, steps, words, captions: true, badge: null, q: { shadow: 1024 } };
   const silent = path.join(here, 'mek-sessiz.mp4');
   console.log(`3B mekanizma: ${steps.length} adım, ${dur.toFixed(1)} sn, ${SIZE.join('×')}`);
   let lastPct = -1;
@@ -145,7 +146,7 @@ async function mekVideo(bundle, audioIn, out) {
   const vKbps = videoKbps(dur);
   const args = ['-y', '-loglevel', 'error', '-i', silent];
   if (bundle.audioUrl) args.push('-i', audioIn, '-map', '0:v', '-map', '1:a', '-c:a', 'aac', '-b:a', '128k', '-af', 'apad');
-  args.push('-c:v', 'libx264', '-preset', 'medium', '-crf', '24', '-maxrate', vKbps + 'k', '-bufsize', vKbps * 2 + 'k', '-pix_fmt', 'yuv420p', '-t', dur.toFixed(3), '-movflags', '+faststart', out);
+  args.push('-vf', `scale=${SIZE[0]}:${SIZE[1]}:flags=lanczos`, '-c:v', 'libx264', '-preset', 'medium', '-crf', '24', '-maxrate', vKbps + 'k', '-bufsize', vKbps * 2 + 'k', '-pix_fmt', 'yuv420p', '-t', dur.toFixed(3), '-movflags', '+faststart', out);
   await new Promise((ok, no) => spawn('ffmpeg', args, { stdio: 'inherit' }).on('close', c => c === 0 ? ok() : no(new Error('3B birleştirme ffmpeg ' + c))));
   return Math.ceil(dur * FPS);
 }

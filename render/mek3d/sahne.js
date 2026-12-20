@@ -29,12 +29,12 @@ function materials() {
   };
 }
 
-function setupRenderer(w, h) {
+function setupRenderer(w, h, q = {}) {
   W = w; H = h;
   gl = document.createElement('canvas'); gl.width = W; gl.height = H;
-  renderer = new THREE.WebGLRenderer({ canvas: gl, antialias: true, preserveDrawingBuffer: true });
+  renderer = new THREE.WebGLRenderer({ canvas: gl, antialias: q.aa !== false, preserveDrawingBuffer: true });
   renderer.setPixelRatio(1); renderer.setSize(W, H, false);
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = q.soft === false ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.0;
   renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.localClippingEnabled = true;
   scene = new THREE.Scene();
@@ -42,7 +42,7 @@ function setupRenderer(w, h) {
   const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(new RoomEnvironment(), .04).texture;
   scene.add(new THREE.HemisphereLight('#ffffff', '#9aa0a8', .55));
   const sun = new THREE.DirectionalLight('#ffffff', 2.6); sun.position.set(-18, 42, 26); sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048); Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, near: 1, far: 140 });
+  sun.shadow.mapSize.set(q.shadow || 2048, q.shadow || 2048); Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, near: 1, far: 140 });
   sun.shadow.bias = -0.0004; sun.shadow.normalBias = .03; scene.add(sun); scene.add(sun.target);
   const fill = new THREE.DirectionalLight('#dfe8ff', .55); fill.position.set(30, 12, -10); scene.add(fill);
   // fayans zemin
@@ -207,7 +207,7 @@ function update(t) {
 }
 
 window.mekSetup = async function (m) {
-  man = m; setupRenderer(m.w || 1080, m.h || 1920);
+  man = m; setupRenderer(m.w || 1080, m.h || 1920, m.q || {});
   ov = document.createElement('canvas'); ov.width = W; ov.height = H; ox = ov.getContext('2d');
   await loadFonts();
   const R = RIGS[m.rig] || RIGS.motor;
@@ -228,4 +228,5 @@ window.mekFrame = function (t, q = .9) {
   if (rig.overlay) rig.overlay({ ox, W, H, t, st, cyc, strokeText, TRU });
   return ov.toDataURL('image/jpeg', q);
 };
+window.mekStep = function (t) { update(t); return true; };   // çizmeden ilerlet (parçalı çizimde başa sarma)
 window.mekReady = true;
