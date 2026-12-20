@@ -179,7 +179,8 @@
       pollTimer = setTimeout(() => route(), 6000);
     } else if (p.status === 'content_review') body = contentReview(d);
     else if (p.status === 'visuals_review') body = visualsReview(d);
-    else if (p.status === 'delivered') body = delivered(d);
+    else if (p.status === 'delivered') body = delivered(d) + (p.visual_style === 'mek3d' ? styleSwap(p, '3D görseller konuya uymadı mı?') : '');
+    else if (p.status === 'failed' && /3D Mekanizma'daki düzeneklere/.test(p.error || '')) body = `<div class="card err"><strong>Bu konu 3D Mekanizma'ya uymuyor.</strong><p>${esc((p.error || '').split('|').slice(1).join('|'))}</p></div>${styleSwap(p)}<div class="btns"><button class="danger" data-act="cancel">Projeyi iptal et</button></div>`;
     else if (p.status === 'failed') { const [stage, ...m] = (p.error || '').split('|'); const SN = { content: 'İçerik hazırlama', visuals: 'Görsel hazırlama', voice: 'Seslendirme', render: 'Video üretimi' }; body = `<div class="card err"><strong>${esc(SN[stage] || 'Bir adım')} tamamlanamadı.</strong>\nTekrar deneyebilirsiniz; sorun sürerse yöneticinize bildirin.<details style="margin-top:8px"><summary>Teknik ayrıntı</summary>${esc(m.join('|'))}</details></div><div class="btns"><button class="primary" data-act="retry">Tekrar dene</button><button class="danger" data-act="cancel">Projeyi iptal et</button></div>`; }
     else if (p.status === 'archived') body = `<div class="card">Bu proje iptal edildi.</div>`;
     app.innerHTML = head + body + (p.status !== 'archived' && !/_generating$|^voicing$|^rendering$|^queued$/.test(p.status) ? '<div id="logoproj"></div>' : '');
@@ -512,6 +513,10 @@
     });
   }
   const ASPECT = { dikey: '9/16', yatay: '16/9', kare: '1/1', dikey45: '4/5' };
+  // görsel stili değiştir → içerik bu stille baştan yazılır
+  function styleSwap(p, title) {
+    return `<div class="card" style="margin-top:12px"><strong>${title || 'Başka bir görsel stille yeniden üret'}</strong><p class="note">İçerik seçtiğiniz stille baştan yazılır; sonra her zamanki gibi onaylarsınız.</p><label for="nsty">Görsel stil</label><select id="nsty">${STY_OPTS.filter(o => o[0] !== p.visual_style).map(o => `<option value="${o[0]}" ${o[0] === 'sinema' ? 'selected' : ''}>${esc(o[1])} — ${esc(o[2])}</option>`).join('')}</select><div class="btns"><button class="primary" data-act="style-swap">Bu stille baştan yaz</button></div></div>`;
+  }
   function delivered(d) {
     const vids = d.videos || [], F = d.formats || {};
     const others = Object.keys(F).filter(k => !vids.some(v => v.format === k));
@@ -573,7 +578,7 @@
       if (act === 'cancel' && !btn.dataset.sure) { btn.dataset.sure = 1; btn.textContent = 'Emin misin? Tekrar bas'; return; }
       busy(btn, true); app.querySelectorAll('[data-act]').forEach(b => b.disabled = true);
       const vr = () => ({ speech_rate: (document.getElementById('sr') || {}).value, ...(document.getElementById('vsel') ? { voice_id: document.getElementById('vsel').value } : {}) });
-      const map = { 'content-approve': ['content/approve', vr()], 'content-revise': ['content/revise', { feedback: fb && fb.value }], 'visuals-approve': ['visuals/approve', vr()], 'visuals-revise': ['visuals/revise', (() => { const k = (document.getElementById('sk') || {}).value || null, er = window.EVEngine && window.EVEngine.errors || {}; let f = fb && fb.value; if (k && er[k]) f += ` (Tarayıcıdaki çizim hatası: ${er[k]})`; return { feedback: f, k }; })()], cancel: ['cancel'], retry: ['retry'], 'render-restart': ['render/restart'], reopen: ['reopen'], revoice: ['visuals/approve', vr()], 'render-format': ['render', { format: (document.getElementById('nf2') || {}).value }] }[act];
+      const map = { 'content-approve': ['content/approve', vr()], 'content-revise': ['content/revise', { feedback: fb && fb.value }], 'visuals-approve': ['visuals/approve', vr()], 'visuals-revise': ['visuals/revise', (() => { const k = (document.getElementById('sk') || {}).value || null, er = window.EVEngine && window.EVEngine.errors || {}; let f = fb && fb.value; if (k && er[k]) f += ` (Tarayıcıdaki çizim hatası: ${er[k]})`; return { feedback: f, k }; })()], cancel: ['cancel'], retry: ['retry'], 'render-restart': ['render/restart'], 'style-swap': ['style', { visual_style: (document.getElementById('nsty') || {}).value }], reopen: ['reopen'], revoice: ['visuals/approve', vr()], 'render-format': ['render', { format: (document.getElementById('nf2') || {}).value }] }[act];
       try { await api(`/api/projects/${id}/${map[0]}`, { method: 'POST', body: map[1] || {} }); route(); } catch (e) { alertBox(e.message); busy(btn, false); app.querySelectorAll('[data-act]').forEach(b => b.disabled = false); }
     });
   }

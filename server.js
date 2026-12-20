@@ -897,6 +897,15 @@ on('POST', '/api/projects/:id/publish/generate', async (req, res, { id }) => {
 on('GET', '/api/formats', async (req, res) => send(res, 200, FORMATS));
 on('POST', '/api/projects/:id/cancel', async (req, res, { id }) => { await setStatus(id, 'archived'); send(res, 200, { ok: true }); });
 on('POST', '/api/projects/:id/reopen', async (req, res, { id }) => { if (!await guard(res, id, ['delivered'], false)) return; const pr = await db.one('projects', `id=eq.${q(id)}&select=visual_style`); await setStatus(id, pr && pr.visual_style === 'mek3d' ? 'content_review' : 'visuals_review'); send(res, 200, { ok: true }); });
+// görsel stili değiştirip içeriği baştan yazdır (ör. konu 3B düzeneklere uymadıysa)
+on('POST', '/api/projects/:id/style', async (req, res, { id }) => {
+  const b = await readBody(req, 2000).catch(() => ({}));
+  const ok = ['sade', 'sinema', 'deney', 'tarih', 'nasil', 'hikaye', 'pastel', 'fikra', 'mek3d'];
+  if (!ok.includes(b.visual_style)) return send(res, 400, { error: 'Geçersiz stil' });
+  if (!await guard(res, id, ['failed', 'content_review', 'delivered'])) return;
+  await db.update('projects', `id=eq.${q(id)}`, { visual_style: b.visual_style });
+  background(id, 'content', []); send(res, 202, { ok: true });
+});
 // takılan çizimi yeniden başlat (eski GitHub işi sürse bile sonuçları kabul edilmez)
 on('POST', '/api/projects/:id/render/restart', async (req, res, { id }) => {
   if (!await guard(res, id, ['rendering'], false)) return;
