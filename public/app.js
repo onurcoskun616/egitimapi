@@ -179,7 +179,7 @@
       pollTimer = setTimeout(() => route(), 6000);
     } else if (p.status === 'content_review') body = contentReview(d);
     else if (p.status === 'visuals_review') body = visualsReview(d);
-    else if (p.status === 'delivered') body = delivered(d) + (p.visual_style === 'mek3d' ? styleSwap(p, '3D görseller konuya uymadı mı?') : '');
+    else if (p.status === 'delivered') body = delivered(d) + (p.visual_style === 'mek3d' ? styleSwap(p, '3D görseller konuya uymadı mı? Yeniden yazdırın (3D Mekanizma artık konuya özel düzenek tasarlar)') : '');
     else if (p.status === 'failed' && /3D Mekanizma'daki düzeneklere/.test(p.error || '')) body = `<div class="card err"><strong>Bu konu 3D Mekanizma'ya uymuyor.</strong><p>${esc((p.error || '').split('|').slice(1).join('|'))}</p></div>${styleSwap(p)}<div class="btns"><button class="danger" data-act="cancel">Projeyi iptal et</button></div>`;
     else if (p.status === 'failed') { const [stage, ...m] = (p.error || '').split('|'); const SN = { content: 'İçerik hazırlama', visuals: 'Görsel hazırlama', voice: 'Seslendirme', render: 'Video üretimi' }; body = `<div class="card err"><strong>${esc(SN[stage] || 'Bir adım')} tamamlanamadı.</strong>\nTekrar deneyebilirsiniz; sorun sürerse yöneticinize bildirin.<details style="margin-top:8px"><summary>Teknik ayrıntı</summary>${esc(m.join('|'))}</details></div><div class="btns"><button class="primary" data-act="retry">Tekrar dene</button><button class="danger" data-act="cancel">Projeyi iptal et</button></div>`; }
     else if (p.status === 'archived') body = `<div class="card">Bu proje iptal edildi.</div>`;
@@ -516,7 +516,7 @@
   const ASPECT = { dikey: '9/16', yatay: '16/9', kare: '1/1', dikey45: '4/5' };
   // görsel stili değiştir → içerik bu stille baştan yazılır
   function styleSwap(p, title) {
-    return `<div class="card" style="margin-top:12px"><strong>${title || 'Başka bir görsel stille yeniden üret'}</strong><p class="note">İçerik seçtiğiniz stille baştan yazılır; sonra her zamanki gibi onaylarsınız.</p><label for="nsty">Görsel stil</label><select id="nsty">${STY_OPTS.filter(o => o[0] !== p.visual_style).map(o => `<option value="${o[0]}" ${o[0] === 'sinema' ? 'selected' : ''}>${esc(o[1])} — ${esc(o[2])}</option>`).join('')}</select><div class="btns"><button class="primary" data-act="style-swap">Bu stille baştan yaz</button></div></div>`;
+    return `<div class="card" style="margin-top:12px"><strong>${title || 'Başka bir görsel stille yeniden üret'}</strong><p class="note">İçerik seçtiğiniz stille baştan yazılır; sonra her zamanki gibi onaylarsınız.</p><label for="nsty">Görsel stil</label><select id="nsty">${STY_OPTS.filter(o => o[0] !== p.visual_style || o[0] === 'mek3d').map(o => `<option value="${o[0]}" ${o[0] === (p.visual_style === 'mek3d' ? 'mek3d' : 'sinema') ? 'selected' : ''}>${esc(o[1])} — ${esc(o[2])}</option>`).join('')}</select><div class="btns"><button class="primary" data-act="style-swap">Bu stille baştan yaz</button></div></div>`;
   }
   function delivered(d) {
     const vids = d.videos || [], F = d.formats || {};
