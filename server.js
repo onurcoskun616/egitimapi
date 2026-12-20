@@ -166,6 +166,17 @@ async function runVisuals(id, onlyK, feedback, fixes) {
     await db.insert('versions', { project_id: id, stage: 'visuals', version: await nextVersion(id, 'visuals'), data: { topic, rig: content.data.rig, duzenek: content.data.duzenek || null, scenes: content.data.scenes.map(s => ({ ...s })) }, feedback: null, approved_at: now() });
     return runVoiceAndRender(id);
   }
+  if (pst && pst.visual_style === 'masal') {   // kıssa/çizgi film: Claude karakter, mekân ve sahne tasarımını çizip bakarak yapar (GitHub Actions)
+    const MSP = require('./lib/masal-prompts');
+    const sc = { title: content.data.title, karakterler: content.data.karakterler || [], mekanlar: content.data.mekanlar || [], scenes: content.data.scenes.map(s => ({ say: s.cap.join(' '), mekan: s.mekan, kimler: s.kimler || [], ne: s.title, konusan: s.konusan || '' })) };
+    const onceki = feedback && prevV && prevV.data.masal ? prevV.data.masal : null;
+    const [r] = await ctxFor(id, 'visuals').viaActions([{ system: MSP.tasarimSystem(), user: MSP.tasarimUser(sc, feedback), masal: MSP.tasarimGirdi(sc, feedback, onceki, [], (pst.format === 'yatay') ? 'yatay' : 'dikey'), max_turns: 120, timeout_min: 85 }], process.env.CLAUDE_MODEL || undefined, { timeoutMin: 95 });
+    if (!r || r.error) throw new Error('Çizim tasarımı: ' + ((r && r.error) || 'yanıt yok'));
+    if (r.usage) await logClaude(id, [r.usage], 'masal tasarım').catch(() => {});
+    const masal = MSP.tasarimNormalize(claude.extractJson(r.text), sc);
+    await db.insert('versions', { project_id: id, stage: 'visuals', version: await nextVersion(id, 'visuals'), data: { topic, title: content.data.title || null, masal, music: content.data.music || null, scenes: content.data.scenes.map(s => ({ ...s })) }, feedback: feedback || null });
+    return setStatus(id, 'visuals_review');
+  }
   if (pst && pst.visual_style === 'sinema') return runCineVisuals(id, content, prevV, onlyK, feedback, pst.format || 'dikey');
   const sopts = { style: (pst && pst.visual_style) || 'teknik', anchor: content.data.anchor || null, cast: content.data.cast || null, bible: content.data.bible || null, methods: content.data.methods || null, presenter: ((pst && pst.style_opts) || {}).presenter || null };
   const desc = s => s ? `${s.title} — ${(s.visual && s.visual.subject) || ''} ${(s.visual && s.visual.animation) || ''}`.slice(0, 400) : null;
@@ -271,7 +282,14 @@ async function runVoiceAndRender(id) {
   const audioPath = `audio/${id}/${Date.now()}.mp3`;
   const audioKey = await storage.upload(audioPath, audio, 'audio/mpeg');
   const tm = eleven.timings(vis.data.scenes, marks, alignment, pace);
-  await db.insert('audio_tracks', { project_id: id, path: audioKey, alignment: { timings: tm.timings, cuts: tm.cuts, visuals_version: vis.version }, duration_s: +tm.end.toFixed(3) });
+  let music_path = null;
+  if (p.visual_style === 'masal' && (p.style_opts || {}).music !== false && process.env.ELEVENLABS_API_KEY) {   // kıssa: fon müziği (ElevenLabs Music)
+    try {
+      const r = await fetch('https://api.elevenlabs.io/v1/music?output_format=mp3_44100_128', { method: 'POST', headers: { 'xi-api-key': process.env.ELEVENLABS_API_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ prompt: vis.data.music || 'gentle emotional storytelling piano and soft strings, instrumental', music_length_ms: Math.max(10000, Math.min(300000, Math.round((tm.end + 5) * 1000))), force_instrumental: true }) });
+      if (!r.ok) throw new Error('HTTP ' + r.status); music_path = await storage.upload(`audio/${id}/muzik-${Date.now()}.mp3`, Buffer.from(await r.arrayBuffer()), 'audio/mpeg');
+    } catch (e) { console.error('Kıssa müziği üretilemedi:', e.message); }
+  }
+  await db.insert('audio_tracks', { project_id: id, path: audioKey, alignment: { timings: tm.timings, cuts: tm.cuts, visuals_version: vis.version, ...(music_path ? { music_path } : {}) }, duration_s: +tm.end.toFixed(3) });
   await startRender(id);
 }
 
@@ -344,7 +362,7 @@ async function bundleFor(id, withAudio, format, versionId) {
   const vis = versionId ? await db.one('versions', `id=eq.${q(versionId)}`) : await latest(id, 'visuals');
   if (!vis) return null;
   const cine = p.visual_style === 'sinema';
-  const scenes = await Promise.all(vis.data.scenes.map(async s => p.visual_style === 'mek3d' ? (({ visual, ...r }) => r)(s) : cine
+  const scenes = await Promise.all(vis.data.scenes.map(async s => p.visual_style === 'mek3d' || p.visual_style === 'masal' ? (({ visual, ...r }) => r)(s) : cine
     ? { k: s.k, ch: s.ch, title: s.title, cap: s.cap, role: s.role, hook: s.hook, hl: s.hl, card: s.card, count: s.count, answer: s.answer, cta: s.cta, cam: s.cam, fx: s.fx, img2_at: s.img2_at,
         img: s.img_path ? await thumbUrl(s.img_path) : null, img2: s.img2_path ? await thumbUrl(s.img2_path) : null }
     : p.visual_style === 'hikaye' ? { k: s.k, ch: s.ch, title: s.title, cap: s.cap, em: s.em, bg: s.bg, code: s.code }
@@ -358,6 +376,7 @@ async function bundleFor(id, withAudio, format, versionId) {
   const lg = (await projectLogo(p)).effective; if (lg && lg.path) b.logo = { url: await thumbUrl(lg.path), pos: lg.pos || 'tr', size: lg.size || .14, opacity: lg.opacity != null ? lg.opacity : .9 };
   if (cine) b.hud = vis.data.hud || null;
   if (p.visual_style === 'mek3d') { b.rig = vis.data.rig || 'motor'; if (vis.data.duzenek) b.duzenek = vis.data.duzenek; }
+  if (p.visual_style === 'masal') { const so = p.style_opts || {}; b.masal = vis.data.masal; b.title = vis.data.title || p.title; b.handle = so.handle || ''; b.series = so.series || ''; }
   if (p.visual_style === 'hikaye') { const so = p.style_opts || {}; const ep = +so.episode || 1; b.series = so.series || p.title; b.episodeLabel = `Bölüm ${ep}`; b.nextLabel = `Bölüm ${ep + 1}`; b.next = vis.data.next || null; }
   if (p.visual_style === 'fikra') { const so = p.style_opts || {}; b.title = vis.data.title || p.title; b.hook = so.hook === false ? null : (vis.data.hook || null); b.moral = so.moral === false ? null : (vis.data.moral || null); b.cast = vis.data.cast || []; }
   if (p.visual_style === 'pastel') { const so = p.style_opts || {}; b.title = vis.data.title || p.title; b.badge = so.label === '' ? '' : `${so.label || 'Gün'} ${+so.episode || 1}`; b.ask = vis.data.ask || null; b.presenter = so.presenter === 'f' ? 'f' : 'm'; }
@@ -366,7 +385,7 @@ async function bundleFor(id, withAudio, format, versionId) {
   if (p.visual_style === 'deney') { const so = p.style_opts || {}; b.series = so.series === '' ? null : (so.series || 'Ya Olsaydı'); b.next = so.next || vis.data.next || null; b.note = vis.data.note || null; b.ask = vis.data.ask || null; }
   if (withAudio) {
     const a = await db.one('audio_tracks', `project_id=eq.${q(id)}&order=created_at.desc`);
-    if (a) { (a.alignment.timings || []).forEach((t, i) => scenes[i] && Object.assign(scenes[i], t)); b.audioUrl = await storage.signedUrl(a.path, 4 * 3600); b.audioDuration = a.duration_s; if (a.alignment.cuts && a.alignment.cuts.length) b.audioCuts = a.alignment.cuts; }
+    if (a) { (a.alignment.timings || []).forEach((t, i) => scenes[i] && Object.assign(scenes[i], t)); b.audioUrl = await storage.signedUrl(a.path, 4 * 3600); if (a.alignment.music_path) b.musicUrl = await storage.signedUrl(a.alignment.music_path, 4 * 3600); b.audioDuration = a.duration_s; if (a.alignment.cuts && a.alignment.cuts.length) b.audioCuts = a.alignment.cuts; }
   }
   return b;
 }
@@ -647,7 +666,7 @@ on('POST', '/api/projects', async (req, res) => {
     if (st.mode === 'continue' && st.series_id) { const ser = await db.one('story_series', `id=eq.${q(st.series_id)}${isAdmin(req.user) ? '' : `&owner_id=eq.${q(req.user.id)}`}`); if (!ser) return send(res, 400, { error: 'Seri bulunamadı' }); story = { series_id: ser.id, series: ser.title, episode: (ser.episodes || 0) + 1 }; }
     else { const t = String(st.title || b.title).trim().slice(0, 60); const ser = await db.insert('story_series', { owner_id: req.user.id, title: t }); story = { series_id: ser.id, series: t, episode: 1 }; }
   }
-  const p = await db.insert('projects', { owner_id: req.user.id, title: String(b.title).slice(0, 120), brief: String(b.brief).slice(0, 4000), audience: b.audience || null, target_seconds: Math.min(300, Math.max(30, +b.target_seconds || 90)), voice_id: /^[A-Za-z0-9]{8,40}$/.test(String(b.voice_id || '')) ? b.voice_id : null, tone, format: FORMATS[b.format] ? b.format : 'dikey', speech_rate: SPEEDS[b.speech_rate] ? b.speech_rate : 'normal', visual_style: ['sade', 'sinema', 'deney', 'tarih', 'nasil', 'hikaye', 'pastel', 'fikra', 'mek3d'].includes(b.visual_style) ? b.visual_style : 'teknik', style_opts: story ? story : b.visual_style === 'fikra' ? { moral: b.fikra_moral !== false } : b.visual_style === 'pastel' ? { label: String(b.pastel_label == null ? 'Gün' : b.pastel_label).trim().slice(0, 12), episode: Math.max(1, Math.min(999, Math.round(+b.pastel_episode || 1))), series: String(b.pastel_series || '').trim().slice(0, 40) || null, presenter: b.pastel_presenter === 'f' ? 'f' : 'm' } : b.visual_style === 'nasil' ? { handle: (s => s ? (s.startsWith('@') ? s : '@' + s) : null)(String(b.handle || '').trim().replace(/\s+/g, '').slice(0, 30)), cta: b.cta == null ? 'Arkadaşına gönder' : String(b.cta).trim().slice(0, 30) } : b.visual_style === 'deney' ? { series: String(b.series == null ? 'Ya Olsaydı' : b.series).trim().slice(0, 30), next: String(b.next_topic || '').trim().slice(0, 80) || null } : b.visual_style === 'tarih' ? { series: String(b.series_t || '').trim().slice(0, 30) || null, episode: String(b.episode || '').trim().slice(0, 20) || null, next: String(b.next_topic_t || '').trim().slice(0, 80) || null } : null, cine_mode: b.visual_style === 'sinema' ? (['soru', 'algi', 'anlatim'].includes(b.cine_mode) ? b.cine_mode : 'anlatim') : null, status: 'content_generating' });
+  const p = await db.insert('projects', { owner_id: req.user.id, title: String(b.title).slice(0, 120), brief: String(b.brief).slice(0, 4000), audience: b.audience || null, target_seconds: Math.min(300, Math.max(30, +b.target_seconds || 90)), voice_id: /^[A-Za-z0-9]{8,40}$/.test(String(b.voice_id || '')) ? b.voice_id : null, tone, format: FORMATS[b.format] ? b.format : 'dikey', speech_rate: SPEEDS[b.speech_rate] ? b.speech_rate : 'normal', visual_style: ['sade', 'sinema', 'deney', 'tarih', 'nasil', 'hikaye', 'pastel', 'fikra', 'mek3d', 'masal'].includes(b.visual_style) ? b.visual_style : 'teknik', style_opts: story ? story : b.visual_style === 'masal' ? { handle: (s => s ? (s.startsWith('@') ? s : '@' + s) : null)(String(b.handle || '').trim().replace(/\s+/g, '').slice(0, 30)), series: String(b.series_m || '').trim().slice(0, 40) || null, music: b.masal_music !== false, metin: String(b.masal_metin || '').trim().slice(0, 6000) || null } : b.visual_style === 'fikra' ? { moral: b.fikra_moral !== false } : b.visual_style === 'pastel' ? { label: String(b.pastel_label == null ? 'Gün' : b.pastel_label).trim().slice(0, 12), episode: Math.max(1, Math.min(999, Math.round(+b.pastel_episode || 1))), series: String(b.pastel_series || '').trim().slice(0, 40) || null, presenter: b.pastel_presenter === 'f' ? 'f' : 'm' } : b.visual_style === 'nasil' ? { handle: (s => s ? (s.startsWith('@') ? s : '@' + s) : null)(String(b.handle || '').trim().replace(/\s+/g, '').slice(0, 30)), cta: b.cta == null ? 'Arkadaşına gönder' : String(b.cta).trim().slice(0, 30) } : b.visual_style === 'deney' ? { series: String(b.series == null ? 'Ya Olsaydı' : b.series).trim().slice(0, 30), next: String(b.next_topic || '').trim().slice(0, 80) || null } : b.visual_style === 'tarih' ? { series: String(b.series_t || '').trim().slice(0, 30) || null, episode: String(b.episode || '').trim().slice(0, 20) || null, next: String(b.next_topic_t || '').trim().slice(0, 80) || null } : null, cine_mode: b.visual_style === 'sinema' ? (['soru', 'algi', 'anlatim'].includes(b.cine_mode) ? b.cine_mode : 'anlatim') : null, status: 'content_generating' });
   await saveSources(p.id, b.sources);
   if (b.logo && ['custom', 'none'].includes(b.logo.mode)) { try { const lg = { mode: b.logo.mode, ...(b.logo.mode === 'custom' ? logoOpts(b.logo) : {}), path: null }; if (lg.mode === 'custom') lg.path = b.logo.data ? await saveLogoImage(b.logo.data, 'p/' + p.id) : null; if (lg.mode === 'none' || lg.path) await db.update('projects', `id=eq.${q(p.id)}`, { logo: lg }); } catch (e) { console.error('logo', e.message); } }
   background(p.id, 'content', []);
@@ -673,7 +692,7 @@ on('GET', '/api/projects/:id', async (req, res, { id }) => {
   const sources = await db.select('project_sources', `project_id=eq.${q(id)}&select=name,chars,created_at&order=created_at.asc`);
   let gen = null;
   if (/_generating$/.test(p.status)) { const g = await db.one('gen_tasks', `project_id=eq.${q(id)}&consumed=is.false&kind=neq.audit&order=created_at.desc&select=status,progress,created_at`); if (g) gen = g; }
-  send(res, 200, { project: p, gen, content, visuals: visuals && { version: visuals.version, feedback: visuals.feedback, scenes: visuals.data.scenes.map(s => ({ k: s.k, title: s.title })) }, job, videoUrl, videos, mainFormat: main ? main.format : (p.format || 'dikey'), formats: FORMATS, sources, quizStatus: p.quiz_status || null });
+  send(res, 200, { project: p, gen, content, visuals: visuals && { version: visuals.version, feedback: visuals.feedback, scenes: visuals.data.scenes.map(s => ({ k: s.k, title: s.title, ...(p.visual_style === 'masal' ? { cap: s.cap } : {}) })), ...(p.visual_style === 'masal' ? { masal: visuals.data.masal } : {}) }, job, videoUrl, videos, mainFormat: main ? main.format : (p.format || 'dikey'), formats: FORMATS, sources, quizStatus: p.quiz_status || null });
 });
 on('POST', '/api/projects/:id/sources', async (req, res, { id }) => {
   const b = await readBody(req, 12e6); const saved = await saveSources(id, b.sources);
@@ -900,7 +919,7 @@ on('POST', '/api/projects/:id/reopen', async (req, res, { id }) => { if (!await 
 // görsel stili değiştirip içeriği baştan yazdır (ör. konu 3B düzeneklere uymadıysa)
 on('POST', '/api/projects/:id/style', async (req, res, { id }) => {
   const b = await readBody(req, 2000).catch(() => ({}));
-  const ok = ['sade', 'sinema', 'deney', 'tarih', 'nasil', 'hikaye', 'pastel', 'fikra', 'mek3d'];
+  const ok = ['sade', 'sinema', 'deney', 'tarih', 'nasil', 'hikaye', 'pastel', 'fikra', 'mek3d', 'masal'];
   if (!ok.includes(b.visual_style)) return send(res, 400, { error: 'Geçersiz stil' });
   if (!await guard(res, id, ['failed', 'content_review', 'delivered'])) return;
   await db.update('projects', `id=eq.${q(id)}`, { visual_style: b.visual_style });

@@ -22,7 +22,9 @@ for (const c of K) {
   made.push(png(sheetSVG(prepChar(c)), `karakter-${c.id}`, 1080));
 }
 const sec = Math.max(10, S.length * 4);
-const m = { sec, ow: 1080, oh: 1920, masal: { ...D, sahneler: S.map((s, i) => ({ ...s, t0: i * 4 })), kelimeler: [] } };
+let YATAY = false; try { YATAY = JSON.parse(fs.readFileSync('girdi.json', 'utf8')).format === 'yatay'; } catch { }
+const OW = YATAY ? 1920 : 1080, OH = YATAY ? 1080 : 1920;
+const m = { sec, ow: OW, oh: OH, masal: { ...D, sahneler: S.map((s, i) => ({ ...s, t0: i * 4 })), kelimeler: [] } };
 const P = masalPrepare(m);
 for (const p of M) {   // mekânın tamamı (kamera dışı dahil) küçük önizleme
   const pl = P.places[p.id]; const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${pl.genislik}" height="1920" viewBox="0 0 ${pl.genislik} 1920">${pl.katmanlar.map(L => L.svg).join('')}<line x1="0" y1="${pl.zemin}" x2="${pl.genislik}" y2="${pl.zemin}" stroke="#ff00ff" stroke-width="6" stroke-dasharray="30 20"/><text x="20" y="${pl.zemin - 14}" font-size="40" fill="#ff00ff" font-family="sans-serif">zemin y=${pl.zemin}</text></svg>`;
@@ -35,9 +37,9 @@ S.forEach((s, i) => {
   for (const a of s.aktorler || []) { if (!ids.has(a.id)) warn.push(`sahne ${i + 1}: karakter "${a.id}" tanımlı değil`); const C = K.find(c => c.id === a.id); if (C && a.poz && !(POSE_NAMES[C.iskelet] || []).includes(a.poz)) warn.push(`sahne ${i + 1}: ${a.id} için "${a.poz}" pozu yok (${(POSE_NAMES[C.iskelet] || []).join(', ')}) — en yakını kullanılır`); }
   for (const n of s.nesneler || []) if (!nids.has(n.id)) warn.push(`sahne ${i + 1}: nesne "${n.id}" tanımlı değil`);
   const xs = (s.aktorler || []).map(a => +a.x).sort((a, b) => a - b); for (let k = 1; k < xs.length; k++) if (xs[k] - xs[k - 1] < 180 && !(s.aktorler || []).some(a => a.y)) warn.push(`sahne ${i + 1}: iki karakter çok yakın (x ${xs[k - 1]} ve ${xs[k]}), üst üste binebilir`);
-  if (xs.length && (s.kamera || {}).tip !== 'yakin' && (s.kamera || {}).tip !== 'cok_yakin' && xs[xs.length - 1] - xs[0] > 820) warn.push(`sahne ${i + 1}: karakterler arası ${xs[xs.length - 1] - xs[0]} px; dikey karede (1080 genişlik) ikisi birden sığmayabilir`);
+  if (xs.length && (s.kamera || {}).tip !== 'yakin' && (s.kamera || {}).tip !== 'cok_yakin' && xs[xs.length - 1] - xs[0] > (YATAY ? 1500 : 820)) warn.push(`sahne ${i + 1}: karakterler arası ${xs[xs.length - 1] - xs[0]} px; karede ikisi birden sığmayabilir`);
   // taslak kare: sahnenin %45'i (hareket yarı yolda) ve sonu
-  const sc = P.scenes[i]; for (const [u, tag] of [[1.6, 'a'], [3.6, 'b']]) made.push(png(`<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1920" viewBox="0 0 1080 1920"><rect width="1080" height="1920" fill="#20160f"/>${masalScene(m, P, sc, sc.t0 + u)}<text x="30" y="70" font-size="48" font-family="sans-serif" fill="#ff00ff" stroke="#000" stroke-width="2">sahne ${i + 1}${tag === 'b' ? ' (son)' : ''}</text></svg>`, `sahne-${String(i + 1).padStart(2, '0')}${tag}`, 540));
+  const sc = P.scenes[i]; for (const [u, tag] of [[1.6, 'a'], [3.6, 'b']]) made.push(png(`<svg xmlns="http://www.w3.org/2000/svg" width="${OW}" height="${OH}" viewBox="0 0 ${OW} ${OH}"><rect width="${OW}" height="${OH}" fill="#20160f"/>${masalScene(m, P, sc, sc.t0 + u)}<text x="30" y="70" font-size="48" font-family="sans-serif" fill="#ff00ff" stroke="#000" stroke-width="2">sahne ${i + 1}${tag === 'b' ? ' (son)' : ''}</text></svg>`, `sahne-${String(i + 1).padStart(2, '0')}${tag}`, YATAY ? 960 : 540));
 });
 console.log(`Çizildi (${out}):\n` + made.map(f => '  ' + path.relative(process.cwd(), f)).join('\n'));
 console.log(warn.length ? `\nUYARILAR (${warn.length}):\n- ` + warn.join('\n- ') : '\nOtomatik uyarı yok.');

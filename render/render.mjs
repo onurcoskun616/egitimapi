@@ -33,6 +33,7 @@ async function main() {
   const out = path.join(here, 'out.mp4');
   let n;
   if (bundle.style === 'mek3d') n = await mekVideo(bundle, audioIn, out);   // 3B mekanizma: three.js sahnesi (render/mek3d)
+  else if (bundle.style === 'masal') n = await masalVideo(bundle, audioIn, out);   // kıssa: Claude'un çizdiği SVG kuklalar (render/kukla/masal.mjs)
   else {
   const { chromium } = await import('playwright');
   const browser = await chromium.launch();
@@ -78,7 +79,7 @@ async function main() {
   try {
     const first = bundle.scenes[0] && bundle.scenes[0].dur ? bundle.scenes[0].dur : 4;
     const at = Math.max(1, Math.min(first - 0.4, n / FPS - 0.5)), thumb = path.join(here, 'thumb.jpg');
-    await new Promise((ok, no) => spawn('ffmpeg', ['-y', '-loglevel', 'error', '-ss', at.toFixed(2), '-i', out, '-frames:v', '1', '-vf', 'scale=720:-2', '-q:v', '4', thumb], { stdio: 'inherit' }).on('close', c => c === 0 ? ok() : no(new Error('kapak ' + c))));
+    await new Promise((ok, no) => spawn('ffmpeg', ['-y', '-loglevel', 'error', ...(MASAL_COVER ? ['-i', MASAL_COVER] : ['-ss', at.toFixed(2), '-i', out]), '-frames:v', '1', '-vf', 'scale=720:-2', '-q:v', '4', thumb], { stdio: 'inherit' }).on('close', c => c === 0 ? ok() : no(new Error('kapak ' + c))));
     const t = await post('upload-url', { kind: 'thumb' });
     const tu = await fetch(t.url, { method: 'PUT', headers: { 'Content-Type': 'image/jpeg', 'x-upsert': 'true' }, body: await readFile(thumb) });
     if (tu.ok) await post('status', { thumb: t.path }); else console.log('Kapak yüklenemedi', tu.status);
@@ -173,6 +174,28 @@ async function mekVideo(bundle, audioIn, out) {
   args.push('-vf', `scale=${SIZE[0]}:${SIZE[1]}:flags=lanczos`, '-c:v', 'libx264', '-preset', 'medium', '-crf', '24', '-maxrate', vKbps + 'k', '-bufsize', vKbps * 2 + 'k', '-pix_fmt', 'yuv420p', '-t', dur.toFixed(3), '-movflags', '+faststart', out);
   await new Promise((ok, no) => spawn('ffmpeg', args, { stdio: 'inherit' }).on('close', c => c === 0 ? ok() : no(new Error('3B birleştirme ffmpeg ' + c))));
   return Math.ceil(dur * FPS);
+}
+
+// KISSA: proje paketinden kukla/masal manifesti kurulur ve kukla çizicisi çalıştırılır (ses zaten tempolu)
+let MASAL_COVER = null;
+async function masalVideo(bundle, audioIn, out) {
+  const { render } = await import('./kukla/render.mjs');
+  const norm = x => String(x || '').toLocaleLowerCase('tr').replace(/[^\p{L}\p{N}]+/gu, '');
+  const timeline = [], scenes = []; let t = 0;
+  bundle.scenes.forEach((s, k) => {
+    const dur = +s.dur || 4; scenes.push({ t0: k === 0 ? 0 : t }); const w = [];
+    (s.cap || []).forEach((c, i) => { const st = t + (+(s.capT || [])[i] || 0), r = +(s.capR || [])[i] || 13, len = String(c).length, sd = len / Math.max(6, r);
+      let x = st; for (const word of String(c).split(/\s+/).filter(Boolean)) { const d = sd * (word.length + 1) / (len + 1); w.push([word, +x.toFixed(3), +(x + d).toFixed(3), s.konusan && /["“”«»]/.test(c) ? s.konusan : (s.konusan && !(s.cap || []).some(z => /["“”«»]/.test(z)) ? s.konusan : '')]); x += d; } });
+    timeline.push({ h: 0, t0: w.length ? w[0][1] : t, t1: w.length ? w[w.length - 1][2] : t + dur, w }); t += dur;
+  });
+  const sec = Math.max(t, +bundle.audioDuration || 0) + 0.3 + 3.2;
+  const m = { format: bundle.format === 'yatay' ? 'yatay' : 'dikey', sec, captions: true, audio_clips: [{ url: audioIn, t0: 0 }], timeline,
+    music: bundle.musicUrl ? { url: bundle.musicUrl } : null,
+    masal: { ...bundle.masal, vurgu: bundle.scenes.map(s => (s.vurgu_kelime || []).map(norm)), baslik: bundle.title || bundle.topic || '', dil: 'tr', kapanis: { kanal: bundle.handle || '', seri: bundle.series || '' }, scenes } };
+  const work = path.join(here, 'masal-is'); fs.mkdirSync(work, { recursive: true });
+  let last = -1; const r = await render(m, work, (d, n) => { const pct = Math.floor(d / Math.max(1, n) * 95); if (pct >= last + 5) { last = pct; post('status', { progress: pct }).catch(() => {}); } });
+  fs.copyFileSync(r.video, out); MASAL_COVER = r.cover;
+  return Math.ceil(m.sec * FPS);
 }
 
 const MAX_BYTES = 46 * 1048576;

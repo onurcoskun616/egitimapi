@@ -32,7 +32,9 @@ jobs:
         with:
           node-version: 22
       - name: ffmpeg ve yazı tipleri
-        run: sudo apt-get update -q && sudo apt-get install -y -q ffmpeg fonts-dejavu-core
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q ffmpeg fonts-dejavu-core librsvg2-bin
+          mkdir -p ~/.local/share/fonts && cp render/shorts/fonts/Poppins-*.ttf render/kukla/fonts/*.ttf ~/.local/share/fonts/ 2>/dev/null; fc-cache -f >/dev/null || true
       - name: Playwright
         run: npm install --no-save playwright@1.48.2 && npx playwright install --with-deps chromium
       - name: Videoyu çiz

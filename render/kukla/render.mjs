@@ -558,7 +558,7 @@ export async function render(m, work, onProg = () => {}) {
 
 /* ---------------- MASAL (kıssa): Claude'un tasarladığı SVG karakter/mekân + sahne planı (masal.mjs), fon müziği ---------------- */
 async function masalRender(m, work, onProg, t0) {
-  const { masalPrepare, masalFrame } = await import('./masal.mjs');
+  const { masalPrepare, masalFrame, coverSVG } = await import('./masal.mjs');
   const M = m.masal, sc = M.scenes || [];
   // sahne planı + seslendirme zamanı
   M.sahneler = (M.sahneler || []).map((s, k) => ({ ...s, t0: sc[k] ? +sc[k].t0 : 0 }));
@@ -567,11 +567,24 @@ async function masalRender(m, work, onProg, t0) {
   const kel = []; let g = 0;
   (m.timeline || []).forEach((l, k) => { const V = ((M.vurgu || [])[k] || []).map(norm); (l.w || []).forEach((w, j) => {
     const last = kel[kel.length - 1]; if (j === 0 || !last || kel.filter(x => x.g === g).length >= 3 || /[,.:;?!…]["'”»]?$/.test(last.w)) g++;
-    kel.push({ w: w[0], s: +w[1], e: +w[2], g, v: V.length && V.some(v => v && norm(w[0]).startsWith(v)) ? 1 : 0 }); }); });
-  M.kelimeler = m.captions === false ? [] : kel;
+    kel.push({ w: String(w[0]).replace(/["“”«»]/g, ''), s: +w[1], e: +w[2], g, v: V.length && V.some(v => v && norm(w[0]).startsWith(v)) ? 1 : 0, ...(w[3] !== undefined ? { k: w[3] || '' } : {}) }); }); });
+  M.kelimeler = kel; M.altyazi = m.captions !== false;
   const lastEnd = kel.length ? Math.max(...kel.map(x => x.e)) : m.sec - 3;
   M.kapanis_t = +(lastEnd + 0.9).toFixed(2);
   m.sec = Math.max(m.sec, M.kapanis_t + 3);
+  // ses efektleri (kükreme, alkış, rüzgâr…): sahne başlarına, anlatımın altına
+  const fx = (Array.isArray(m.sfx) ? m.sfx : []).filter(x => x && x.url).slice(0, 12);
+  if (fx.length) {
+    try {
+      const ins = ['-i', path.join(work, 'ses.mp3')], flt = ['[0:a]aresample=44100,aformat=channel_layouts=stereo,apad=whole_dur=' + m.sec.toFixed(2) + '[v]'];
+      for (const [k, x] of fx.entries()) { const fl = path.join(work, `efekt-${k}.mp3`); await fetchTo(x.url, fl); ins.push('-i', fl);
+        const t = (M.scenes[x.sahne] ? +M.scenes[x.sahne].t0 : +x.t || 0) + (+x.gecikme || .15);
+        flt.push(`[${k + 1}:a]aresample=44100,aformat=channel_layouts=stereo,volume=${Math.max(.1, Math.min(1, +x.vol || .5)).toFixed(2)},afade=t=out:st=${Math.max(.2, (+x.sure || 2) - .4).toFixed(2)}:d=.4,adelay=${Math.round(Math.max(0, t) * 1000)}:all=1[e${k}]`); }
+      const out = path.join(work, 'ses-efekt.mp3');
+      await run(FFMPEG, ['-v', 'error', '-y', ...ins, '-filter_complex', flt.join(';') + ';[v]' + fx.map((_, k) => `[e${k}]`).join('') + `amix=inputs=${fx.length + 1}:normalize=0:duration=first[o]`, '-map', '[o]', '-t', m.sec.toFixed(2), '-c:a', 'libmp3lame', '-b:a', '192k', out]);
+      fs.renameSync(out, path.join(work, 'ses.mp3')); console.log(`Ses efekti: ${fx.length}`);
+    } catch (e) { console.error('Ses efektleri eklenemedi:', e.message); }
+  }
   // fon müziği: konuşma sırasında kısılır (sidechain), sonda yükselir ve söner
   if (m.music && m.music.url) {
     try {
@@ -608,10 +621,27 @@ async function masalRender(m, work, onProg, t0) {
   }));
   await flush(); if (!ffClosed) ff.stdin.end(); await ffDone;
   const cover = path.join(work, 'kapak.jpg');
-  const best = (P.scenes.find(s => s.kamera && s.kamera.tip !== 'genel' && s.t0 > 1) || P.scenes[Math.min(1, P.scenes.length - 1)] || { t0: 1 }).t0 + 0.9;
-  await run(FFMPEG, ['-v', 'error', '-y', '-ss', Math.min(m.sec - 0.5, best).toFixed(2), '-i', video, '-frames:v', '1', '-q:v', '3', cover]);
+  // kapak: en canlı sahneden kare + büyük başlık
+  const best = (P.scenes.find(s => s.kamera && s.kamera.tip !== 'genel' && (s.aktorler || []).length > 1 && s.t0 > 1) || P.scenes.find(s => (s.aktorler || []).length > 1) || P.scenes[Math.min(1, P.scenes.length - 1)] || { t0: 1, t1: 2 });
+  try { const cs = path.join(work, 'kapak.svg'); fs.writeFileSync(cs, coverSVG(m, P, Math.min(best.t1 - .1, best.t0 + 1.2), M.baslik || ''));
+    const png = await run('rsvg-convert', ['-f', 'png', cs]); fs.writeFileSync(path.join(work, 'kapak.png'), png);
+    await run(FFMPEG, ['-v', 'error', '-y', '-i', path.join(work, 'kapak.png'), '-q:v', '3', cover]); }
+  catch (e) { console.error('Kapak çizilemedi:', e.message); await run(FFMPEG, ['-v', 'error', '-y', '-ss', Math.min(m.sec - 0.5, best.t0 + .9).toFixed(2), '-i', video, '-frames:v', '1', '-q:v', '3', cover]); }
+  // denetim sayfası: her sahnenin ortasından bir kare (numaralı), Claude'un son kontrolü için
+  let sheet = null;
+  try {
+    const list = P.scenes.slice(0, 16), cols = 4, tw = VERT ? 270 : 480, th = VERT ? 480 : 270, rows = Math.ceil(list.length / cols);
+    const tiles = [];
+    for (const [k, sc] of list.entries()) { const tt = Math.min(sc.t1 - .05, sc.t0 + Math.min(1.8, (sc.t1 - sc.t0) * .6)); const fl = path.join(work, `denetim-${k}.jpg`);
+      await run(FFMPEG, ['-v', 'error', '-y', '-ss', tt.toFixed(2), '-i', video, '-frames:v', '1', '-vf', `scale=${tw}:${th},drawbox=x=0:y=0:w=58:h=46:color=black@0.75:t=fill,drawtext=fontfile=${path.join(HERE, 'fonts', 'Anton-Regular.ttf')}:text=${k + 1}:x=10:y=4:fontsize=36:fontcolor=yellow`, '-q:v', '4', fl]); tiles.push(fl); }
+    while (tiles.length % cols) tiles.push(null);
+    sheet = path.join(work, 'denetim.jpg');
+    const ins = tiles.flatMap((x, k) => x ? ['-i', x] : ['-f', 'lavfi', '-i', `color=c=black:s=${tw}x${th}:d=1`]);
+    const lay = tiles.map((_, k) => `${(k % cols) * tw}_${Math.floor(k / cols) * th}`).join('|');
+    await run(FFMPEG, ['-v', 'error', '-y', ...ins, '-filter_complex', `xstack=inputs=${tiles.length}:layout=${lay}`, '-frames:v', '1', '-q:v', '4', sheet]);
+  } catch (e) { console.error('Denetim sayfası yapılamadı:', e.message); sheet = null; }
   console.log(`Bitti: ${((Date.now() - t0) / 1000).toFixed(0)} sn`);
-  return { video, cover };
+  return { video, cover, sheet };
 }
 
 /* ---------------- 3D MEKANİZMA: three.js sahnesi başsız Chrome'da kare kare (render/mek3d) ---------------- */
@@ -654,11 +684,12 @@ async function taskMain() {
     const m = (await (await http(api(''))).json()).items[0];
     const work = fs.mkdtempSync(path.join(os.tmpdir(), 'kukla-'));
     let last = 0;
-    const { video, cover } = await render(m, work, (d, t) => { if (Date.now() - last > 5000) { last = Date.now(); post('/progress', { done: Math.round(d), total: Math.round(t) }).catch(() => {}); } });
+    const { video, cover, sheet } = await render(m, work, (d, t) => { if (Date.now() - last > 5000) { last = Date.now(); post('/progress', { done: Math.round(d), total: Math.round(t) }).catch(() => {}); } });
     const fk = m.format === 'dikey' ? 'dikey' : 'yatay', u = m.uploads[fk] || m.uploads.yatay;
     await http(u.video.url, { method: 'PUT', headers: { 'Content-Type': 'video/mp4' }, body: fs.readFileSync(video) });
     await http(u.cover.url, { method: 'PUT', headers: { 'Content-Type': 'image/jpeg' }, body: fs.readFileSync(cover) });
-    await post('/result', { results: [{ [fk]: { video: u.video.path, cover: u.cover.path, mb: +(fs.statSync(video).size / 1048576).toFixed(1) } }] });
+    let kontrol = null; if (sheet && m.uploads.kontrol) { try { await http(m.uploads.kontrol.url, { method: 'PUT', headers: { 'Content-Type': 'image/jpeg' }, body: fs.readFileSync(sheet) }); kontrol = m.uploads.kontrol.path; } catch (e) { console.error('Denetim sayfası yüklenemedi:', e.message); } }
+    await post('/result', { results: [{ [fk]: { video: u.video.path, cover: u.cover.path, mb: +(fs.statSync(video).size / 1048576).toFixed(1), ...(kontrol ? { kontrol } : {}) } }] });
   } catch (e) {
     console.error(e);
     await post('/result', { error: String(e.message || e).slice(0, 800) }).catch(() => {});

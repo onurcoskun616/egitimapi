@@ -136,7 +136,11 @@ export function charSVG(C, st) {
     let o = ''; const blink = st.kirp || 0, ex = st.ifade || 'normal';
     for (const g of C.goz) { const ry = Math.max(.08, 1 - blink); o += `<g transform="translate(${f(g.x)} ${f(g.y)}) scale(1 ${ry.toFixed(2)})">${g.beyaz ? `<ellipse rx="${f(g.r * 1.45)}" ry="${f(g.r * 1.6)}" fill="#fff" stroke="#1b1b1b" stroke-width="2"/>` : ''}<circle cx="${f(g.r * .3)}" r="${f(g.r)}" fill="${g.renk}"/><circle cx="${f(g.r * .6)}" cy="${f(-g.r * .35)}" r="${f(g.r * .32)}" fill="#fff"/></g>`; }
     if (C.kas) { const rot = ex === 'kizgin' ? 12 : ex === 'uzgun' ? -12 : 0, dy = ex === 'sasir' ? -7 : ex === 'kizgin' ? 3 : 0; const g0 = C.goz[0] || { x: 0, y: 0 }; o += `<g transform="translate(0 ${dy}) rotate(${rot} ${f(g0.x)} ${f(g0.y)})">${C.kas}</g>`; }
-    return o + ((st.konus || 0) > .35 ? C.agizA : C.agizK);
+    const k = st.konus || 0; if (k < .15) return o + C.agizK;
+    if (k > .8 || !C.agizA) return o + (C.agizA || C.agizK);
+    // yarı açık ağız: açık ağız çizimi, ilk noktası etrafında dikeyde sıkıştırılır
+    const m = String(C.agizA).match(/(-?\d+(?:\.\d+)?)[ ,]+(-?\d+(?:\.\d+)?)/); const ax = m ? +m[1] : 0, ay = m ? +m[2] : 0, sy = (.35 + k * .65).toFixed(2);
+    return o + `<g transform="translate(${f(ax)} ${f(ay)}) scale(1 ${sy}) translate(${f(-ax)} ${f(-ay)})">${C.agizA}</g>`;
   };
   const chain = (b1, b2, side) => { const j1 = J[b1].eklem, j2 = J[b2].eklem; return `<g transform="${tr(j1[0], j1[1], a(b1, side))}">${P(b1)}<g transform="${tr(j2[0], j2[1], a(b2, side))}">${P(b2)}</g></g>`; };
   const one = (b, extra = '') => { const j = J[b].eklem; return `<g transform="${tr(j[0], j[1], a(b))}">${P(b)}${extra}</g>`; };
@@ -165,7 +169,7 @@ export function charSVG(C, st) {
 export function masalPrepare(m) {
   const M = m.masal; const VW = m.ow || 1080, VH = m.oh || 1920;
   const chars = {}; for (const c of M.karakterler || []) chars[c.id] = prepChar(c);
-  const places = {}; for (const p of M.mekanlar || []) places[p.id] = { ...p, genislik: Math.max(VW, Math.min(4000, +p.genislik || 1600)), zemin: +p.zemin || 1250, katmanlar: (p.katmanlar || []).map(k => ({ d: clamp(+k.derinlik, 0, 1.2), svg: sanitize(k.svg) })) };
+  const places = {}; for (const p of M.mekanlar || []) places[p.id] = { ...p, genislik: Math.max(800, Math.min(4000, +p.genislik || 1600)), zemin: +p.zemin || 1250, katmanlar: (p.katmanlar || []).map(k => ({ d: clamp(+k.derinlik, 0, 1.2), svg: sanitize(k.svg) })) };
   const props = {}; for (const p of M.nesneler || []) props[p.id] = { arka: sanitize(p.arka || ''), on: sanitize(p.on || '') };
   const scenes = (M.sahneler || []).map((s, i, a) => ({ ...s, t0: i ? +s.t0 : 0, t1: a[i + 1] ? +a[i + 1].t0 : m.sec + 5 }));
   // göz kırpma zamanları (karakter başına sabit)
@@ -197,15 +201,28 @@ function camAt(P, sc, t, pl) {
     const as = (sc.aktorler || []).flatMap(a => [sc.t0 + .01, Math.min(sc.t1, sc.t0 + 30) - .01].map(tt => { const A = actorAt(P, sc, a, tt), B = body(a); return [A.x + B.off - B.w / 2, A.x + B.off + B.w / 2, (pl.zemin - (+a.y || 0)) - B.h]; }));
     const L = as.length ? Math.min(...as.map(x => x[0])) : pl.genislik / 2 - 300, Rr = as.length ? Math.max(...as.map(x => x[1])) : pl.genislik / 2 + 300, top = as.length ? Math.min(...as.map(x => x[2])) : pl.zemin - 600;
     cx = (L + Rr) / 2;
-    z = clamp(Math.min(P.VW * .9 / Math.max(200, Rr - L), P.VH * .55 / Math.max(200, pl.zemin - top)), 1, 1.3);
+    const zmin = P.VW > P.VH ? Math.max(P.VW / pl.genislik, P.VH / 1920, .55) : 1;   // yatayda gerekirse uzaklaşır
+    z = clamp(Math.min(P.VW * .9 / Math.max(200, Rr - L), P.VH * .55 / Math.max(200, pl.zemin - top)), zmin, 1.3);
     cy = pl.zemin - (.72 - .5) * P.VH / z;
   }
+  z = Math.max(z, P.VW / pl.genislik, P.VH / 1920);   // görüş hiçbir zaman mekân tuvalinin dışına taşmaz (siyah şerit yok)
   const vw = P.VW / z, vh = P.VH / z;
   cx += (K.kaydir || 0) * vw * .18 * (eio(u / d) - .5) * 2;   // yavaş kaydırma
-  cx = clamp(cx, vw / 2, pl.genislik - vw / 2); cy = clamp(cy, vh / 2, P.VH - vh / 2);
+  cx = vw >= pl.genislik ? pl.genislik / 2 : clamp(cx, vw / 2, pl.genislik - vw / 2); cy = vh >= 1920 ? 960 : clamp(cy, vh / 2, 1920 - vh / 2);   // mekân tuvali hep 1920 yüksekliğinde
   // hafif nefes (yakınlaşma)
   const zz = z * (1 + .025 * eio(u / d));
   return { cx, cy, z: zz };
+}
+// ağız açıklığı: konuşan kelimenin o anki harfine göre (a/e geniş, o/u yuvarlak, ı/i dar, m/b/p kapalı)
+const OPEN = { a: 1, e: .85, o: .75, ö: .7, u: .6, ü: .55, ı: .45, i: .45, m: 0, b: 0, p: 0, f: .2, v: .2 };
+function mouthAt(words, id, sc, t) {
+  const w = words.find(x => t >= x.s && t <= x.e && (x.k !== undefined ? x.k === id : (id === sc.konusan && x.s >= sc.t0 - .05)));
+  if (!w) return 0;
+  const L = [...String(w.w).toLocaleLowerCase('tr').replace(/[^\p{L}]/gu, '')]; if (!L.length) return 0;
+  const u = (t - w.s) / Math.max(.05, w.e - w.s) * L.length, i = Math.min(L.length - 1, Math.floor(u)), fr = u - i;
+  const o = c => OPEN[c] != null ? OPEN[c] : .3;
+  const v = o(L[i]) * (1 - fr) + o(L[Math.min(L.length - 1, i + 1)]) * fr;
+  return Math.max(0, Math.min(1, v * (.85 + .15 * Math.sin(t * 31))));
 }
 function sceneAt(P, t) { let i = 0; for (let k = 0; k < P.scenes.length; k++) if (P.scenes[k].t0 <= t + 1e-6) i = k; return [P.scenes[i], i]; }
 export function masalScene(m, P, sc, t) {
@@ -222,8 +239,7 @@ export function masalScene(m, P, sc, t) {
   const actors = (sc.aktorler || []).slice().sort((a, b) => (+a.z || 0) - (+b.z || 0));
   for (const a of actors) {
     const C = P.chars[a.id]; if (!C) continue; const A = actorAt(P, sc, a, t);
-    const talking = (a.id === sc.konusan) && words.some(w => t >= w.s && t <= w.e && w.s >= sc.t0 - .05);
-    const mouth = talking ? (Math.sin(t * 26) * .5 + .5) * (Math.sin(t * 9.3) * .3 + .7) : 0;
+    const mouth = mouthAt(words, a.id, sc, t);
     const bl = P.blinks[a.id] || []; const kirp = bl.some(b => t >= b && t < b + .14) ? 1 : 0;
     const s = AS * (+a.olcek || C.olcek || 1), dir = a.yon === 'sol' ? -1 : 1;
     const shadow = `<ellipse cx="0" cy="0" rx="${f((C.sk === 'insan' ? 50 : C.sk === 'kus' ? 30 : 120) * s)}" ry="${f(10 * s)}" fill="#000" opacity="0.18"/>`;
@@ -244,6 +260,7 @@ function captionSVG(m, P, t) {
     o += `<text x="${f(P.VW / 2)}" y="${f(yy)}" text-anchor="middle" xml:space="preserve" font-family="Poppins, 'DejaVu Sans', sans-serif" font-weight="700" font-size="${fs}" fill="#ffffff" stroke="#000" stroke-width="9" stroke-linejoin="round" paint-order="stroke">${L.map(q => q.v ? `<tspan fill="#ffd23c">${esc(q.w)}</tspan>` : esc(q.w)).join(' ')}</text>`; });
   return o;
 }
+const CTA = { tr: 'BEĞEN · KAYDET · PAYLAŞ', en: 'LIKE · SAVE · SHARE', es: 'ME GUSTA · GUARDA · COMPARTE', pt: 'CURTA · SALVE · COMPARTILHE', de: 'LIKEN · SPEICHERN · TEILEN', fr: "J'AIME · ENREGISTRE · PARTAGE", ar: 'أعجبني · احفظ · شارك' };
 function outroSVG(m, P, u) {
   const O = m.masal.kapanis || {}, k = eo(u / .5), VW = P.VW, VH = P.VH;
   const ic = (cx, ch, d) => `<g opacity="${eo((u - d) / .4).toFixed(2)}"><circle cx="${cx}" cy="${VH * .47}" r="54" fill="none" stroke="#c9a227" stroke-width="5"/><text x="${cx}" y="${VH * .47 + 20}" text-anchor="middle" font-family="'DejaVu Sans'" font-size="56" fill="#c9a227">${ch}</text></g>`;
@@ -251,7 +268,7 @@ function outroSVG(m, P, u) {
     + (O.seri ? `<text x="${VW / 2}" y="${VH * .32}" text-anchor="middle" font-family="Poppins" font-weight="700" font-size="40" letter-spacing="10" fill="#c9a227">${esc(String(O.seri).toLocaleUpperCase('tr'))}</text>` : '')
     + (O.kanal ? `<text x="${VW / 2}" y="${VH * .39}" text-anchor="middle" font-family="Poppins" font-weight="700" font-size="84" fill="#fff">${esc(O.kanal)}</text>` : '')
     + ic(VW / 2 - 170, '♥', .5) + ic(VW / 2, '★', .65) + ic(VW / 2 + 170, '➦', .8)
-    + `<text x="${VW / 2}" y="${VH * .56}" text-anchor="middle" font-family="Poppins" font-weight="700" font-size="34" letter-spacing="4" fill="#fff" fill-opacity=".85">BEĞEN · KAYDET · PAYLAŞ</text>`
+    + `<text x="${VW / 2}" y="${VH * .56}" text-anchor="middle" font-family="Poppins" font-weight="700" font-size="34" letter-spacing="4" fill="#fff" fill-opacity=".85">${esc(CTA[m.masal.dil] || CTA.tr)}</text>`
     + `<circle cx="${VW / 2}" cy="${VH * .74}" r="${130 * eo((u - .6) / .8)}" fill="#c9a227"/></g>`;
 }
 export function masalFrame(m, P, t) {
@@ -262,11 +279,24 @@ export function masalFrame(m, P, t) {
   else {
     const [sc, i] = sceneAt(P, t); body = masalScene(m, P, sc, t);
     // mekân değişiminde kısa kararma geçişi
-    const prev = P.scenes[i - 1]; if (prev && prev.mekan !== sc.mekan) { const k = clamp((t - sc.t0) / .25); if (k < 1) body += `<rect width="${VW}" height="${VH}" fill="#000" opacity="${(1 - k).toFixed(2)}"/>`; }
+    // mekân değişiminde daire (iris) açılışı: siyah perde ortadan büyüyen bir daireyle açılır
+    const prev = P.scenes[i - 1]; if (prev && prev.mekan !== sc.mekan) { const k = eo((t - sc.t0) / .55); if (k < 1) { const R = Math.hypot(VW, VH) / 2 * k; body += `<path fill="#0b0806" fill-rule="evenodd" d="M0 0H${VW}V${VH}H0Z M${f(VW / 2 - R)} ${f(VH / 2)}a${f(R)} ${f(R)} 0 1 0 ${f(2 * R)} 0a${f(R)} ${f(R)} 0 1 0 ${f(-2 * R)} 0Z"/>`; } }
     if (i === 0 && t < .4) body += `<rect width="${VW}" height="${VH}" fill="#000" opacity="${(1 - t / .4).toFixed(2)}"/>`;
-    body += captionSVG(m, P, t);
+    if (m.masal.altyazi !== false) body += captionSVG(m, P, t);
   }
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${VW}" height="${VH}" viewBox="0 0 ${VW} ${VH}"><rect width="${VW}" height="${VH}" fill="#20160f"/>${body}</svg>`;
+}
+
+/* ---------------- kapak: en iyi kare + büyük başlık ---------------- */
+export function coverSVG(m, P, t, baslik) {
+  const alt = m.masal.altyazi; m.masal.altyazi = false; let svg = masalFrame(m, P, t); m.masal.altyazi = alt;
+  const VW = P.VW, VH = P.VH, yatay = VW > VH; const words = String(baslik || '').toLocaleUpperCase(m.masal.dil === 'en' ? 'en' : 'tr').split(/\s+/).filter(Boolean);
+  const wrap = mc => { const L = []; for (const w of words) { const l = L[L.length - 1]; if (l && (l + ' ' + w).length <= mc) L[L.length - 1] = l + ' ' + w; else L.push(w); } return L; };
+  let mc = yatay ? 20 : 12, L = wrap(mc); while (L.length > (yatay ? 3 : 4) && mc < 40) L = wrap(++mc);   // başlık kesilmez: satır sayısı sığana dek genişlet
+  const longest = Math.max(1, ...L.map(x => x.length)), fs = Math.round(Math.min(yatay ? 150 : 140, VW * .9 / (longest * .46)));
+  const y0 = yatay ? VH * .16 : VH * .1;
+  const txt = L.map((l, k) => `<text x="${VW / 2}" y="${f(y0 + (k + 1) * fs * 1.02)}" text-anchor="middle" font-family="'Bebas Neue', Anton, Poppins" font-size="${fs}" fill="${k === L.length - 1 ? '#ffd23c' : '#ffffff'}" stroke="#14100c" stroke-width="${Math.round(fs * .16)}" stroke-linejoin="round" paint-order="stroke">${esc(l)}</text>`).join('');
+  return svg.replace(/<\/svg>$/, `<rect width="${VW}" height="${f(y0 + (L.length + .6) * fs)}" fill="#000" opacity=".28"/>${txt}</svg>`);
 }
 
 /* ---------------- karakter sayfası (Claude'un görsel denetimi ve kullanıcı onayı için) ---------------- */
