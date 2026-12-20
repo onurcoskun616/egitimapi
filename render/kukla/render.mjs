@@ -50,7 +50,7 @@ async function tightAudio(m, work) {
   fs.renameSync(out, path.join(work, 'ses.mp3'));
   const map = t => { let d = 0; for (const [a, b] of cuts) { if (t >= b) d += b - a; else if (t > a) d += t - a; } return +((t - d) / S).toFixed(3); };
   (m.timeline || []).forEach(l => { l.t0 = map(l.t0); l.t1 = map(l.t1); if (l.cue0 != null) l.cue0 = map(l.cue0); (l.w || []).forEach(w => { w[1] = map(w[1]); w[2] = map(w[2]); }); });
-  for (const sc of [...((m.motion && m.motion.scenes) || []), ...((m.gezi && m.gezi.scenes) || []), ...((m.mek && m.mek.scenes) || [])]) { if (sc.t0 != null) sc.t0 = map(sc.t0); if (sc.t1 != null) sc.t1 = map(sc.t1); }
+  for (const sc of [...((m.motion && m.motion.scenes) || []), ...((m.gezi && m.gezi.scenes) || []), ...((m.mek && m.mek.scenes) || []), ...((m.masal && m.masal.scenes) || [])]) { if (sc.t0 != null) sc.t0 = map(sc.t0); if (sc.t1 != null) sc.t1 = map(sc.t1); }
   const old = m.sec; m.sec = map(m.sec); console.log(`Tempo: ${cuts.length} boşluk kısaltıldı, ${old.toFixed(1)} sn → ${m.sec.toFixed(1)} sn${S > 1 ? ` (×${S})` : ''}`);
 }
 function fitView(cx, cy, vh) {   // merkez + yükseklik → çıktı oranında, sahne içinde kalan pencere
@@ -467,6 +467,7 @@ export async function render(m, work, onProg = () => {}) {
   } else await fetchTo(m.audio_url, path.join(work, 'ses.mp3'));
   if (m.tight) { try { await tightAudio(m, work); } catch (e) { console.error('Tempo sıkılaştırma atlandı:', e.message); } }
   if (m.mek) return mekRender(m, work, onProg, t0);
+  if (m.masal) return masalRender(m, work, onProg, t0);
   for (const [k, h] of (m.hosts || []).entries()) if (h.head_url) {   // gerçek fotoğraf kafa: bir kez indirilip gömülür
     try { const f_ = path.join(work, `kafa-${k}.png`); await fetchTo(h.head_url, f_); h.headData = `kafa-${k}.png`; }   // göreli yol: SVG aynı klasörden okunur
     catch (e) { console.error('Kafa görseli alınamadı:', e.message); }
@@ -550,6 +551,64 @@ export async function render(m, work, onProg = () => {}) {
   await flush(); if (!ffClosed) ff.stdin.end(); await ffDone;
   const cover = path.join(work, 'kapak.jpg');
   const best = m.gezi ? Math.min(2.2, m.sec / 3) : m.motion ? ((m.motion.scenes[1] || m.motion.scenes[0]).t0 + 1.0) : m.story ? ((P.shots.find(s => s.shot === 'yakin' && s.t0 > 1) || P.shots[Math.min(1, P.shots.length - 1)]).t0 + 0.8) : (P.shots.find(s => s.kind === 'close') || { t: Math.min(3, m.sec / 2) }).t + 1.2;
+  await run(FFMPEG, ['-v', 'error', '-y', '-ss', Math.min(m.sec - 0.5, best).toFixed(2), '-i', video, '-frames:v', '1', '-q:v', '3', cover]);
+  console.log(`Bitti: ${((Date.now() - t0) / 1000).toFixed(0)} sn`);
+  return { video, cover };
+}
+
+/* ---------------- MASAL (kıssa): Claude'un tasarladığı SVG karakter/mekân + sahne planı (masal.mjs), fon müziği ---------------- */
+async function masalRender(m, work, onProg, t0) {
+  const { masalPrepare, masalFrame } = await import('./masal.mjs');
+  const M = m.masal, sc = M.scenes || [];
+  // sahne planı + seslendirme zamanı
+  M.sahneler = (M.sahneler || []).map((s, k) => ({ ...s, t0: sc[k] ? +sc[k].t0 : 0 }));
+  // altyazı kelimeleri: en çok 3 kelimelik gruplar; noktalamada ve sahne değişiminde yeni grup; vurgu kelimeleri sarı
+  const norm = w => String(w).toLocaleLowerCase('tr').replace(/[^\p{L}\p{N}]+/gu, '');
+  const kel = []; let g = 0;
+  (m.timeline || []).forEach((l, k) => { const V = ((M.vurgu || [])[k] || []).map(norm); (l.w || []).forEach((w, j) => {
+    const last = kel[kel.length - 1]; if (j === 0 || !last || kel.filter(x => x.g === g).length >= 3 || /[,.:;?!…]["'”»]?$/.test(last.w)) g++;
+    kel.push({ w: w[0], s: +w[1], e: +w[2], g, v: V.length && V.some(v => v && norm(w[0]).startsWith(v)) ? 1 : 0 }); }); });
+  M.kelimeler = m.captions === false ? [] : kel;
+  const lastEnd = kel.length ? Math.max(...kel.map(x => x.e)) : m.sec - 3;
+  M.kapanis_t = +(lastEnd + 0.9).toFixed(2);
+  m.sec = Math.max(m.sec, M.kapanis_t + 3);
+  // fon müziği: konuşma sırasında kısılır (sidechain), sonda yükselir ve söner
+  if (m.music && m.music.url) {
+    try {
+      const mf = path.join(work, 'muzik.mp3'); await fetchTo(m.music.url, mf); const out = path.join(work, 'ses-muzik.mp3');
+      await run(FFMPEG, ['-v', 'error', '-y', '-i', path.join(work, 'ses.mp3'), '-stream_loop', '-1', '-i', mf, '-filter_complex',
+        `[0:a]aresample=44100,aformat=channel_layouts=stereo,apad=whole_dur=${m.sec.toFixed(2)},asplit=2[v][sc];[1:a]aresample=44100,aformat=channel_layouts=stereo,atrim=0:${m.sec.toFixed(2)},volume=0.32,afade=t=in:d=1.2,afade=t=out:st=${(m.sec - 2).toFixed(2)}:d=2[mu];[mu][sc]sidechaincompress=threshold=0.03:ratio=9:attack=40:release=600[md];[v][md]amix=inputs=2:normalize=0:duration=first[o]`,
+        '-map', '[o]', '-t', m.sec.toFixed(2), '-c:a', 'libmp3lame', '-b:a', '192k', out]);
+      fs.renameSync(out, path.join(work, 'ses.mp3')); console.log('Fon müziği eklendi');
+    } catch (e) { console.error('Fon müziği eklenemedi:', e.message); }
+  } else {   // kapanış kartı için sesi uzat
+    const out = path.join(work, 'ses-uzat.mp3');
+    try { await run(FFMPEG, ['-v', 'error', '-y', '-i', path.join(work, 'ses.mp3'), '-af', `apad=whole_dur=${m.sec.toFixed(2)}`, '-t', m.sec.toFixed(2), '-c:a', 'libmp3lame', '-b:a', '192k', out]); fs.renameSync(out, path.join(work, 'ses.mp3')); } catch (e) { console.error(e.message); }
+  }
+  m.ow = OW; m.oh = OH;
+  const P = masalPrepare(m);
+  const N = Math.ceil(m.sec * FPS);
+  console.log(`Masal: ${N} kare (${m.sec.toFixed(1)} sn), ${Object.keys(P.chars).length} karakter, ${Object.keys(P.places).length} mekân, ${P.scenes.length} sahne`);
+  const video = path.join(work, 'kukla.mp4');
+  const ff = spawn(FFMPEG, ['-v', 'error', '-y', '-f', 'image2pipe', '-framerate', String(FPS), '-c:v', 'png', '-i', '-', '-i', path.join(work, 'ses.mp3'),
+    '-map', '0:v', '-map', '1:a', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-t', m.sec.toFixed(2), '-movflags', '+faststart', video], { stdio: ['pipe', 'inherit', 'inherit'] });
+  let ffClosed = false; ff.stdin.on('error', () => { ffClosed = true; });
+  const ffDone = new Promise((ok, no) => ff.on('close', c => { ffClosed = true; c === 0 ? ok() : no(new Error('ffmpeg kodlama hatası ' + c)); }));
+  const ready = new Map(); let next = 0, produced = 0, idx = 0; const workers = Math.max(2, os.cpus().length);
+  const flush = async () => { while (ready.has(next)) { const b = ready.get(next); ready.delete(next); next++; if (ffClosed) continue; if (!ff.stdin.write(b)) await new Promise(z => { ff.stdin.once('drain', z); ff.once('close', z); }); } };
+  await Promise.all(Array.from({ length: workers }, async () => {
+    while (idx < N && !ffClosed) {
+      const i = idx++;
+      while (i - next > workers * 6) await new Promise(z => setTimeout(z, 5));
+      const sf = path.join(work, `kare-${i}.svg`); fs.writeFileSync(sf, masalFrame(m, P, i / FPS));
+      const png = await run('rsvg-convert', ['-f', 'png', sf]); fs.unlinkSync(sf);
+      ready.set(i, png); await flush();
+      if (++produced % 150 === 0) { onProg(produced, N); console.log(`  ${produced}/${N} kare (${((Date.now() - t0) / 1000).toFixed(0)} sn)`); }
+    }
+  }));
+  await flush(); if (!ffClosed) ff.stdin.end(); await ffDone;
+  const cover = path.join(work, 'kapak.jpg');
+  const best = (P.scenes.find(s => s.kamera && s.kamera.tip !== 'genel' && s.t0 > 1) || P.scenes[Math.min(1, P.scenes.length - 1)] || { t0: 1 }).t0 + 0.9;
   await run(FFMPEG, ['-v', 'error', '-y', '-ss', Math.min(m.sec - 0.5, best).toFixed(2), '-i', video, '-frames:v', '1', '-q:v', '3', cover]);
   console.log(`Bitti: ${((Date.now() - t0) / 1000).toFixed(0)} sn`);
   return { video, cover };

@@ -54,12 +54,14 @@ async function listView() {
 function channelForm(d, hosts, name) {
   d = d || {};
   return `<label>Kanal adı</label><input id="c_name" value="${esc(name || '')}" placeholder="Örn: Usta Ne Der?">
-    <label>Video tarzı</label><select id="c_style">${[['motion', '📊 Bilgi: hareketli yazı + görseller + konuşan avatar'], ['skec', '🎭 Skeç: kukla karakterler, dış söz ↔ iç ses, komedi'], ['yer', '📍 Yer tanıtımı: kendi çekimlerin + harita + sarı başlıklar'], ['mek3d', '⚙️ 3D Mekanizma: parça parça kurulan 3D makine anlatımı']].map(([k, n]) => `<option value="${k}" ${(d.style || 'motion') === k ? 'selected' : ''}>${n}</option>`).join('')}</select>
+    <label>Video tarzı</label><select id="c_style">${[['motion', '📊 Bilgi: hareketli yazı + görseller + konuşan avatar'], ['skec', '🎭 Skeç: kukla karakterler, dış söz ↔ iç ses, komedi'], ['yer', '📍 Yer tanıtımı: kendi çekimlerin + harita + sarı başlıklar'], ['mek3d', '⚙️ 3D Mekanizma: parça parça kurulan 3D makine anlatımı'], ['masal', '📖 Kıssa / çizgi film: Claude karakterleri ve mekânları kendisi çizer']].map(([k, n]) => `<option value="${k}" ${(d.style || 'motion') === k ? 'selected' : ''}>${n}</option>`).join('')}</select>
     <div id="c_skec" ${(d.style || 'motion') === 'skec' ? '' : 'hidden'} class="card" style="margin-top:8px;padding:12px">
       <label style="margin-top:0">Skeç oyuncuları <span class="small mute">(ilk işaretlenen ana karakter/anlatıcı; en fazla 5)</span></label>
       <div style="display:flex;flex-wrap:wrap;gap:8px 16px">${hosts.map(h => `<label style="display:flex;gap:6px;align-items:center;margin:0;font-weight:400"><input type="checkbox" data-cast="${h.i}" style="width:auto" ${(d.cast || []).includes(h.i) ? 'checked' : ''}> ${esc(h.name)}${h.kukla ? '' : ' <span class="small mute">(kukla yok)</span>'}${h.voice ? '' : ' <span class="small mute">· ses yok</span>'}</label>`).join('')}</div>
       <label>Altyazı</label><select id="c_cap"><option value="kelime" ${(d.capstyle || 'kelime') === 'kelime' ? 'selected' : ''}>Kelime kelime, ortada büyük (konuşan etiketiyle)</option><option value="cumle" ${d.capstyle === 'cumle' ? 'selected' : ''}>Cümle (2 satır)</option></select>
       <p class="help" style="margin:6px 0 0">Skeçte her bölüm tek bir "ya şöyle olsaydı?" fikrini 4–5 günlük durumda işler: karakter bir şey söyler, iç sesi tersini düşünür (ağız kapalı, düşünce balonu, yankılı ses), sonda ters köşe. Karakterleri ve seslerini Podcast → Sunucular ile <a href="/kukla">Kukla Stüdyosu</a>'nda ayarlarsınız; İngilizce kanal için İngilizce ElevenLabs sesleri seçin.</p></div>
+    <div id="c_masal" ${d.style === 'masal' ? '' : 'hidden'} class="card" style="margin-top:8px;padding:12px"><p class="help" style="margin:0">Konudan ya da verdiğiniz hikâye metninden Claude senaryoyu yazar, sonra karakterleri (insan, dört ayaklı hayvan, kuş), mekânları ve sahne sahne yerleşimi kendisi çizer; çizdiklerini görüntü olarak açıp kontrol eder ve düzeltir. Aynı çizim her sahnede kullanıldığı için karakterler tutarlıdır. Onaydan önce karakter sayfalarını ve sahne taslaklarını burada görürsünüz. Video: dikey 9:16, sarı vurgulu altyazı, kapanış kartı, ElevenLabs fon müziği. Avatar ve görsel tarz bu kanalda kullanılmaz.</p>
+      <label style="display:flex;gap:8px;align-items:center;margin-top:8px"><input type="checkbox" id="c_music" style="width:auto" ${d.music !== false ? 'checked' : ''}> Fon müziği (ElevenLabs Music; konuşurken kısılır)</label></div>
     <div id="c_mek" ${d.style === 'mek3d' ? '' : 'hidden'} class="card" style="margin-top:8px;padding:12px"><p class="help" style="margin:0">Açık gri zeminde, kesit görünüşlü 3D bir makine parça parça kurulur: her yeni parça bir sorunu çözer, sonra bütün düzenek çalışır (tur sayacı, zamanlar, ateşleme sırası). Claude anlatımı ve her adımda hangi parçanın geleceğini, kamerayı ve efekti yazar; video GitHub'da ücretsiz çizilir. Hazır ayrıntılı düzenekler: ${window.MEK3D ? Object.values(MEK3D.RIGS).map(r => r.ikon + ' ' + r.ad).join(', ') : ''}; başka her konuda Claude konuya özel düzeneği kendisi tasarlar. Avatar ve görsel tarz bu kanalda kullanılmaz.</p></div>
     <div id="c_yer" ${d.style === 'yer' ? '' : 'hidden'} class="card" style="margin-top:8px;padding:12px">
       <p class="help" style="margin:0 0 8px">Her bölümde kendi kliplerinizi (drone, telefon) yüklersiniz. Claude klip karelerine bakıp hangi cümlede hangi çekimin görüneceğini seçer, yeri web'de araştırıp anlatımı yazar; ElevenLabs okur. Videoda çekimlerin üstüne sarı başlıklar, konum etiketleri, sayaçlar, listeler ve OpenStreetMap verisiyle animasyonlu haritalar (konum, rota + km, ilçe ve komşuları) çizilir. Avatar ve görsel tarz bu kanalda kullanılmaz.</p>
@@ -91,12 +93,12 @@ function channelForm(d, hosts, name) {
     <p class="help">Dil seçildiğinde Claude senaryoyu, başlığı, açıklamayı ve ekran yazılarını o dilde yazar; ElevenLabs o dilde okur; rakip kanallar ve talep o dilin pazarında araştırılır. Avatarın sesi o dili iyi konuşan bir ElevenLabs sesi olmalı (Podcast → Sunucular ya da aşağıdaki ses kimliği). Niş raporunun açıklamaları ve bu panel Türkçe kalır.</p>
     <label style="display:flex;gap:8px;align-items:center;margin-top:10px"><input type="checkbox" id="c_avatar" style="width:auto" ${d.avatar === false ? '' : 'checked'}> Videoda konuşan avatar görünsün</label>`;
 }
-const formData = () => ({ name: $('#c_name').value, data: { series_total: $('#c_total') ? +$('#c_total').value || 0 : undefined, tempo: $('#c_tempo') ? $('#c_tempo').value : undefined, cta_pill: $('#c_pill') ? $('#c_pill').checked : undefined, tarz: $('#c_tarz') ? $('#c_tarz').value : undefined, country: $('#c_country') ? $('#c_country').value : undefined, style: $('#c_style').value, capstyle: $('#c_cap').value, cast: [...document.querySelectorAll('[data-cast]')].filter(x => x.checked).map(x => +x.dataset.cast), visuals: $('#c_vis').value, lang: $('#c_lang').value, nis: $('#c_nis').value, audience: $('#c_aud').value, series: $('#c_series').value, handle: $('#c_handle').value, yt_channel: $('#c_yt').value, host: +$('#c_host').value, theme: $('#c_theme').value, cta_word: $('#c_cta').value, cta_text: $('#c_ctat').value, seconds: +$('#c_sec').value, voice_id: $('#c_voice').value, facts: $('#c_facts').value, notes: $('#c_notes').value, avatar: $('#c_avatar').checked } });
+const formData = () => ({ name: $('#c_name').value, data: { series_total: $('#c_total') ? +$('#c_total').value || 0 : undefined, tempo: $('#c_tempo') ? $('#c_tempo').value : undefined, cta_pill: $('#c_pill') ? $('#c_pill').checked : undefined, tarz: $('#c_tarz') ? $('#c_tarz').value : undefined, country: $('#c_country') ? $('#c_country').value : undefined, style: $('#c_style').value, capstyle: $('#c_cap').value, cast: [...document.querySelectorAll('[data-cast]')].filter(x => x.checked).map(x => +x.dataset.cast), visuals: $('#c_vis').value, lang: $('#c_lang').value, nis: $('#c_nis').value, audience: $('#c_aud').value, series: $('#c_series').value, handle: $('#c_handle').value, yt_channel: $('#c_yt').value, host: +$('#c_host').value, theme: $('#c_theme').value, cta_word: $('#c_cta').value, cta_text: $('#c_ctat').value, seconds: +$('#c_sec').value, voice_id: $('#c_voice').value, facts: $('#c_facts').value, notes: $('#c_notes').value, avatar: $('#c_avatar').checked, music: $('#c_music') ? $('#c_music').checked : undefined } });
 const tzName = id => (window.TARZLAR && (TARZLAR.BY[id] || TARZLAR.BY.varsayilan).ad) || 'Varsayılan';
 const tzDesc = id => { const x = window.TARZLAR && (TARZLAR.BY[id] || TARZLAR.BY.varsayilan); return x ? x.aciklama + (x.kukla ? ' · Skeç (kukla) videolarında da kullanılabilir.' : ' · Yalnız bilgi (hareketli yazı) videolarında; skeçte varsayılan görünüm kullanılır.') : ''; };
 function bindStyle() {
   const s = $('#c_style'); const dim = () => document.querySelectorAll('.tz').forEach(b => { b.style.opacity = s && s.value === 'skec' && b.dataset.kukla !== '1' ? 0.35 : 1; });
-  if (s) s.onchange = () => { $('#c_skec').hidden = s.value !== 'skec'; if ($('#c_yer')) $('#c_yer').hidden = s.value !== 'yer'; if ($('#c_mek')) $('#c_mek').hidden = s.value !== 'mek3d'; dim(); };
+  if (s) s.onchange = () => { $('#c_skec').hidden = s.value !== 'skec'; if ($('#c_yer')) $('#c_yer').hidden = s.value !== 'yer'; if ($('#c_mek')) $('#c_mek').hidden = s.value !== 'mek3d'; if ($('#c_masal')) $('#c_masal').hidden = s.value !== 'masal'; dim(); };
   document.querySelectorAll('.tz').forEach(b => b.onclick = () => { $('#c_tarz').value = b.dataset.tz; document.querySelectorAll('.tz').forEach(x => x.style.borderColor = x === b ? 'var(--gold,#e8b04b)' : 'transparent'); $('#tz_ad').textContent = tzName(b.dataset.tz); $('#tz_help').textContent = tzDesc(b.dataset.tz); });
   dim();
 }
@@ -131,16 +133,17 @@ async function channelView(id, tab) {
 function episodesTab(ch) {
   const d = ch.data || {}, ideas = (ch.plan && ch.plan.fikirler) || [];
   return `<div class="card" style="margin-bottom:14px"><h3 style="margin-top:0">${d.series ? `<span class="day">${DAYW[d.lang] || 'GÜN'} ${ch.next_day}</span> ${esc(d.series)}` : 'Yeni bölüm'}</h3>
-      <label>${d.style === 'skec' ? 'Skeç fikri ("ya şöyle olsaydı?")' : d.style === 'yer' ? 'Yer (ve varsa bakış açısı)' : 'Bölüm konusu'}</label><textarea id="e_topic" rows="2" placeholder="${d.style === 'skec' ? 'Örn: What if you could hear everyone\'s thoughts for one day?' : d.style === 'yer' ? 'Örn: Gideros Koyu, Cide (Kastamonu) — denizden saklı koy' : 'Örn: Lastik basıncını yanlış ölçmenin 3 bedeli'}"></textarea>
+      <label>${d.style === 'skec' ? 'Skeç fikri ("ya şöyle olsaydı?")' : d.style === 'yer' ? 'Yer (ve varsa bakış açısı)' : d.style === 'masal' ? 'Hikâyenin konusu / dersi' : 'Bölüm konusu'}</label><textarea id="e_topic" rows="2" placeholder="${d.style === 'skec' ? 'Örn: What if you could hear everyone\'s thoughts for one day?' : d.style === 'yer' ? 'Örn: Gideros Koyu, Cide (Kastamonu) — denizden saklı koy' : 'Örn: Lastik basıncını yanlış ölçmenin 3 bedeli'}"></textarea>
       <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px">
         <div><label>Açılış önerin (isteğe bağlı)</label><input id="e_hook" placeholder="İlk cümle; Claude güçlendirir"></div>
         <div><label>Süre (sn)</label><input id="e_sec" type="number" min="15" max="180" value="${esc(d.seconds || 45)}"></div>
         <div><label>Gün numarası</label><input id="e_day" type="number" min="1" value="${ch.next_day}"></div></div>
       ${d.style === 'yer' ? `<label>Klipler <span class="small mute">(drone/telefon videoları; 3–20 klip, her biri 1 GB'a kadar; telefondan 1080p dışa aktarmanız yeterli)</span></label>
       <input type="file" id="e_clips" accept="video/*,.mov,.mp4,.m4v" multiple><div id="e_clist" class="small" style="margin-top:6px"></div>` : ''}
+      ${d.style === 'masal' ? `<label>Hikâye metni <span class="small mute">(isteğe bağlı — yazarsanız kelimesi kelimesine okunur; Claude yalnızca sahnelere böler, karakterleri ve mekânları çıkarır)</span></label><textarea id="e_metin" rows="5" placeholder="Örn: Bir gün bir sirk sahibi ormanda bir kurt yakalamış…"></textarea>` : ''}
       <label>Notlar</label><textarea id="e_notes" rows="2" placeholder="Bu bölüme özel istek, kullanılacak rakam ya da kaynak"></textarea>
       <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="e_web" style="width:auto" checked> Claude bilgileri web aramasıyla doğrulasın</label>
-      <div class="row tight" style="margin-top:10px"><button class="gold" id="e_go">${d.style === 'skec' ? '🎭 Claude skeçi yazsın' : 'Claude senaryoyu yazsın'}</button></div>
+      <div class="row tight" style="margin-top:10px"><button class="gold" id="e_go">${d.style === 'skec' ? '🎭 Claude skeçi yazsın' : d.style === 'masal' ? '📖 Claude hikâyeyi yazsın ve çizsin' : 'Claude senaryoyu yazsın'}</button></div>
       ${ideas.length ? `<details style="margin-top:12px"><summary class="small">💡 Niş planındaki fikirlerden seç (${ideas.length})</summary>${ideas.map((x, i) => `<div class="idea"><div><b>${esc(x.baslik)}</b><div class="small mute">"${esc(x.hook)}"${x.tur ? ' · ' + esc(x.tur) : ''}</div></div><button class="small" data-idea="${i}">Seç</button></div>`).join('')}</details>` : ''}
     </div>
     ${ch.episodes.length ? ch.episodes.map(e => `<a class="ep" href="#/b/${e.id}">${e.cover ? `<img src="${esc(e.cover)}">` : '<div class="ph">🎬</div>'}<div><div>${e.day ? `<span class="day">${DAYW[d.lang] || 'GÜN'} ${e.day}</span> ` : ''}<b>${esc(e.title || e.topic)}</b></div>
@@ -199,7 +202,7 @@ function bindChannel(ch, tab) {
     on('#e_go', async () => { $('#e_go').disabled = true; try {
       let clips;
       if (fl) { if (!fl.files.length) throw new Error('Önce klipleri seçin'); clips = await uploadClips([...fl.files], (i, m) => { const el = document.querySelector(`#cl${i} span`); if (el) el.textContent = m; }); }
-      const r = await api('/episodes', { method: 'POST', body: { channel_id: ch.id, topic: $('#e_topic').value, hook: $('#e_hook').value, seconds: +$('#e_sec').value, day: +$('#e_day').value, notes: $('#e_notes').value, web: $('#e_web').checked, clips } }); location.hash = '#/b/' + r.id; } catch (e) { toast(e.message, true); $('#e_go').disabled = false; } });
+      const r = await api('/episodes', { method: 'POST', body: { channel_id: ch.id, topic: $('#e_topic').value, hook: $('#e_hook').value, seconds: +$('#e_sec').value, day: +$('#e_day').value, notes: $('#e_notes').value, web: $('#e_web').checked, clips, metin: $('#e_metin') ? $('#e_metin').value : undefined } }); location.hash = '#/b/' + r.id; } catch (e) { toast(e.message, true); $('#e_go').disabled = false; } });
   }
 }
 
@@ -391,7 +394,7 @@ function skecView(ep) {
   if (working) pollTimer = setTimeout(render, 5000);
 }
 async function episodeView(id) {
-  const ep = await api('/episodes/' + id); if (ep.opts && ep.opts.pod) return skecView(ep); if (ep.yer) return yerView(ep);
+  const ep = await api('/episodes/' + id); if (ep.opts && ep.opts.pod) return skecView(ep); if (ep.yer) return yerView(ep); if (ep.masal) return masalView(ep, id);
   const sc = ep.script, working = ep.status === 'working', d = ep.channel.data || {}; window.MEKRIG = sc && sc.rig; window.MEKDZ = sc && sc.duzenek;
   const steps = [['script', 'Senaryo'], ['review', 'Onay'], ['voice', 'Ses'], ['render', 'Video'], ['done', 'Hazır']];
   const si = steps.findIndex(s => s[0] === ep.stage);
@@ -434,6 +437,68 @@ async function episodeView(id) {
   document.querySelectorAll('[data-copy]').forEach(b => b.onclick = () => navigator.clipboard.writeText(b.dataset.copy).then(() => toast('Kopyalandı')));
   if (window.HookUI) HookUI.bind(document, { onUse: k => act({ action: 'hook', i: k }, 'Açılış değişti'), onBoost: () => act({ action: 'guclendir' }, 'Claude açılışı güçlendiriyor') });
   if (working) pollTimer = setTimeout(render, 5000);
+}
+
+/* ---------- KISSA / ÇİZGİ FİLM bölümü: hikâye + Claude'un çizdiği karakter, mekân ve sahne taslakları ---------- */
+let MASAL_MOD = null;
+const masalMod = () => MASAL_MOD || (MASAL_MOD = import('/masal/masal.mjs'));
+const svgImg = (svg, st) => `<img src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}" style="${st}">`;
+async function masalView(ep, id) {
+  const sc = ep.script, working = ep.status === 'working', M = sc && sc.masal, d = ep.channel.data || {};
+  const steps = [['script', 'Hikâye + çizim'], ['review', 'Onay'], ['voice', 'Ses'], ['render', 'Video'], ['done', 'Hazır']];
+  const si = steps.findIndex(s => s[0] === ep.stage);
+  const kname = k => ((sc.karakterler || []).find(x => x.id === k) || { ad: k }).ad;
+  const mname = k => ((sc.mekanlar || []).find(x => x.id === k) || { ad: k }).ad || '';
+  app.innerHTML = `<a class="small mute" href="#/k/${ep.channel.id}/bolumler">← ${esc(ep.channel.name)}</a>
+    <h1 style="margin:4px 0">${d.series && ep.day ? `<span class="day">${DAYW[d.lang] || 'GÜN'} ${ep.day}</span> ` : ''}${esc(ep.title || ep.topic)}</h1>
+    <div class="row tight small mute" style="margin-bottom:10px">${steps.map((s, i) => `<span style="${i === si ? 'color:#fff;font-weight:700' : i < si ? 'color:#22c55e' : ''}">${i < si ? '✓ ' : ''}${s[1]}</span>`).join(' → ')}${ep.est_sec ? ` · ≈ ${ep.est_sec} sn` : ''}</div>
+    ${working ? `<div class="card" style="margin-bottom:12px"><div class="spin" style="display:inline-block;width:16px;height:16px;vertical-align:middle"></div> <span class="small">${esc(ep.progress || ep.stage_name)}</span></div>` : ''}
+    ${ep.status === 'error' ? `<div class="card err" style="margin-bottom:12px">${esc(ep.error)} <button class="small" id="retry">Tekrar dene</button></div>` : ''}
+    ${ep.video_url ? `<div class="card vid9" style="margin-bottom:14px;display:flex;gap:16px;flex-wrap:wrap"><video src="${esc(ep.video_url)}" controls playsinline poster="${esc(ep.cover_url || '')}"></video>
+      <div style="flex:1;min-width:240px"><a class="btn small gold" href="${esc(ep.video_url)}" download>⬇ Videoyu indir</a> ${ep.cover_url ? `<a class="btn small" href="${esc(ep.cover_url)}" download>⬇ Kapak</a>` : ''}
+        ${sc ? `<label>YouTube başlığı</label><div class="copy"><input value="${esc(sc.title)}" readonly><button class="small" data-copy="${esc(sc.title)}">Kopyala</button></div>
+        <label>Açıklama</label><div class="copy"><textarea rows="4" readonly>${esc(sc.description)}</textarea><button class="small" data-copy="${esc(sc.description)}">Kopyala</button></div>
+        ${(sc.tags || []).length ? `<label>Etiketler</label><div class="copy"><input value="${esc(sc.tags.join(', '))}" readonly><button class="small" data-copy="${esc(sc.tags.join(', '))}">Kopyala</button></div>` : ''}
+        ${sc.pinned ? `<label>Sabit yorum</label><div class="copy"><input value="${esc(sc.pinned)}" readonly><button class="small" data-copy="${esc(sc.pinned)}">Kopyala</button></div>` : ''}` : ''}</div></div>` : ''}
+    ${sc ? `${window.HookUI ? HookUI.card(ep.hook, { first: sc.scenes[0] && sc.scenes[0].say, where: 'İlk sahne', unit: 'sahne', canUse: !working, canBoost: !working }) : ''}
+      <label>Video başlığı</label><input id="title" value="${esc(sc.title)}" ${working ? 'disabled' : ''}>
+      ${M ? `<h2 style="margin-top:18px">Karakterler <span class="small mute">· Claude çizdi; her sahnede aynı çizim kullanılır</span></h2><div id="mk_chars" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px"></div>
+        <h2 style="margin-top:18px">Mekânlar</h2><div id="mk_places" style="display:flex;gap:10px;overflow-x:auto"></div>` : (working ? '' : '<div class="warn" style="margin-top:12px">Çizim tasarımı henüz yok. Aşağıdan "Tasarımı baştan yap"a basın.</div>')}
+      <h2 style="margin-top:18px">Sahneler <span class="small mute">· ${sc.scenes.length} sahne${M ? ' · taslak kareler' : ''}</span></h2>
+      <div id="scenes">${sc.scenes.map((s, i) => `<div class="card" data-i="${i}" style="display:flex;gap:12px;margin-bottom:8px;align-items:flex-start"><div data-sb="${i}" style="width:120px;flex:none;aspect-ratio:9/16;background:#222;border-radius:8px;overflow:hidden"></div>
+        <div style="flex:1"><div class="small mute">${i + 1}. sahne · ${esc(mname(s.mekan))}${(s.kimler || []).length ? ' · ' + s.kimler.map(kname).map(esc).join(', ') : ''}${s.konusan ? ' · 🗣 ' + esc(kname(s.konusan)) : ''}</div>
+        <textarea data-f="say" rows="2" ${working ? 'disabled' : ''}>${esc(s.say)}</textarea><div class="small mute">${esc(s.ne || '')}${(s.vurgu_kelime || []).length ? ' · <span style="color:#ffd23c">' + s.vurgu_kelime.map(esc).join(', ') + '</span>' : ''}</div></div></div>`).join('')}</div>
+      ${working ? '' : `<div class="card" style="margin:12px 0"><div class="row tight" style="flex-wrap:wrap;gap:8px"><button id="save">Değişiklikleri kaydet</button>${M ? `<button class="gold" id="produce">🎬 ${ep.voice ? 'Videoyu çiz' : 'Seslendir ve videoyu oluştur'}</button>` : ''}${ep.voice ? '<button class="small" id="revoice">🔊 Yeniden seslendir</button>' : ''}</div>
+        <p class="help" style="margin:6px 0 0">Seslendirme ve fon müziği ElevenLabs'te (≈ ${sc.scenes.reduce((a, s) => a + s.say.length, 0).toLocaleString('tr')} karakter${d.music !== false ? ' + müzik' : ''}), video GitHub Actions'ta ücretsiz çizilir (1 dakikalık video ≈ 3–6 dk).</p>
+        <label style="margin-top:12px">Çizimi düzelttir <span class="small mute">(hikâye aynı kalır)</span></label><textarea id="dfb" rows="2" placeholder="Örn: Aslan daha iri ve yeleli olsun; 5. sahnede kafesler ekrana sığmıyor; sirk daha karanlık olsun"></textarea><div class="row tight" style="margin-top:6px;gap:8px"><button class="small" id="redesign">🎨 Tasarımı düzelt</button><button class="small" id="redesign0">Tasarımı baştan yap</button></div>
+        <label style="margin-top:12px">Hikâyeyi düzelttir <span class="small mute">(sonra çizim de güncellenir)</span></label><textarea id="fb" rows="2" placeholder="Örn: Sondaki ders daha kısa olsun; bir tilki karakteri ekle"></textarea><button class="small" id="rescript" style="margin-top:6px">Düzeltmeyle yeniden yaz</button></div>`}` : ''}
+    <details class="card" style="margin-top:14px"><summary class="small">Bölüm ayarları</summary><label>Gün numarası</label><input id="dayn" type="number" min="1" value="${ep.day || 1}" style="width:120px"> <button class="small" id="dayb">Kaydet</button>
+      <p class="small" style="margin-top:12px">Bölümü sil: senaryo, çizim, ses ve video dosyaları kalıcı olarak silinir.</p><button class="danger small" id="del">Bölümü sil</button></details>`;
+  const act = async (b, msg) => { try { await api(`/episodes/${id}/action`, { method: 'POST', body: b }); if (msg) toast(msg); render(); } catch (e) { toast(e.message, true); } };
+  const on = (s, fn) => { const el = $(s); if (el) el.onclick = fn; };
+  const script = () => ({ title: $('#title').value, scenes: [...document.querySelectorAll('#scenes [data-i]')].map(r => ({ ...sc.scenes[+r.dataset.i], say: r.querySelector('[data-f=say]').value })) });
+  on('#save', () => act({ action: 'save', script: script() }, 'Kaydedildi'));
+  on('#produce', async () => { try { await api(`/episodes/${id}/action`, { method: 'POST', body: { action: 'save', script: script() } }); await act({ action: 'produce' }); } catch (e) { toast(e.message, true); } });
+  on('#revoice', () => act({ action: 'revoice' }));
+  on('#redesign', () => { if (!$('#dfb').value.trim()) return toast('Ne değişsin, yazın', true); act({ action: 'redesign', feedback: $('#dfb').value }, 'Claude çizimi düzeltiyor (10–40 dk)'); });
+  on('#redesign0', () => confirm('Karakterler, mekânlar ve sahne planı baştan çizilsin mi? (10–40 dk)') && act({ action: 'redesign' }, 'Claude baştan çiziyor'));
+  on('#rescript', () => act({ action: 'rescript', feedback: $('#fb').value }));
+  on('#retry', () => act({ action: 'retry' }));
+  on('#dayb', () => act({ action: 'day', day: +$('#dayn').value }, 'Gün numarası kaydedildi'));
+  on('#del', async () => { if (!confirm('Bu bölüm, sesi ve videosuyla kalıcı olarak silinsin mi? Geri alınamaz.')) return; await act({ action: 'delete' }); location.hash = `#/k/${ep.channel.id}/bolumler`; });
+  document.querySelectorAll('[data-copy]').forEach(b => b.onclick = () => navigator.clipboard.writeText(b.dataset.copy).then(() => toast('Kopyalandı')));
+  if (window.HookUI) HookUI.bind(document, { onUse: k => act({ action: 'hook', i: k }, 'Açılış değişti'), onBoost: () => act({ action: 'guclendir' }, 'Claude açılışı güçlendiriyor') });
+  if (working) pollTimer = setTimeout(render, 6000);
+  if (M) {   // çizimler tarayıcıda, videodakiyle aynı motorla
+    try {
+      const X = await masalMod();
+      $('#mk_chars').innerHTML = M.karakterler.map(c => `<div class="card" style="padding:6px;background:#fff">${svgImg(X.sheetSVG(X.prepChar(c)), 'width:100%;display:block')}<div class="small" style="color:#333;text-align:center">${esc(c.ad || c.id)}</div></div>`).join('');
+      $('#mk_places').innerHTML = M.mekanlar.map(p => { const W = Math.max(1080, +p.genislik || 1600); return `<div style="flex:none;text-align:center">${svgImg(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} 1920" width="${W}" height="1920"><rect width="100%" height="100%" fill="#333"/>${(p.katmanlar || []).slice().sort((a, b) => a.derinlik - b.derinlik).map(k => X.sanitize(k.svg)).join('')}</svg>`, 'height:260px;border-radius:8px')}<div class="small mute">${esc(p.ad || p.id)}</div></div>`; }).join('');
+      const DUR = 4, m = { sec: M.sahneler.length * DUR, ow: 1080, oh: 1920, masal: { ...M, sahneler: M.sahneler.map((s, i) => ({ ...s, t0: i * DUR })), kelimeler: [] } };
+      const P = X.masalPrepare(m);
+      document.querySelectorAll('[data-sb]').forEach(el => { const i = +el.dataset.sb; if (i < M.sahneler.length) el.innerHTML = svgImg(X.masalFrame(m, P, i * DUR + 1.6), 'width:100%;height:100%;display:block'); });
+    } catch (e) { console.error(e); toast('Çizim önizlemesi açılamadı: ' + e.message, true); }
+  }
 }
 
 /* ---------- bağlantılar (anahtarlar) ---------- */

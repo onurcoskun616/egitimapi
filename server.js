@@ -1062,6 +1062,8 @@ http.createServer(async (req, res) => {
       const fps = String(process.env.ANDROID_CERT_SHA256 || 'F8:55:D1:5C:DC:50:F8:82:F3:9D:CA:DB:90:38:98:A6:AF:FC:91:DE:D1:E4:70:D1:62:FD:AF:1E:86:FF:2D:ED').split(',').map(s => s.trim()).filter(Boolean);
       return send(res, 200, fps.length ? [{ relation: ['delegate_permission/common.handle_all_urls'], target: { namespace: 'android_app', package_name: process.env.ANDROID_PACKAGE || 'tr.egitimstudyosu.app', sha256_cert_fingerprints: fps } }] : []);
     }
+    // Kıssa/çizgi film tasarım önizlemesi: aynı çizim motoru tarayıcıda (saf modül, düğüm bağımlılığı yok)
+    if (url.pathname === '/masal/masal.mjs') { res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache' }); return fs.createReadStream(path.join(__dirname, 'render', 'kukla', 'masal.mjs')).pipe(res); }
     // 3B mekanizma sahnesi tarayıcı önizlemesi için (render/mek3d + yazı tipleri)
     if (/^\/mek3d\//.test(url.pathname)) {
       const MK3 = path.join(__dirname, 'render', 'mek3d'), name = url.pathname.slice(7);

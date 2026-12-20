@@ -1,7 +1,11 @@
 // GitHub Actions Claude işçisi: görevdeki istemleri Claude Code (abonelik jetonu) ile çalıştırır,
 // yanıtları uygulamaya geri gönderir. Araç kullanımı kapalıdır (web: true istemlerde yalnızca web araması açılır).
 import { spawn } from 'node:child_process';
-import { writeFile, mkdtemp } from 'node:fs/promises';
+import { writeFile, mkdtemp, readFile, copyFile, mkdir, readdir } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { execSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+const HERE = path.dirname(fileURLToPath(import.meta.url));
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -29,7 +33,18 @@ function runClaude(system, user, model, dir, i, web, opt = {}) {
       if (!names.length) return ok({ error: 'görsel indirilemedi' });
       user = `${user}\n\nGörsel dosyaları (bu klasörde): ${names.join(', ')}`;
     }
-    const args = cwd
+    // masal: Claude karakter/mekân/sahne tasarımını tasarim.json'a yazar, "node cizim.mjs" ile PNG'ye çizip bakar ve düzeltir
+    if (opt.masal) {
+      cwd = await mkdtemp(path.join(dir, `masal-${i}-`));
+      for (const f of ['masal.mjs', 'cizim.mjs']) await copyFile(path.join(HERE, 'kukla', f), path.join(cwd, f));
+      await writeFile(path.join(cwd, 'girdi.json'), JSON.stringify(opt.masal, null, 1));
+      if (opt.masal.onceki) await writeFile(path.join(cwd, 'tasarim.json'), JSON.stringify(opt.masal.onceki, null, 1));
+      try { execSync('which rsvg-convert', { stdio: 'ignore' }); } catch { try { execSync('sudo apt-get install -y -q librsvg2-bin fonts-dejavu-core', { stdio: 'inherit' }); } catch (e) { console.error('rsvg kurulamadı:', e.message); } }
+      try { const fd = path.join(process.env.HOME || '/root', '.fonts'); await mkdir(fd, { recursive: true }); for (const f of await readdir(path.join(HERE, 'kukla', 'fonts'))) if (/\.ttf$/i.test(f)) await copyFile(path.join(HERE, 'kukla', 'fonts', f), path.join(fd, f)); execSync('fc-cache -f', { stdio: 'ignore' }); } catch { }
+    }
+    const args = opt.masal
+      ? ['-p', '--output-format', 'json', '--system-prompt-file', sysFile, '--tools', 'Read,Write,Edit,Bash', '--allowedTools', 'Read', 'Write', 'Edit', 'Bash(node cizim.mjs:*)', '--max-turns', String(Math.max(20, Math.min(150, +opt.max_turns || 80))), '--no-session-persistence']
+      : cwd
       ? ['-p', '--output-format', 'json', '--system-prompt-file', sysFile, '--tools', 'Read', '--allowedTools', 'Read', '--max-turns', String(Math.max(6, Math.min(30, +opt.max_turns || 6))), '--no-session-persistence']
       : web
       ? ['-p', '--output-format', 'json', '--system-prompt-file', sysFile, '--tools', 'WebSearch,WebFetch', '--allowedTools', 'WebSearch', 'WebFetch', '--max-turns', String(turns), '--no-session-persistence']
@@ -41,10 +56,12 @@ function runClaude(system, user, model, dir, i, web, opt = {}) {
     p.stdout.setEncoding('utf8'); p.stderr.setEncoding('utf8'); p.stdout.on('data', d => out += d); p.stderr.on('data', d => err += d);
     p.on('close', code => {
       clearTimeout(timer);
+      if (timedOut && opt.masal && existsSync(path.join(cwd, 'tasarim.json'))) { readFile(path.join(cwd, 'tasarim.json'), 'utf8').then(txt => ok({ text: txt, note: 'süre doldu; son tasarım kullanıldı' })); return; }
       if (timedOut) return ok({ error: `süre aşıldı (${Math.round(limitMs / 60000)} dk)` });
       try {
         const j = JSON.parse(out);
-        if (j.subtype === 'error_max_turns') return ok({ error: `adım sınırına (${turns}) ulaşıldı; iş tamamlanamadı` });
+        if (j.subtype === 'error_max_turns' && !(opt.masal && existsSync(path.join(cwd, 'tasarim.json')))) return ok({ error: `adım sınırına (${turns}) ulaşıldı; iş tamamlanamadı` });
+        if (opt.masal && existsSync(path.join(cwd, 'tasarim.json'))) { readFile(path.join(cwd, 'tasarim.json'), 'utf8').then(txt => ok({ text: txt, note: String(j.result || '').slice(0, 2000), usage: j.usage ? { ...j.usage, cost_usd: j.total_cost_usd || 0 } : null })); return; }
         if (j.is_error || code !== 0) return ok({ error: (j.result || err || 'claude hata kodu ' + code).toString().slice(0, 500) });
         ok({ text: j.result, usage: j.usage ? { ...j.usage, cost_usd: j.total_cost_usd || 0 } : null });
       } catch { ok({ error: ('çıktı okunamadı: ' + (err || out)).slice(0, 500) }); }
