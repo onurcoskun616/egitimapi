@@ -140,7 +140,7 @@ function mekMan(bundle) {
   });
   const dur = Math.max(t, +bundle.audioDuration || 0) + 0.3;
   // 3B sahne 2/3 çözünürlükte çizilir (yazılımsal WebGL yavaş), sonda hedef boyuta büyütülür
-  const man = { rig: bundle.rig || 'motor', w: Math.round(SIZE[0] * 2 / 3 / 2) * 2, h: Math.round(SIZE[1] * 2 / 3 / 2) * 2, dur, steps, words, captions: true, badge: null, q: { shadow: 1024 } };
+  const man = { rig: bundle.rig || 'motor', w: Math.round(SIZE[0] * 2 / 3 / 2) * 2, h: Math.round(SIZE[1] * 2 / 3 / 2) * 2, dur, steps, words, captions: true, badge: null, q: { shadow: 1024 }, rig_opts: bundle.duzenek ? { duzenek: bundle.duzenek } : {} };
   return { man, dur, SIZE };
 }
 async function mekShard(bundle) {

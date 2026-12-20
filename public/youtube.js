@@ -60,7 +60,7 @@ function channelForm(d, hosts, name) {
       <div style="display:flex;flex-wrap:wrap;gap:8px 16px">${hosts.map(h => `<label style="display:flex;gap:6px;align-items:center;margin:0;font-weight:400"><input type="checkbox" data-cast="${h.i}" style="width:auto" ${(d.cast || []).includes(h.i) ? 'checked' : ''}> ${esc(h.name)}${h.kukla ? '' : ' <span class="small mute">(kukla yok)</span>'}${h.voice ? '' : ' <span class="small mute">· ses yok</span>'}</label>`).join('')}</div>
       <label>Altyazı</label><select id="c_cap"><option value="kelime" ${(d.capstyle || 'kelime') === 'kelime' ? 'selected' : ''}>Kelime kelime, ortada büyük (konuşan etiketiyle)</option><option value="cumle" ${d.capstyle === 'cumle' ? 'selected' : ''}>Cümle (2 satır)</option></select>
       <p class="help" style="margin:6px 0 0">Skeçte her bölüm tek bir "ya şöyle olsaydı?" fikrini 4–5 günlük durumda işler: karakter bir şey söyler, iç sesi tersini düşünür (ağız kapalı, düşünce balonu, yankılı ses), sonda ters köşe. Karakterleri ve seslerini Podcast → Sunucular ile <a href="/kukla">Kukla Stüdyosu</a>'nda ayarlarsınız; İngilizce kanal için İngilizce ElevenLabs sesleri seçin.</p></div>
-    <div id="c_mek" ${d.style === 'mek3d' ? '' : 'hidden'} class="card" style="margin-top:8px;padding:12px"><p class="help" style="margin:0">Açık gri zeminde, kesit görünüşlü 3D bir makine parça parça kurulur: her yeni parça bir sorunu çözer, sonra bütün düzenek çalışır (tur sayacı, zamanlar, ateşleme sırası). Claude anlatımı ve her adımda hangi parçanın geleceğini, kamerayı ve efekti yazar; video GitHub'da ücretsiz çizilir. Hazır düzenekler: ${window.MEK3D ? Object.values(MEK3D.RIGS).map(r => r.ikon + ' ' + r.ad).join(', ') : ''}. Avatar ve görsel tarz bu kanalda kullanılmaz.</p></div>
+    <div id="c_mek" ${d.style === 'mek3d' ? '' : 'hidden'} class="card" style="margin-top:8px;padding:12px"><p class="help" style="margin:0">Açık gri zeminde, kesit görünüşlü 3D bir makine parça parça kurulur: her yeni parça bir sorunu çözer, sonra bütün düzenek çalışır (tur sayacı, zamanlar, ateşleme sırası). Claude anlatımı ve her adımda hangi parçanın geleceğini, kamerayı ve efekti yazar; video GitHub'da ücretsiz çizilir. Hazır ayrıntılı düzenekler: ${window.MEK3D ? Object.values(MEK3D.RIGS).map(r => r.ikon + ' ' + r.ad).join(', ') : ''}; başka her konuda Claude konuya özel düzeneği kendisi tasarlar. Avatar ve görsel tarz bu kanalda kullanılmaz.</p></div>
     <div id="c_yer" ${d.style === 'yer' ? '' : 'hidden'} class="card" style="margin-top:8px;padding:12px">
       <p class="help" style="margin:0 0 8px">Her bölümde kendi kliplerinizi (drone, telefon) yüklersiniz. Claude klip karelerine bakıp hangi cümlede hangi çekimin görüneceğini seçer, yeri web'de araştırıp anlatımı yazar; ElevenLabs okur. Videoda çekimlerin üstüne sarı başlıklar, konum etiketleri, sayaçlar, listeler ve OpenStreetMap verisiyle animasyonlu haritalar (konum, rota + km, ilçe ve komşuları) çizilir. Avatar ve görsel tarz bu kanalda kullanılmaz.</p>
       <label style="margin-top:0">Haritanın ülkesi</label><input id="c_country" value="${esc(d.country || 'Türkiye')}" placeholder="Türkiye"></div>
@@ -215,7 +215,8 @@ const LISTF = ['ikinci_items', 'urunler'];
 const isTrend = s => s.type === 'grafik' || (s.type === 'madde' && /^(trend|carpi)/.test(s.visual || ''));
 const itemsText = s => (s.items || []).map(x => s.type === 'cubuk' ? [x.label, x.value, x.alt, x.renk === 'kirmizi' ? 'kirmizi' : ''].filter(v => v !== '' && v != null).join(' | ') : s.type === 'fis' ? [x.label, x.value].join(' | ') : typeof x === 'string' ? x : [x.label, isTrend(s) ? x.trend : x.icon].filter(Boolean).join(' | ')).join('\n');
 function mekRow(s, i, working) {   // 3D mekanizma adımı
-  const dis = working ? 'disabled' : '', R = (window.MEK3D && MEK3D.RIGS[window.MEKRIG || 'motor']) || { parcalar: {}, kameralar: {}, efekt: {} }, O = (window.MEK3D && MEK3D.ORTAK) || { hareket: {}, isaret: {} };
+  const dis = working ? 'disabled' : '', DZ = window.MEKDZ, O = (window.MEK3D && MEK3D.ORTAK) || { hareket: {}, isaret: {} };
+  const R = DZ ? (() => { const parcalar = {}, kameralar = { genel: 'genel', on: 'önden', ust: 'üstten', yan: 'yandan', uzak: 'uzaktan', arka: 'arkadan' }; (DZ.parcalar || []).forEach(p => { parcalar[p.id] = p.etiket || p.id; kameralar['yakin:' + p.id] = 'yakın: ' + (p.etiket || p.id); }); return { parcalar, kameralar, efekt: { yok: '' }, alanlar: { etiket: 'bool' } }; })() : (window.MEK3D && MEK3D.RIGS[window.MEKRIG || 'motor']) || { parcalar: {}, kameralar: {}, efekt: {} };
   const sel = (f, obj, cur, empty) => `<select data-f="${f}" ${dis} style="width:auto">${empty ? `<option value="">${empty}</option>` : ''}${Object.keys(obj).map(k => `<option value="${k}" ${k === cur ? 'selected' : ''} title="${esc(obj[k])}">${k}</option>`).join('')}</select>`;
   const parts = Object.keys(R.parcalar).join(', ');
   return `<div class="scn" data-i="${i}" data-type="mek"><div class="no">${i + 1}</div><div>
@@ -223,7 +224,8 @@ function mekRow(s, i, working) {   // 3D mekanizma adımı
     <div class="flds"><div style="grid-column:1/-1"><label>Eklenecek parçalar <span class="small mute">(virgülle: ${esc(parts)})</span></label><input data-f="parca_ekle" value="${esc((s.parca_ekle || []).join(', '))}" ${dis}></div>
       <div><label>Kaldırılacak</label><input data-f="parca_cikar" value="${esc((s.parca_cikar || []).join(', '))}" ${dis}></div>
       <div><label>Üst başlık</label><input data-f="baslik" value="${esc(s.baslik || '')}" ${dis} placeholder="BUJİ"></div>
-      <div><label>Altyazıda kırmızı kelime</label><input data-f="vurgu_kelime" value="${esc((s.vurgu_kelime || []).join(', '))}" ${dis}></div></div>
+      <div><label>Altyazıda kırmızı kelime</label><input data-f="vurgu_kelime" value="${esc((s.vurgu_kelime || []).join(', '))}" ${dis}></div>
+      ${DZ ? `<div style="grid-column:1/-1"><label>Çalışan hareketler <span class="small mute">(virgülle: ${esc((DZ.hareketler || []).map(h => h.id).join(', '))})</span></label><input data-f="aktif" value="${esc((s.aktif || []).join(', '))}" ${dis}></div>` : ''}</div>
     <div class="sel3" style="flex-wrap:wrap">${sel('kamera', R.kameralar, s.kamera)}${sel('hareket', O.hareket, s.hareket)}${sel('efekt', R.efekt, s.efekt)}${sel('vurgu', R.parcalar, s.vurgu, 'vurgu yok')}${sel('isaret', O.isaret, s.isaret, 'işaret yok')}
       <select data-f="baslik_renk" ${dis} style="width:auto"><option value="sari">sarı başlık</option><option value="kirmizi" ${s.baslik_renk === 'kirmizi' ? 'selected' : ''}>kırmızı başlık</option></select>
       ${Object.entries(R.alanlar || {}).map(([k, ty]) => ty === 'bool' ? `<label style="display:flex;gap:4px;align-items:center;margin:0;font-weight:400"><input type="checkbox" data-f="${k}" data-ty="bool" ${s[k] ? 'checked' : ''} ${dis} style="width:auto"> ${k.replace(/_/g, ' ')}</label>`
@@ -257,7 +259,7 @@ function collectScenes(orig) {
   return [...document.querySelectorAll('.scn')].map((r, i) => {
     const o = { ...orig[i] }; r.querySelectorAll('[data-f]').forEach(el => {
       const k = el.dataset.f, v = el.value;
-      if (o.type === 'mek' && ['parca_ekle', 'parca_cikar', 'vurgu_kelime'].includes(k)) o[k] = v.split(',').map(x => x.trim()).filter(Boolean);
+      if (o.type === 'mek' && ['parca_ekle', 'parca_cikar', 'vurgu_kelime', 'aktif'].includes(k)) o[k] = v.split(',').map(x => x.trim()).filter(Boolean);
       else if (o.type === 'mek' && el.dataset.ty === 'bool') o[k] = el.checked;
       else if (o.type === 'mek' && el.dataset.ty === 'list') { if (v === '') delete o[k]; else o[k] = /^\d+$/.test(v) ? +v : v; }
       else if (o.type === 'mek' && el.dataset.ty === 'num') { if (v === '') delete o[k]; else o[k] = +v; }
@@ -390,7 +392,7 @@ function skecView(ep) {
 }
 async function episodeView(id) {
   const ep = await api('/episodes/' + id); if (ep.opts && ep.opts.pod) return skecView(ep); if (ep.yer) return yerView(ep);
-  const sc = ep.script, working = ep.status === 'working', d = ep.channel.data || {}; window.MEKRIG = sc && sc.rig;
+  const sc = ep.script, working = ep.status === 'working', d = ep.channel.data || {}; window.MEKRIG = sc && sc.rig; window.MEKDZ = sc && sc.duzenek;
   const steps = [['script', 'Senaryo'], ['review', 'Onay'], ['voice', 'Ses'], ['render', 'Video'], ['done', 'Hazır']];
   const si = steps.findIndex(s => s[0] === ep.stage);
   app.innerHTML = `<a class="small mute" href="#/k/${ep.channel.id}/bolumler">← ${esc(ep.channel.name)}</a>

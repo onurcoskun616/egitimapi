@@ -1,0 +1,30 @@
+<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>html,body{margin:0;height:100%;background:#d7dadf;overflow:hidden;font:14px system-ui,sans-serif}#v{width:100%;height:100%;object-fit:contain;display:block}
+#bar{position:absolute;left:8px;right:8px;bottom:8px;display:flex;gap:8px;align-items:center;background:rgba(20,22,26,.7);color:#fff;border-radius:10px;padding:6px 10px}
+#bar button{background:#ffc928;border:0;border-radius:8px;padding:6px 12px;font-weight:700;cursor:pointer}#bar input{flex:1}#msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#333;text-align:center;padding:20px}</style></head>
+<body><canvas id="v"></canvas><div id="msg">3D önizleme yükleniyor…</div><div id="bar" hidden><button id="pp">❚❚</button><input id="sk" type="range" min="0" max="100" step="0.1" value="0"><span id="tm">0:00</span></div>
+<script type="module">
+import './sahne.js';
+const cv = document.getElementById('v'), cx = cv.getContext('2d'), msg = document.getElementById('msg'), bar = document.getElementById('bar'), pp = document.getElementById('pp'), sk = document.getElementById('sk'), tm = document.getElementById('tm');
+let man = null, t = 0, playing = true, last = 0;
+const fmt = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+async function start(m, from) {
+  try {
+    man = m; await window.mekSetup(m); cv.width = m.w; cv.height = m.h;
+    for (let i = 0; i < Math.floor(from * 30); i++) window.mekStep(i / 30);   // başa sarmadan ilerle
+    t = from; msg.style.display = "none"; bar.hidden = false; sk.max = m.dur; last = performance.now(); requestAnimationFrame(loop);
+  } catch (e) { msg.textContent = 'Önizleme açılamadı: ' + e.message; }
+}
+function loop(now) {
+  const dt = Math.min(.1, (now - last) / 1000); last = now;
+  if (playing) { t += dt; if (t > man.dur) { t = man.dur; playing = false; pp.textContent = '▶'; } }
+  cx.drawImage(window.mekDraw(t), 0, 0); sk.value = t; tm.textContent = fmt(t) + ' / ' + fmt(man.dur);
+  requestAnimationFrame(loop);
+}
+function seek(s) { sessionStorage.setItem('mek3d_onizle', JSON.stringify({ man, from: s })); location.reload(); }
+pp.onclick = () => { if (t >= man.dur) return seek(0); playing = !playing; pp.textContent = playing ? '❚❚' : '▶'; };
+sk.onchange = () => seek(+sk.value);
+addEventListener('message', e => { if (e.origin !== location.origin || !e.data) return; if (e.data.man) { if (man) { sessionStorage.setItem('mek3d_onizle', JSON.stringify({ man: e.data.man, from: e.data.from || 0 })); location.reload(); } else start(e.data.man, e.data.from || 0); } if (e.data.seek != null && man) seek(e.data.seek); });
+const saved = sessionStorage.getItem('mek3d_onizle');
+if (saved) { sessionStorage.removeItem('mek3d_onizle'); const s = JSON.parse(saved); start(s.man, s.from || 0); } else parent.postMessage({ mek3dReady: true }, location.origin);
+</script></body></html>

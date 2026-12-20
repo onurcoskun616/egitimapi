@@ -557,4 +557,127 @@ function diferansiyel({ THREE, scene, M, opts }) {
   return { parts, cams, update, overlay, conflicts: {}, tuketilen: [], kalici: ['viraj'], baslangic: opts.baslangic || [] };
 }
 
-export const RIGS = { motor, fren, sanziman, diferansiyel };
+// ======================= SERBEST DÜZENEK (Claude konuya göre tasarlar) =======================
+// opts.duzenek = { parcalar:[{id, sekil, boyut, konum, donme, renk, malzeme, ebeveyn, eksen, yol, yazi, etiket}], hareketler:[{id, parca, tur, ...}] }
+function serbest({ THREE, scene, M, opts }) {
+  const K = kit(THREE, M); const D = opts.duzenek || { parcalar: [], hareketler: [] };
+  const parts = {}, objs = {}, info = {};
+  const root = new THREE.Group(); root.position.y = -6.2; scene.add(root);   // Claude'un zemini y=0
+  const MAT = {
+    mat: c => new THREE.MeshStandardMaterial({ color: c, roughness: .82, metalness: .02 }),
+    plastik: c => new THREE.MeshStandardMaterial({ color: c, roughness: .42, metalness: .05 }),
+    metal: c => new THREE.MeshStandardMaterial({ color: c, roughness: .32, metalness: .85 }),
+    krom: c => new THREE.MeshStandardMaterial({ color: c, roughness: .16, metalness: 1, envMapIntensity: 1.2 }),
+    cam: c => new THREE.MeshStandardMaterial({ color: c, roughness: .08, metalness: .1, transparent: true, opacity: .32, depthWrite: false }),
+    lastik: c => new THREE.MeshStandardMaterial({ color: c, roughness: .95, metalness: 0 }),
+    ahsap: c => new THREE.MeshStandardMaterial({ color: c, roughness: .75, metalness: 0 }),
+    isik: c => new THREE.MeshStandardMaterial({ color: c, roughness: .4, emissive: new THREE.Color(c), emissiveIntensity: .9 }),
+  };
+  const num = (v, d, a = -200, b = 200) => { v = +v; return isFinite(v) ? Math.max(a, Math.min(b, v)) : d; };
+  const v3 = (a, d = [0, 0, 0]) => Array.isArray(a) ? [0, 1, 2].map(i => num(a[i], d[i])) : d.slice();
+  const col = c => /^#[0-9a-f]{3,8}$/i.test(String(c || '')) ? c : '#9aa1a9';
+  const axisRot = (o, e) => { if (e === 'x') o.rotation.z = Math.PI / 2; else if (e === 'z') o.rotation.x = Math.PI / 2; };
+  function screenTex(txt, bg, fg, w, h) {
+    const c = document.createElement('canvas'); c.width = 512; c.height = Math.max(64, Math.round(512 * h / Math.max(.1, w))); const x = c.getContext('2d');
+    x.fillStyle = bg; x.fillRect(0, 0, c.width, c.height); x.fillStyle = fg; x.textAlign = 'center'; x.textBaseline = 'middle';
+    const lines = String(txt || '').split('\n').slice(0, 3); let fs = Math.min(c.height / (lines.length + .6), 140);
+    x.font = `bold ${fs}px Cap, sans-serif`; while (lines.some(l => x.measureText(l).width > c.width * .9) && fs > 20) { fs -= 4; x.font = `bold ${fs}px Cap, sans-serif`; }
+    lines.forEach((l, i) => x.fillText(l, c.width / 2, c.height / 2 + (i - (lines.length - 1) / 2) * fs * 1.1));
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  }
+  function build(p) {
+    const b = Array.isArray(p.boyut) ? p.boyut.map(x => num(x, 1, .02, 120)) : [1, 1, 1];
+    const m = (MAT[p.malzeme] || MAT.mat)(col(p.renk)); let o;
+    switch (p.sekil) {
+      case 'silindir': o = K.cyl(b[0] || 1, b[2] != null && p.sekil2 ? b[2] : (b[0] || 1), b[1] || 1, m, 40); axisRot(o, p.eksen); break;
+      case 'kure': o = K.mesh(new THREE.SphereGeometry(b[0] || 1, 32, 20), m); break;
+      case 'koni': o = K.cyl(0.001, b[0] || 1, b[1] || 1, m, 36); axisRot(o, p.eksen); break;
+      case 'halka': o = K.mesh(new THREE.TorusGeometry(b[0] || 1, Math.min((b[1] || .2), (b[0] || 1) * .9), 16, 48), m); if (p.eksen === 'y') o.rotation.x = Math.PI / 2; else if (p.eksen === 'x') o.rotation.y = Math.PI / 2; break;
+      case 'disli': o = K.gear(b[0] || 1, Math.round(num(b[2], 14, 6, 60)), b[1] || .5, m, Math.max(.12, (b[0] || 1) * .12), (b[0] || 1) > 1.5 ? 5 : 0); if (p.eksen === 'y') o.rotation.x = Math.PI / 2; else if (p.eksen === 'x') o.rotation.y = Math.PI / 2; break;
+      case 'yay': o = K.spring(b[0] || .5, b[1] || 2, num(b[2], 6, 1, 30), Math.max(.05, (b[0] || .5) * .14), m); if (p.eksen === 'x') o.rotation.z = -Math.PI / 2; else if (p.eksen === 'z') o.rotation.x = Math.PI / 2; break;
+      case 'boru': { const yol = (Array.isArray(p.yol) ? p.yol : []).slice(0, 16).map(q => new THREE.Vector3(...v3(q))); if (yol.length < 2) yol.push(new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 2, 0)); const cv = new THREE.CatmullRomCurve3(yol); o = K.mesh(new THREE.TubeGeometry(cv, Math.max(20, yol.length * 16), b[0] || .2, 14), m); o.userData.curve = cv; break; }
+      case 'kapsul': o = K.mesh(new THREE.CapsuleGeometry(b[0] || .5, b[1] || 1, 8, 20), m); axisRot(o, p.eksen); break;
+      case 'ekran': { const w = b[0] || 3, h = b[1] || 2; o = K.grp(); const fr = K.rbox(w + .3, h + .3, .25, .12, MAT.plastik('#23262b')); o.add(fr); const tex = screenTex(p.yazi || '', p.ekran_renk || '#0f1a24', p.yazi_renk || '#7cf0a0', w, h); const sc = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false })); sc.position.z = .27; o.add(sc); o.userData.screen = { sc, w, h, bg: p.ekran_renk || '#0f1a24', fg: p.yazi_renk || '#7cf0a0', txt: p.yazi || '' }; break; }
+      case 'ok': { const L = b[0] || 2; o = K.grp(); const sh = K.cyl(L * .06, L * .06, L * .7, m, 16); sh.position.y = L * .35; o.add(sh); const hd = K.cyl(.001, L * .16, L * .3, m, 20); hd.position.y = L * .85; o.add(hd); break; }
+      default: { const r = Math.min(.25, Math.min(b[0] || 1, b[1] || 1, b[2] || 1) * .18); o = K.rbox(b[0] || 1, b[1] || 1, b[2] || 1, Math.max(.02, r), m); }
+    }
+    const g = new THREE.Group(); g.add(o); const pos = v3(p.konum), rot = v3(p.donme);
+    g.position.set(...pos); g.rotation.set(rot[0] * D2R, rot[1] * D2R, rot[2] * D2R); g.userData.base = { pos, rot: g.rotation.clone(), mesh: o, mat: m };
+    return g;
+  }
+  const list = (D.parcalar || []).slice(0, 60);
+  for (const p of list) { if (!p || !p.id || objs[p.id]) continue; objs[p.id] = build(p); info[p.id] = p; }
+  for (const p of list) { if (!objs[p.id]) continue; const par = p.ebeveyn && objs[p.ebeveyn] && p.ebeveyn !== p.id ? objs[p.ebeveyn] : null; (par || root).add(objs[p.id]); }
+  // görünürlük sahnede ebeveyne göre: alt parça kendi kaydını taşır
+  for (const [id, g] of Object.entries(objs)) parts[id] = { obj: g, y0: g.position.y, drop: num((info[id] || {}).dusme, 6, 0, 30) };
+  // hareketler
+  const H = (D.hareketler || []).slice(0, 40).filter(h => h && h.id && objs[h.parca]);
+  const st8 = {}; H.forEach(h => st8[h.id] = { k: 0, ang: 0 });
+  const FL = {}; H.filter(h => h.tur === 'akis' && objs[h.parca].userData.base.mesh.userData.curve).forEach(h => {
+    const mm = new THREE.MeshBasicMaterial({ color: col(h.renk || '#ffb52e'), toneMapped: false }); const arr = []; const n = Math.round(num(h.adet, 14, 3, 40)), rr = num(h.boyut, .22, .05, 2);
+    for (let i = 0; i < n; i++) { const d = new THREE.Mesh(new THREE.SphereGeometry(rr, 10, 8), mm); d.visible = false; objs[h.parca].add(d); arr.push(d); } FL[h.id] = arr; });
+  const LT = {}; H.filter(h => h.tur === 'parla').forEach(h => { const L = new THREE.PointLight(col(h.renk || '#ffd04a'), 0, 9, 2); objs[h.parca].add(L); LT[h.id] = L; });
+  const RG = {}; H.filter(h => h.tur === 'sinyal').forEach(h => { const arr = []; for (let i = 0; i < 3; i++) { const r = new THREE.Mesh(new THREE.TorusGeometry(1, .06, 6, 48), new THREE.MeshBasicMaterial({ color: col(h.renk || '#4d9be6'), transparent: true, toneMapped: false })); r.visible = false; if ((h.eksen || 'y') === 'y') r.rotation.x = Math.PI / 2; else if (h.eksen === 'x') r.rotation.y = Math.PI / 2; objs[h.parca].add(r); arr.push(r); } RG[h.id] = arr; });
+
+  // kameralar: kutu sınırından otomatik
+  const box = new THREE.Box3(); const tmp = new THREE.Box3();
+  const fit = (bb, dir, mul = 1) => { const c = bb.getCenter(new THREE.Vector3()), s = bb.getSize(new THREE.Vector3()); const w = Math.max(s.x, s.z * .7, 3.2), h = Math.max(s.y, 3.2);
+    const dist = Math.max(w * 2.55, h * 1.75) * mul + 4; const d = new THREE.Vector3(...dir).normalize().multiplyScalar(dist); return { p: c.clone().add(d), l: c, fov: 34, drift: .02 }; };
+  const DIRS = { genel: [0.55, 0.42, 1], on: [0, 0.18, 1], ust: [0.25, 1.4, 0.7], yan: [1, 0.3, 0.25], uzak: [0.6, 0.5, 1], arka: [-0.5, 0.4, -1] };
+  const cache = {};
+  function camFn(name) {
+    name = String(name || 'genel'); if (cache[name]) return cache[name];
+    root.updateMatrixWorld(true);
+    let bb = null;
+    if (name.startsWith('yakin:')) { const o = objs[name.slice(6)]; if (o) { bb = new THREE.Box3().setFromObject(o); if (bb.isEmpty()) bb = null; } }
+    if (!bb) { box.makeEmpty(); for (const g of Object.values(objs)) { tmp.setFromObject(g); if (!tmp.isEmpty()) box.union(tmp); } bb = box.isEmpty() ? new THREE.Box3(new THREE.Vector3(-5, -6, -5), new THREE.Vector3(5, 4, 5)) : box.clone(); }
+    const r = fit(bb, name.startsWith('yakin:') ? [0.5, 0.75, 1] : DIRS[name] || DIRS.genel, name === 'uzak' ? 1.45 : name.startsWith('yakin:') ? 1.5 : 1);
+    if (name.startsWith('yakin:')) r.p.y = Math.max(r.p.y, -5);
+    const out = { p: r.p, l: r.l, fov: r.fov, drift: r.drift }; cache[name] = out; return out;
+  }
+  // kameraları sahne değiştirmeden önce (parçalar yerindeyken) hesapla
+  for (const k of Object.keys(DIRS)) camFn(k); for (const id of Object.keys(objs)) camFn('yakin:' + id);
+  const yaziNow = {};
+  function update(cyc, t, st, dt) {
+    const act = new Set(Array.isArray(st.aktif) ? st.aktif : []);
+    for (const h of H) {
+      const g = objs[h.parca], B = g.userData.base, S = st8[h.id], on = act.has(h.id), sp = num(h.hiz, 90, -3000, 3000), per = num(h.sure, 1.6, .2, 20);
+      if (h.tur === 'don') { if (on) S.ang += sp * D2R * dt; const ax = h.eksen || 'y'; g.rotation.copy(B.rot); g.rotateOnAxis(new THREE.Vector3(ax === 'x' ? 1 : 0, ax === 'y' ? 1 : 0, ax === 'z' ? 1 : 0), S.ang); }
+      else if (h.tur === 'git_gel' || h.tur === 'git') {
+        const off = v3(h.hedef); if (on) S.ph = (S.ph || 0) + dt;
+        const k = h.tur === 'git' ? (S.k = on ? Math.min(1, S.k + dt / per) : S.k) : (on || S.k > 0 ? (S.k = .5 - .5 * Math.cos((S.ph || 0) / per * Math.PI * 2)) : 0);
+        const kk = h.tur === 'git' ? k * k * (3 - 2 * k) : k;
+        g.position.set(B.pos[0] + off[0] * kk, (parts[h.parca].k < 1 ? g.position.y : B.pos[1]) + off[1] * kk, B.pos[2] + off[2] * kk);
+      } else if (h.tur === 'salla') { if (on) S.ph = (S.ph || 0) + dt; const a = num(h.aci, 20, -180, 180) * D2R * Math.sin((S.ph || 0) / per * Math.PI * 2) * (on ? 1 : 0); g.rotation.copy(B.rot); const ax = h.eksen || 'z'; g.rotateOnAxis(new THREE.Vector3(ax === 'x' ? 1 : 0, ax === 'y' ? 1 : 0, ax === 'z' ? 1 : 0), a); }
+      else if (h.tur === 'yanip_son' || h.tur === 'parla') {
+        const k = on ? (h.tur === 'parla' ? 1 : (Math.sin(t / per * Math.PI * 2) > 0 ? 1 : .1)) : 0;
+        g.traverse(o => { if (o.isMesh && o.material && o.material.emissive && !o.userData.fx) { if (!o.userData.own) { o.material = o.material.clone(); o.userData.own = 1; o.userData.e0 = o.material.emissive.clone(); o.userData.ei0 = o.material.emissiveIntensity; } if (k > 0) { o.material.emissive.set(col(h.renk || '#ffd04a')); o.material.emissiveIntensity = 1.1 * k; } else { o.material.emissive.copy(o.userData.e0); o.material.emissiveIntensity = o.userData.ei0; } } });
+        if (LT[h.id]) LT[h.id].intensity = on ? 14 * k : 0;
+      } else if (h.tur === 'nabiz') { const k = on ? 1 + .12 * Math.sin(t * 6) : 1; B.mesh.scale.setScalar(k); }
+      else if (h.tur === 'akis' && FL[h.id]) { const cv = B.mesh.userData.curve; const arr = FL[h.id]; arr.forEach((d, i) => { d.visible = on; d.userData.fx = 1; if (!on) return; let u = (i / arr.length + t * (sp / 360)) % 1; if (u < 0) u += 1; d.position.copy(cv.getPoint(h.ters ? 1 - u : u)); }); }
+      else if (h.tur === 'sinyal' && RG[h.id]) { RG[h.id].forEach((r, i) => { r.visible = on; if (!on) return; const u = (t / per + i / 3) % 1; const R = .4 + u * num(h.boyut, 3, .5, 20); r.scale.set(R, R, R); r.material.opacity = 1 - u; }); }
+    }
+    // ekran yazıları (adımda "yazi": {ekranId: "metin"}; sonraki adımlarda sürer)
+    if (st.yazi && typeof st.yazi === 'object') for (const [id, txt] of Object.entries(st.yazi)) {
+      const sc = objs[id] && objs[id].userData.base.mesh.userData.screen; if (!sc || yaziNow[id] === txt) continue;
+      yaziNow[id] = txt; sc.sc.material.map.dispose(); sc.sc.material.map = screenTex(txt, sc.bg, sc.fg, sc.w, sc.h); sc.sc.material.needsUpdate = true;
+    }
+  }
+  // parça etiketleri (adımda "etiket": true ya da vurgulanan parça) — ekranda parçanın yanında
+  function overlay({ ox, W, H, t, st, strokeText, camera }) {
+    const ids = new Set(); if (st.etiket) for (const id of Object.keys(objs)) if (objs[id].visible && info[id] && info[id].etiket) ids.add(id);
+    const vz = Array.isArray(st.vurgu) ? st.vurgu : st.vurgu ? [st.vurgu] : []; for (const id of vz) if (objs[id] && info[id] && info[id].etiket) ids.add(id);
+    const S = Math.min(W, H) / 1080; const k = Math.min(1, Math.max(0, (t - st.t0 - .4) / .3));
+    for (const id of ids) {
+      const bb = new THREE.Box3().setFromObject(objs[id]); if (bb.isEmpty()) continue; const c = bb.getCenter(new THREE.Vector3()); c.y = bb.max.y; const p = c.project(camera); if (p.z > 1) continue;
+      const x = (p.x * .5 + .5) * W, y = (-p.y * .5 + .5) * H - 24 * S; const txt = String(info[id].etiket).slice(0, 24);
+      ox.save(); ox.globalAlpha = k; ox.font = `${30 * S}px Cap`; const tw = ox.measureText(txt).width;
+      ox.fillStyle = 'rgba(20,22,26,.82)'; ox.beginPath(); ox.roundRect(x - tw / 2 - 16 * S, y - 40 * S, tw + 32 * S, 48 * S, 12 * S); ox.fill();
+      ox.beginPath(); ox.moveTo(x - 10 * S, y + 8 * S); ox.lineTo(x + 10 * S, y + 8 * S); ox.lineTo(x, y + 20 * S); ox.fill();
+      strokeText(txt, x, y - 6 * S, 30 * S, '#fff', '#000', 0, 'Cap'); ox.restore();
+    }
+  }
+  return { parts, cams: {}, camFn, update, overlay, conflicts: {}, tuketilen: [], kalici: ['yazi'], baslangic: opts.baslangic || [] };
+}
+
+export const RIGS = { motor, fren, sanziman, diferansiyel, serbest };

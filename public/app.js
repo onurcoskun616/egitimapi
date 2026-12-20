@@ -67,7 +67,7 @@
           <div id="dnWrap" hidden><label for="dser">Seri adı <span class="muted opt">(sağ üstte ve kapanışta görünür)</span></label><input id="dser" maxlength="30" value="${esc(lsGet('v_dser', 'Ya Olsaydı'))}">
             <label for="dnext">Sıradaki bölüm <span class="muted opt">(isteğe bağlı; boş bırakılırsa önerilir)</span></label><input id="dnext" maxlength="80" placeholder="Ya bütün buzullar erimiş olsaydı?">
             <p class="note">Konuyu "Ya … olsaydı?" sorusu gibi yazın: “Ya Dünya'yı saran ipi 1 metre uzatsaydık?”. Zamanla biriken olaylarda (“Ya bir yıl hiç durmadan yağmur yağsaydı?”) video tek bir mekânda zaman atlamalı anlatılır: tarih tabelası, yükselen su, yağmur/kar/sis. Sosyal medya için en uygun biçim: Dikey 9:16, 1 dk.</p></div>
-          <div id="mkWrap" hidden><p class="note">Açık gri zeminde, ön yarısı kesik 3D bir makine parça parça kurulur: her yeni parça bir sorunu çözer, sonra bütün düzenek çalışır (tur sayacı, zamanlar, vites, viraj…). Hazır düzenekler: 4 zamanlı motor, disk fren + ABS, debriyaj + manuel şanzıman, diferansiyel. Konuyu bunlardan birine göre yazın (ör. "Dört zamanlı motor nasıl çalışır?"). Görsel onayı adımı yoktur: içeriği onaylayınca seslendirilir ve 3D video çizilir (1 dakikalık video ≈ 5–10 dk).</p></div>
+          <div id="mkWrap" hidden><p class="note">Açık gri zeminde, kil görünümlü 3D bir düzenek parça parça kurulur ve çalışır. Konu motor, disk fren, şanzıman ya da diferansiyelse hazır ayrıntılı düzenek kullanılır; diğer her konuda (akıllı ev, hidrolik pres, elektrik devresi…) Claude konuya özel düzeneği kendisi tasarlar. İçerik onayında düzeneği tarayıcınızda canlı önizleyebilirsiniz. Görsel onayı adımı yoktur: içeriği onaylayınca seslendirilir ve 3D video çizilir (1 dakikalık video ≈ 5–10 dk).</p></div>
           <div id="cmWrap" hidden><label>Sinematik kalıp</label><div class="tiles row3">${radios('cm', CINE_OPTS, def.cm, o => `<b>${o[1]}</b><span>${o[2]}</span>`)}</div>
             <p class="note" id="cmNote">Her sahne için gerçekçi görsel üretilir (video başına yaklaşık 0,15–0,40 $ ek görsel maliyeti). Sosyal medya için en uygun biçim: Dikey 9:16, 1 dk.</p></div>
           <label>Video biçimi</label><div class="tiles">${radios('fmt', FMT_OPTS, def.fmt, o => `<i class="ar" style="aspect-ratio:${o[3]}"></i><b>${o[1]}</b><span>${o[2]}</span>`)}</div>
@@ -194,7 +194,8 @@
     const srcLine = s => (s.src && s.src.length) ? `<div class="vis">Kaynak: ${s.src.map(r => `${esc(r.doc)} s.${esc(r.p)}`).join(', ')}</div>` : (srcs.length ? `<div class="vis" style="color:var(--yel)">Kaynakta karşılığı yok (genel bilgi)</div>` : '');
     return `<p class="muted">Sürüm ${d.content.version} · ${sc.length} sahne · tahmini ${Math.round(chars / 14.5)} saniye${srcs.length ? ` · Kaynak: ${srcs.map(x => esc(x.name)).join(', ')}` : ''}</p>
       <div class="grid">${sc.map(s => `<div class="scene"><h3><small>${esc(s.k)} · ${esc(s.ch)}</small>${esc(s.title)}${s.tag ? ` <span class="pill" style="color:var(--red)">${esc(s.tag.text)}</span>` : ''}</h3><ol>${s.cap.map(x => `<li>${esc(x)}</li>`).join('')}</ol>${s.big ? `<div class="big">${esc(s.big.text)}</div>` : ''}<div class="vis">Görsel: ${esc(s.visual && s.visual.subject)}</div>${srcLine(s)}</div>`).join('')}</div>
-      ${mek ? `<div class="card" style="margin-top:16px"><p class="note" style="margin-top:0">3D düzenek: <b>${esc(d.content.data.rig || '')}</b>. Her sahnenin altındaki "3B" satırı o anda gelen parçaları, kamerayı ve efekti gösterir; değiştirmek için düzeltme isteğine yazın (ör. "4. sahnede kamera üstten baksın, supaplar parlasın").</p><label for="sr">Anlatım hızı</label><select id="sr">${SR_OPTS(d.project.speech_rate)}</select>${VSEL(d.project.voice_id)}</div>` : ''}
+      ${mek ? `<div class="card" style="margin-top:16px"><strong>3D önizleme</strong><p class="note">Seslendirmeden önce düzeneği ve adımları burada canlı izleyin (süreler tahminidir). Uymayan bir şey varsa düzeltme isteğine yazın.</p><div id="mekbox"><button class="primary" data-mekpv="1" type="button">▶ 3D önizlemeyi aç</button></div></div>` : ''}
+      ${mek ? `<div class="card" style="margin-top:16px"><p class="note" style="margin-top:0">3D düzenek: <b>${esc(d.content.data.rig === 'serbest' ? 'konuya özel (' + ((d.content.data.duzenek || {}).parcalar || []).length + ' parça)' : d.content.data.rig || '')}</b>. Her sahnenin altındaki "3B" satırı o anda gelen parçaları, kamerayı ve efekti gösterir; değiştirmek için düzeltme isteğine yazın (ör. "4. sahnede kamera üstten baksın, supaplar parlasın").</p><label for="sr">Anlatım hızı</label><select id="sr">${SR_OPTS(d.project.speech_rate)}</select>${VSEL(d.project.voice_id)}</div>` : ''}
       <div class="card" style="margin-top:16px"><label for="fb">Düzeltme isteği</label><textarea id="fb" placeholder="Örn. 3. sahneyi kısalt, arızalara bir örnek daha ekle"></textarea>
       <div class="btns stickyact"><button class="primary" data-act="content-approve">${mek ? 'Onayla: seslendir ve 3D videoyu üret' : 'Onayla, görselleri hazırla'}</button><button data-act="content-revise">Düzelt</button><button class="danger" data-act="cancel">İptal</button></div></div>
       <div class="card" style="margin-top:12px"><label for="src2">Kaynak ekle</label><input id="src2" type="file" multiple accept="${window.Kaynak.ACCEPT}"><div class="btns"><button data-act="add-source">Kaynağı ekle ve içeriği kaynağa göre yeniden yaz</button></div><p class="note" id="srcmsg"></p></div>`;
@@ -560,8 +561,28 @@
     player = { stop: () => cancelAnimationFrame(raf) };
   }
 
+  // 3B önizleme: içerik sahnelerinden tahmini zamanlı manifest → /mek3d/onizle.html (tarayıcının kendi WebGL'i)
+  function mekPreview(d) {
+    const box = document.getElementById('mekbox'), btn = box && box.querySelector('[data-mekpv]'); if (!btn) return;
+    btn.onclick = () => {
+      const c = d.content.data, SZ = { dikey: [540, 960], yatay: [960, 540], kare: [720, 720], dikey45: [720, 900] }[d.project.format] || [540, 960];
+      const norm = x => String(x || '').toLocaleLowerCase('tr').replace(/[^\p{L}\p{N}]+/gu, '');
+      let t = 0.3, g = 0; const steps = [], words = [];
+      c.scenes.forEach((s, k) => { const t0 = t; const vset = new Set((s.vurgu_kelime || []).map(norm));
+        (s.cap || []).forEach(sent => { String(sent).split(/\s+/).filter(Boolean).forEach((w, j) => { const du = 0.14 + w.length * 0.05; if (j === 0 || words.length && (words[words.length - 1].g === g && words.filter(x => x.g === g).length >= 3)) g++; words.push({ w, s: +t.toFixed(2), e: +(t + du).toFixed(2), g, v: vset.has(norm(w)) ? 1 : 0 }); t += du + 0.04; }); t += 0.35; });
+        t += 0.4; steps.push({ ...s, t0: k ? t0 - 0.1 : 0 }); });
+      steps.forEach((s, k) => s.t1 = k + 1 < steps.length ? steps[k + 1].t0 : t + 1);
+      const man = { rig: c.rig || 'motor', rig_opts: c.duzenek ? { duzenek: c.duzenek } : {}, w: SZ[0], h: SZ[1], dur: +(t + 0.6).toFixed(2), steps, words, q: { shadow: 1024 } };
+      box.innerHTML = `<div style="aspect-ratio:${SZ[0]}/${SZ[1]};max-height:72vh;margin:0 auto"><iframe id="mekpv" title="3D önizleme" style="width:100%;height:100%;border:0;border-radius:12px;background:#d7dadf" src="/mek3d/onizle.html"></iframe></div>
+        <label for="mekgo">Sahneye git</label><select id="mekgo">${c.scenes.map((s, i) => `<option value="${steps[i].t0}">${i + 1}. ${esc(s.title || (s.cap || [])[0] || '')}</option>`).join('')}</select>`;
+      const fr = document.getElementById('mekpv');
+      const onMsg = e => { if (e.source === fr.contentWindow && e.data && e.data.mek3dReady) fr.contentWindow.postMessage({ man }, location.origin); };
+      window.addEventListener('message', onMsg);
+      document.getElementById('mekgo').onchange = e => fr.contentWindow.postMessage({ seek: +e.target.value }, location.origin);
+    };
+  }
   function wire(id, d) {
-    fillVoices();
+    fillVoices(); if (d.content && d.project && d.project.visual_style === 'mek3d') mekPreview(d);
     if (d.project.status === 'visuals_review') { startPreview(id).catch(e => console.error(e)); loadAudit(id); }
     if (d.project.status === 'delivered') setupPublish(id, d).catch(e => console.error(e));
     app.querySelectorAll('[data-act]').forEach(btn => btn.onclick = async () => {

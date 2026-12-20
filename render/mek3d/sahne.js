@@ -58,7 +58,7 @@ function setupRenderer(w, h, q = {}) {
 // ---------- 2D katman (başlık, altyazı, sayaç, işaretler) ----------
 const FONTS = [['Cap', 'Poppins-Bold.ttf'], ['Baslik', 'ArchivoBlack-Regular.ttf']];
 async function loadFonts() {
-  for (const [n, f] of FONTS) { try { const ff = new FontFace(n, `url(/fonts/${f})`); await ff.load(); document.fonts.add(ff); } catch (e) { console.log('font', f, e.message); } }
+  for (const [n, f] of FONTS) { try { const ff = new FontFace(n, `url(fonts/${f})`); await ff.load(); document.fonts.add(ff); } catch (e) { console.log('font', f, e.message); } }
 }
 function strokeText(t, x, y, size, fill, stroke, lw, font = 'Cap', align = 'center') {
   ox.font = `${size}px ${font}`; ox.textAlign = align; ox.textBaseline = 'alphabetic'; ox.lineJoin = 'round';
@@ -149,7 +149,7 @@ let PS = null;
 
 // kamera
 function camFor(st, t) {
-  const pre = cams[st.kamera] || cams.genel;
+  const pre = (rig.camFn && rig.camFn(st.kamera)) || cams[st.kamera] || cams.genel || rig.camFn('genel');
   const drift = (t - st.t0) * (pre.drift ?? .035);
   const p = pre.p.clone().sub(pre.l); if (W > H) p.multiplyScalar(.62 * Math.max(.75, H / W * 1.78) / 1); const ang = drift; const c = Math.cos(ang), s = Math.sin(ang);
   const q = new THREE.Vector3(p.x * c - p.z * s, p.y, p.x * s + p.z * c).add(pre.l);
@@ -194,7 +194,7 @@ function update(t) {
   const pulse = .5 + .5 * Math.sin((t - st.t0) * 7);
   for (const [n, P] of Object.entries(rig.parts)) {
     const on = (st.vurgu === n || (Array.isArray(st.vurgu) && st.vurgu.includes(n)));
-    P.obj.traverse(o => { if (o.isMesh && o.material && o.material.emissive) { if (!o.userData.m0) { o.material = o.material.clone(); o.userData.m0 = 1; } o.material.emissive.set(on ? '#ffb020' : '#000000'); o.material.emissiveIntensity = on ? .25 + .35 * pulse : 0; } });
+    P.obj.traverse(o => { if (o.isMesh && o.material && o.material.emissive && !o.userData.fx) { if (!o.userData.m0) { o.material = o.material.clone(); o.userData.m0 = 1; o.userData.se = o.material.emissive.clone(); o.userData.si = o.material.emissiveIntensity; } if (on) { o.material.emissive.set('#ffb020'); o.material.emissiveIntensity = .25 + .35 * pulse; } else { o.material.emissive.copy(o.userData.se); o.material.emissiveIntensity = o.userData.si; } } });
   }
   rig.update(cyc, t, st, dt);
   // kamera yumuşak geçiş
@@ -218,15 +218,16 @@ window.mekSetup = async function (m) {
   PS = partStates();
   return { parts: Object.keys(rig.parts), cams: Object.keys(cams) };
 };
-window.mekFrame = function (t, q = .9) {
+function draw(t) {
   const st = update(t);
   renderer.render(scene, camera);
   ox.clearRect(0, 0, W, H); ox.drawImage(gl, 0, 0);
   // hafif vinyet
   const g = ox.createRadialGradient(W / 2, H * .45, H * .3, W / 2, H * .5, H * .75); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(40,44,52,.22)'); ox.fillStyle = g; ox.fillRect(0, 0, W, H);
   drawTitle(st, t); drawCounter(st, t, cyc); drawMark(st, t); drawCaption(t); drawBadge(t);
-  if (rig.overlay) rig.overlay({ ox, W, H, t, st, cyc, strokeText, TRU });
-  return ov.toDataURL('image/jpeg', q);
-};
+  if (rig.overlay) rig.overlay({ ox, W, H, t, st, cyc, strokeText, TRU, camera });
+}
+window.mekFrame = function (t, q = .9) { draw(t); return ov.toDataURL('image/jpeg', q); };
+window.mekDraw = function (t) { draw(t); return ov; };   // tarayıcı önizlemesi
 window.mekStep = function (t) { update(t); return true; };   // çizmeden ilerlet (parçalı çizimde başa sarma)
 window.mekReady = true;

@@ -163,7 +163,7 @@ async function runVisuals(id, onlyK, feedback, fixes) {
   const topic = content.data.topic;
   const pst = await db.one('projects', `id=eq.${q(id)}&select=visual_style,format,style_opts`);
   if (pst && pst.visual_style === 'mek3d') {   // 3B mekanizma: sahne kodu yok; içerik aynen görsel sürümü olur, ses ve video hemen üretilir
-    await db.insert('versions', { project_id: id, stage: 'visuals', version: await nextVersion(id, 'visuals'), data: { topic, rig: content.data.rig, scenes: content.data.scenes.map(s => ({ ...s })) }, feedback: null, approved_at: now() });
+    await db.insert('versions', { project_id: id, stage: 'visuals', version: await nextVersion(id, 'visuals'), data: { topic, rig: content.data.rig, duzenek: content.data.duzenek || null, scenes: content.data.scenes.map(s => ({ ...s })) }, feedback: null, approved_at: now() });
     return runVoiceAndRender(id);
   }
   if (pst && pst.visual_style === 'sinema') return runCineVisuals(id, content, prevV, onlyK, feedback, pst.format || 'dikey');
@@ -357,7 +357,7 @@ async function bundleFor(id, withAudio, format, versionId) {
   const b = { topic: vis.data.topic || p.title, brand: 'NASIL ÇALIŞIR', format: format || p.format || 'dikey', style: p.visual_style || 'teknik', scenes };
   const lg = (await projectLogo(p)).effective; if (lg && lg.path) b.logo = { url: await thumbUrl(lg.path), pos: lg.pos || 'tr', size: lg.size || .14, opacity: lg.opacity != null ? lg.opacity : .9 };
   if (cine) b.hud = vis.data.hud || null;
-  if (p.visual_style === 'mek3d') b.rig = vis.data.rig || 'motor';
+  if (p.visual_style === 'mek3d') { b.rig = vis.data.rig || 'motor'; if (vis.data.duzenek) b.duzenek = vis.data.duzenek; }
   if (p.visual_style === 'hikaye') { const so = p.style_opts || {}; const ep = +so.episode || 1; b.series = so.series || p.title; b.episodeLabel = `Bölüm ${ep}`; b.nextLabel = `Bölüm ${ep + 1}`; b.next = vis.data.next || null; }
   if (p.visual_style === 'fikra') { const so = p.style_opts || {}; b.title = vis.data.title || p.title; b.hook = so.hook === false ? null : (vis.data.hook || null); b.moral = so.moral === false ? null : (vis.data.moral || null); b.cast = vis.data.cast || []; }
   if (p.visual_style === 'pastel') { const so = p.style_opts || {}; b.title = vis.data.title || p.title; b.badge = so.label === '' ? '' : `${so.label || 'Gün'} ${+so.episode || 1}`; b.ask = vis.data.ask || null; b.presenter = so.presenter === 'f' ? 'f' : 'm'; }
@@ -1061,6 +1061,14 @@ http.createServer(async (req, res) => {
     if (url.pathname === '/.well-known/assetlinks.json') {
       const fps = String(process.env.ANDROID_CERT_SHA256 || 'F8:55:D1:5C:DC:50:F8:82:F3:9D:CA:DB:90:38:98:A6:AF:FC:91:DE:D1:E4:70:D1:62:FD:AF:1E:86:FF:2D:ED').split(',').map(s => s.trim()).filter(Boolean);
       return send(res, 200, fps.length ? [{ relation: ['delegate_permission/common.handle_all_urls'], target: { namespace: 'android_app', package_name: process.env.ANDROID_PACKAGE || 'tr.egitimstudyosu.app', sha256_cert_fingerprints: fps } }] : []);
+    }
+    // 3B mekanizma sahnesi tarayıcı önizlemesi için (render/mek3d + yazı tipleri)
+    if (/^\/mek3d\//.test(url.pathname)) {
+      const MK3 = path.join(__dirname, 'render', 'mek3d'), name = url.pathname.slice(7);
+      let f = name.startsWith('fonts/') ? [path.join(__dirname, 'render/kukla/fonts', path.basename(name)), path.join(__dirname, 'render/shorts/fonts', path.basename(name))].find(x => fs.existsSync(x)) : path.normalize(path.join(MK3, name));
+      if (!f || !(f.startsWith(MK3) || f.includes(path.sep + 'fonts' + path.sep)) || !/\.(js|html|ttf)$/.test(f) || !fs.existsSync(f) || /cek\.mjs$/.test(f)) { res.writeHead(404); return res.end(); }
+      res.writeHead(200, { 'Content-Type': f.endsWith('.ttf') ? 'font/ttf' : MIME[path.extname(f)] || 'text/plain', 'Cache-Control': f.endsWith('.ttf') || f.includes('vendor') ? 'public, max-age=86400' : 'no-cache' });
+      return fs.createReadStream(f).pipe(res);
     }
     let file = path.normalize(path.join(PUBLIC, url.pathname === '/' ? 'index.html' : url.pathname));
     if (/^\/izle\/[\w-]+\/?$/.test(url.pathname)) file = path.join(PUBLIC, 'izle.html');

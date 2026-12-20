@@ -571,7 +571,7 @@ async function mekRender(m, work, onProg, t0) {
       words.push({ w: String(w[0]), s: +w[1], e: +w[2], g, v: vset.has(norm(w[0])) ? 1 : 0 }); inG++;
     });
   });
-  const man = { rig: m.mek.rig || 'motor', w: 720, h: 1280, dur: m.sec, steps, words, captions: m.captions !== false, badge: m.mek.handle || null, q: { shadow: 1024 } };   // 2/3 çözünürlük, sonda büyütülür
+  const man = { rig: m.mek.rig || 'motor', w: 720, h: 1280, dur: m.sec, steps, words, captions: m.captions !== false, badge: m.mek.handle || null, q: { shadow: 1024 }, rig_opts: m.mek.duzenek ? { duzenek: m.mek.duzenek } : {} };   // 2/3 çözünürlük, sonda büyütülür
   const silent = path.join(work, 'mek-sessiz.mp4'), video = path.join(work, 'kukla.mp4');
   console.log(`3D mekanizma: ${steps.length} adım, ${m.sec.toFixed(1)} sn`);
   await cek(man, { out: silent, onProg: (d, n) => onProg(d, n) });
