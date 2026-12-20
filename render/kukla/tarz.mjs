@@ -128,7 +128,31 @@ const S = {
 };
 
 const lum = c => { const m = /^#([0-9a-f]{6})$/i.exec(c || ''); if (!m) return 0; const n = parseInt(m[1], 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255; };
+// ÖZEL TARZ: örnek videodan Claude'un çıkardığı jetonlar (renk, yazı tipi, zemin deseni, doku, altyazı biçimi)
+const HEX = (v, d) => /^#[0-9a-f]{6}$/i.test(String(v || '')) ? String(v) : d;
+export const OZEL_FONTS = ['Poppins', 'Anton', 'Archivo Black', 'Bangers', 'Bebas Neue', 'Caveat', 'Oswald', 'Patrick Hand', 'Playfair Display', 'Space Mono', 'Special Elite', 'IBM Plex Mono', 'VT323', 'Limelight', 'Press Start 2P'];
+const POST = { gren: 'noise=alls=6:allf=t', vinyet: 'vignette=PI/5', sicak: 'colorbalance=rs=0.06:gs=0.02:bs=-0.06', soguk: 'colorbalance=rs=-0.05:bs=0.07', film: 'noise=alls=8:allf=t,vignette=PI/4.5' };
+export function tarzOzel(o) {
+  const bg = HEX(o.bg, '#0a0a0d'), fg = HEX(o.fg, '#ffffff'), A = HEX(o.A, '#ff2d2d'), z = o.zemin || {}, c2 = HEX(z.renk2, A), zop = Math.max(0, Math.min(0.5, +z.op || 0.08));
+  const font = OZEL_FONTS.includes(o.font) ? o.font : 'Poppins', capFont = OZEL_FONTS.includes(o.capFont) ? o.capFont : font;
+  const back = {
+    duz: () => solid(bg),
+    izgara: () => solid(bg) + grid(Math.max(30, Math.min(200, +z.aralik || 90)), c2, zop),
+    nokta: () => solid(bg) + pat('ozd', 36, 36, `<circle cx="18" cy="18" r="2.6" fill="${c2}" fill-opacity="${zop * 2}"/>`),
+    gradyan: () => `<defs><linearGradient id="ozg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${bg}"/><stop offset="1" stop-color="${c2}"/></linearGradient></defs><rect width="${W}" height="${H}" fill="url(#ozg)"/>`,
+    isik: t => solid(bg) + `<defs><radialGradient id="ozr" cx="50%" cy="38%" r="70%"><stop offset="0" stop-color="${c2}" stop-opacity="${zop * 3}"/><stop offset="1" stop-color="${c2}" stop-opacity="0"/></radialGradient></defs><rect width="${W}" height="${H}" fill="url(#ozr)" transform="translate(0 ${f(20 * Math.sin(t * 0.4))})"/>`,
+    cizgiler: t => solid(bg) + `<g stroke="${c2}" stroke-opacity="${zop * 2}" stroke-width="3">${[0, 1, 2, 3, 4, 5].map(i => `<line x1="${-400 + ((t * 40 + i * 260) % (W + 800))}" y1="0" x2="${-400 + ((t * 40 + i * 260) % (W + 800)) + 400}" y2="${H}"/>`).join('')}</g>`,
+  }[z.tip] || (() => solid(bg));
+  const light = lum(bg) > 0.6;
+  return { id: 'ozel', ...BASE, bg, fg, A, onA: HEX(o.onA, lum(A) > 0.6 ? '#111111' : '#ffffff'), mute: HEX(o.mute, light ? '#6b6b70' : '#9a9aa6'), sub: HEX(o.sub, light ? '#3a3a40' : '#d6d6de'),
+    panel: HEX(o.panel, light ? '#ffffff' : '#141419'), line: HEX(o.line, light ? '#c9c4b8' : '#2c2c35'), dim: HEX(o.dim, light ? '#d9d4c8' : '#3a3a44'),
+    font, capFont, fw: [400, 500, 600, 700, 800, 900].includes(+o.fw) ? +o.fw : null, fs: Math.max(0.8, Math.min(1.2, +o.fs || 1)), upper: o.upper !== false, rx: Math.max(0, Math.min(1.5, o.rx == null ? 1 : +o.rx)),
+    capFill: HEX(o.capFill, light ? fg : '#ffffff'), capStroke: HEX(o.capStroke, light ? bg : '#0a0a0d'), ...(HEX(o.capEmph, null) ? { capEmph: o.capEmph } : {}), ...(o.capMode === 'neon' ? { capMode: 'neon' } : {}), ...(o.avMid ? { avMid: true } : {}),
+    back: (t) => back(t), ...(DOKU[o.doku] ? { doku: o.doku, dokuOp: Math.max(0.1, Math.min(0.8, +o.dokuOp || 0.35)) } : {}), ...(POST[o.post] ? { post: POST[o.post] } : {}),
+    ...(o.glow ? { glow: Math.max(1, Math.min(8, +o.glow)) } : {}), meta: { id: 'ozel', ad: 'Özel (örnek videodan)', kukla: true } };
+}
 export function tarzFor(id) {
+  if (id && typeof id === 'object') return tarzOzel(id);
   const k = CAT.valid(id), s = S[k] || {};
   const T = { id: k, ...BASE, ...s, meta: CAT.BY[k] };
   // açık zeminli tarzlarda altyazı: koyu yazı + zemin renginde kontur (beyaz yazı kâğıtta kirli duruyordu)

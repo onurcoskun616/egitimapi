@@ -517,7 +517,7 @@ export function motionFrame(m, P, t) {
     const g = P.groups.find(g => t >= g.t0 - 0.08 && t <= g.t1 + 0.3);
     if (g && T.capMode === 'neon') {   // gri kelimeler, vurgu kelimesi vurgu renginde çerçeveli kutu (köşelerde noktalar); avatarın üstünde
       const said = g.words.filter(w => t >= w[1] - 0.05), y = 1215, fs = 46; const ws = said.length ? said : g.words.slice(0, 1);
-      const cw = ch => fs * (/[mwMW]/.test(ch) ? 0.9 : /[A-ZÇĞİÖŞÜ]/.test(ch) ? 0.72 : /[ilıjI.,'!:;|]/.test(ch) ? 0.3 : /[frt]/.test(ch) ? 0.42 : 0.62);
+      const mono = /Mono|VT323|Press Start/.test(T.capFont); const cw = ch => mono ? fs * 0.62 : fs * (/[mwMW]/.test(ch) ? 0.9 : /[A-ZÇĞİÖŞÜ]/.test(ch) ? 0.72 : /[ilıjI.,'!:;|]/.test(ch) ? 0.3 : /[frt]/.test(ch) ? 0.42 : 0.62);
       const wl = w => [...w].reduce((a, c) => a + cw(c), 0); const sp = fs * 0.3; let tot = ws.reduce((a, w) => a + wl(w[0]) + (w[3] ? 20 : 0), 0) + sp * (ws.length - 1); let x = 540 - tot / 2;
       for (const w of ws) { const ww = wl(w[0]) + (w[3] ? 20 : 0), a = eo((t - w[1] + 0.05) / 0.12);
         if (w[3]) o += `<g opacity="${f(a)}"><rect x="${f(x)}" y="${y - fs + 2}" width="${f(ww)}" height="${fs + 16}" fill="${A}" fill-opacity="0.14" stroke="${A}" stroke-width="2.5"/>${[[x, y - fs + 2], [x + ww, y + 18]].map(([cx, cy]) => `<circle cx="${f(cx)}" cy="${f(cy)}" r="5" fill="${A}"/>`).join('')}</g>`;
