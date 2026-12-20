@@ -458,6 +458,7 @@ function frameSVG(m, P, BGL, i) {
 export async function render(m, work, onProg = () => {}) {
   const t0 = Date.now();
   VERT = m.format === 'dikey'; OW = VERT ? 1080 : W; OH = VERT ? 1920 : H;
+  if (m.kurgu) return kurguRender(m, work, onProg, t0);
   if (VERT && m.yorum) { console.log('Dikey videoda video yorumu ekranı yok; yorum parçaları atlandı'); m.yorum = null; }
   if (Array.isArray(m.audio_clips) && m.audio_clips.length) {   // sahne sahne seslendirme: her parça kendi zamanına yerleştirilir
     const ins = [], flt = [];
@@ -553,6 +554,60 @@ export async function render(m, work, onProg = () => {}) {
   const best = m.gezi ? Math.min(2.2, m.sec / 3) : m.motion ? ((m.motion.scenes[1] || m.motion.scenes[0]).t0 + 1.0) : m.story ? ((P.shots.find(s => s.shot === 'yakin' && s.t0 > 1) || P.shots[Math.min(1, P.shots.length - 1)]).t0 + 0.8) : (P.shots.find(s => s.kind === 'close') || { t: Math.min(3, m.sec / 2) }).t + 1.2;
   await run(FFMPEG, ['-v', 'error', '-y', '-ss', Math.min(m.sec - 0.5, best).toFixed(2), '-i', video, '-frames:v', '1', '-q:v', '3', cover]);
   console.log(`Bitti: ${((Date.now() - t0) / 1000).toFixed(0)} sn`);
+  return { video, cover };
+}
+
+/* ---------------- KURGU: kendi çekimler → seçilen parçalar, 30 ms ses yumuşatma, renk, 2 kelimelik altyazı ---------------- */
+const assT = x => { const h = Math.floor(x / 3600), mm = Math.floor(x % 3600 / 60), ss = (x % 60).toFixed(2).padStart(5, '0'); return `${h}:${String(mm).padStart(2, '0')}:${ss}`; };
+async function kurguRender(m, work, onProg, t0) {
+  const K = m.kurgu, P = K.parcalar || []; if (!P.length) throw new Error('Kurgu parçası yok');
+  const fps = 30, W0 = OW, H0 = OH;
+  // klipleri bir kez indir
+  const local = {}; for (const id of [...new Set(P.map(p => p.klip))]) { const f = path.join(work, `klip-${id}.mp4`); await fetchTo(K.clips[id], f); local[id] = f; }
+  const fill = K.sigdir === 'kirp'
+    ? `scale=${W0}:${H0}:force_original_aspect_ratio=increase,crop=${W0}:${H0}`
+    : `split[a][b];[a]scale=${W0}:${H0}:force_original_aspect_ratio=increase,crop=${W0}:${H0},boxblur=24:2,eq=brightness=-0.08[bg];[b]scale=${W0}:${H0}:force_original_aspect_ratio=decrease[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2`;
+  const grade = K.renk === false ? '' : ',eq=contrast=1.05:saturation=1.12:brightness=0.01,unsharp=5:5:0.4';
+  const segs = []; let cum = 0; const words = [];
+  for (const [k, p] of P.entries()) {
+    const d = Math.max(0.2, p.e - p.s), out = path.join(work, `parca-${String(k).padStart(3, '0')}.mp4`);
+    await run(FFMPEG, ['-v', 'error', '-y', '-ss', p.s.toFixed(3), '-t', d.toFixed(3), '-i', local[p.klip],
+      '-filter_complex', `[0:v]${fill}${grade},fps=${fps},setsar=1,format=yuv420p[v];[0:a]aresample=48000,aformat=channel_layouts=stereo,afade=t=in:d=0.03,afade=t=out:st=${Math.max(0, d - 0.03).toFixed(3)}:d=0.03,apad=whole_dur=${d.toFixed(3)}[a]`,
+      '-map', '[v]', '-map', '[a]', '-t', d.toFixed(3), '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '19', '-c:a', 'aac', '-b:a', '192k', out]);
+    for (const w of p.w || []) { const a = cum + Math.max(0, w[1] - p.s), b = cum + Math.min(d, w[2] - p.s); if (b > a) words.push([w[0], a, b]); }
+    segs.push(out); cum += d; onProg(k + 1, P.length + 2); console.log(`  parça ${k + 1}/${P.length} (${d.toFixed(1)} sn)`);
+  }
+  fs.writeFileSync(path.join(work, 'liste.txt'), segs.map(f => `file '${f}'`).join('\n'));
+  const joined = path.join(work, 'birlesik.mp4');
+  await run(FFMPEG, ['-v', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', path.join(work, 'liste.txt'), '-c', 'copy', joined]);
+  // altyazı: 2 kelimelik büyük harf parçalar, vurgu kelimeleri sarı
+  const norm = x => String(x).toLocaleLowerCase('tr').replace(/[^\p{L}\p{N}]+/gu, '');
+  const V = (K.vurgu || []).map(norm).filter(Boolean);
+  const up = x => String(x).toLocaleUpperCase('tr').replace(/[{}\\]/g, '');
+  const fsz = VERT ? 104 : 80, my = VERT ? Math.round(H0 * 0.30) : Math.round(H0 * 0.12);
+  let ass = `[Script Info]\nScriptType: v4.00+\nPlayResX: ${W0}\nPlayResY: ${H0}\nWrapStyle: 2\n\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\nStyle: A,Anton,${fsz},&H00FFFFFF,&H00FFFFFF,&H00101010,&H64000000,0,0,0,0,100,100,1,0,1,7,2,2,60,60,${my},1\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n`;
+  if (m.captions !== false) for (let i = 0; i < words.length; i += 2) {
+    const g = words.slice(i, i + 2), a = g[0][1], b = Math.max(g[g.length - 1][2], a + 0.25), nx = words[i + 2] ? words[i + 2][1] : b + 0.4;
+    const txt = g.map(w => V.some(v => norm(w[0]).startsWith(v)) ? `{\\c&H3CD2FF&}${up(w[0])}{\\c&HFFFFFF&}` : up(w[0])).join(' ');
+    ass += `Dialogue: 0,${assT(a)},${assT(Math.min(nx, b + 0.35))},A,,0,0,0,,{\\fscx92\\fscy92\\t(0,90,\\fscx100\\fscy100)}${txt}\n`;
+  }
+  fs.writeFileSync(path.join(work, 'altyazi.ass'), ass);
+  const video = path.join(work, 'kukla.mp4');
+  await run(FFMPEG, ['-v', 'error', '-y', '-i', joined, '-vf', `ass=${path.join(work, 'altyazi.ass')}:fontsdir=${path.join(HERE, 'fonts')}`, '-af', 'loudnorm=I=-14:TP=-1.5:LRA=11',
+    '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', video]);
+  onProg(P.length + 1, P.length + 2);
+  // kapak: ilk saniyelerden kare + başlık
+  const cover = path.join(work, 'kapak.jpg'), kare = path.join(work, 'kapak-kare.jpg');
+  await run(FFMPEG, ['-v', 'error', '-y', '-ss', Math.min(cum - 0.2, Math.max(0.5, cum * 0.15)).toFixed(2), '-i', joined, '-frames:v', '1', '-q:v', '2', kare]);
+  try {
+    const words2 = up(K.baslik || '').split(/\s+/).filter(Boolean); const wrap = mc => { const L = []; for (const w of words2) { const l = L[L.length - 1]; if (l && (l + ' ' + w).length <= mc) L[L.length - 1] = l + ' ' + w; else L.push(w); } return L; }; let mc = VERT ? 12 : 20, L = wrap(mc); while (L.length > (VERT ? 4 : 3) && mc < 40) L = wrap(++mc);
+    const fz = Math.round(Math.min(VERT ? 140 : 130, W0 * .9 / (Math.max(1, ...L.map(x => x.length)) * .46))), y0 = VERT ? H0 * .1 : H0 * .14;
+    const esc = x => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W0}" height="${H0}"><image width="${W0}" height="${H0}" preserveAspectRatio="xMidYMid slice" xlink:href="data:image/jpeg;base64,${fs.readFileSync(kare).toString('base64')}"/><rect width="${W0}" height="${y0 + (L.length + .6) * fz}" fill="#000" opacity=".3"/>${L.slice(0, 4).map((l, k) => `<text x="${W0 / 2}" y="${y0 + (k + 1) * fz * 1.02}" text-anchor="middle" font-family="Anton, 'Bebas Neue'" font-size="${fz}" fill="${k === L.length - 1 ? '#ffd23c' : '#fff'}" stroke="#111" stroke-width="${Math.round(fz * .14)}" stroke-linejoin="round" paint-order="stroke">${esc(l)}</text>`).join('')}</svg>`;
+    fs.writeFileSync(path.join(work, 'kapak.svg'), svg); fs.writeFileSync(path.join(work, 'kapak.png'), await run('rsvg-convert', ['-f', 'png', path.join(work, 'kapak.svg')]));
+    await run(FFMPEG, ['-v', 'error', '-y', '-i', path.join(work, 'kapak.png'), '-q:v', '3', cover]);
+  } catch (e) { console.error('Kapak yazısı eklenemedi:', e.message); fs.copyFileSync(kare, cover); }
+  console.log(`Kurgu bitti: ${P.length} parça, ${cum.toFixed(1)} sn, ${((Date.now() - t0) / 1000).toFixed(0)} sn sürdü`);
   return { video, cover };
 }
 
