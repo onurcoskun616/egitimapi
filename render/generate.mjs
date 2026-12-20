@@ -43,7 +43,7 @@ function runClaude(system, user, model, dir, i, web, opt = {}) {
       try { const fd = path.join(process.env.HOME || '/root', '.fonts'); await mkdir(fd, { recursive: true }); for (const f of await readdir(path.join(HERE, 'kukla', 'fonts'))) if (/\.ttf$/i.test(f)) await copyFile(path.join(HERE, 'kukla', 'fonts', f), path.join(fd, f)); execSync('fc-cache -f', { stdio: 'ignore' }); } catch { }
     }
     const args = opt.masal
-      ? ['-p', '--output-format', 'json', '--system-prompt-file', sysFile, '--tools', 'Read,Write,Edit,Bash', '--allowedTools', 'Read', 'Write', 'Edit', 'Bash(node cizim.mjs:*)', '--max-turns', String(Math.max(20, Math.min(150, +opt.max_turns || 80))), '--no-session-persistence']
+      ? ['-p', '--output-format', 'json', '--system-prompt-file', sysFile, '--tools', 'Read,Write,Edit,Bash', '--permission-mode', 'acceptEdits', '--allowedTools', 'Read', 'Write', 'Edit', 'Bash(node cizim.mjs:*)', '--max-turns', String(Math.max(20, Math.min(150, +opt.max_turns || 80))), '--no-session-persistence']
       : cwd
       ? ['-p', '--output-format', 'json', '--system-prompt-file', sysFile, '--tools', 'Read', '--allowedTools', 'Read', '--max-turns', String(Math.max(6, Math.min(30, +opt.max_turns || 6))), '--no-session-persistence']
       : web
@@ -54,7 +54,7 @@ function runClaude(system, user, model, dir, i, web, opt = {}) {
     let out = '', err = '', timedOut = false;
     const timer = setTimeout(() => { timedOut = true; p.kill('SIGTERM'); }, limitMs);
     p.stdout.setEncoding('utf8'); p.stderr.setEncoding('utf8'); p.stdout.on('data', d => out += d); p.stderr.on('data', d => err += d);
-    p.on('close', code => {
+    p.on('close', async code => {
       clearTimeout(timer);
       if (timedOut && opt.masal && existsSync(path.join(cwd, 'tasarim.json'))) { readFile(path.join(cwd, 'tasarim.json'), 'utf8').then(txt => ok({ text: txt, note: 'süre doldu; son tasarım kullanıldı' })); return; }
       if (timedOut) return ok({ error: `süre aşıldı (${Math.round(limitMs / 60000)} dk)` });
@@ -62,6 +62,13 @@ function runClaude(system, user, model, dir, i, web, opt = {}) {
         const j = JSON.parse(out);
         if (j.subtype === 'error_max_turns' && !(opt.masal && existsSync(path.join(cwd, 'tasarim.json')))) return ok({ error: `adım sınırına (${turns}) ulaşıldı; iş tamamlanamadı` });
         if (opt.masal && existsSync(path.join(cwd, 'tasarim.json'))) { readFile(path.join(cwd, 'tasarim.json'), 'utf8').then(txt => ok({ text: txt, note: String(j.result || '').slice(0, 2000), usage: j.usage ? { ...j.usage, cost_usd: j.total_cost_usd || 0 } : null })); return; }
+        if (opt.masal) {   // tasarim.json yazılmadı: nedenini kayda ve kullanıcıya ilet
+          const den = (j.permission_denials || []).map(d => d.tool_name + (d.tool_input && d.tool_input.command ? ' ' + d.tool_input.command : d.tool_input && d.tool_input.file_path ? ' ' + d.tool_input.file_path : '')).slice(0, 5);
+          console.log('MASAL: tasarim.json yok. Adım:', j.num_turns, 'reddedilen:', JSON.stringify(den), '\nSon yanıt:', String(j.result || err).slice(0, 3000));
+          let files = []; try { files = (await readdir(cwd)).slice(0, 30); } catch { }
+          console.log('Klasör:', files.join(', '));
+          return ok({ error: `tasarım dosyası yazılmadı (${j.num_turns || '?'} adım${den.length ? '; reddedilen araç: ' + den.join(' | ') : ''}). Claude: ${String(j.result || err || '').replace(/\s+/g, ' ').slice(0, 350)}` });
+        }
         if (j.is_error || code !== 0) return ok({ error: (j.result || err || 'claude hata kodu ' + code).toString().slice(0, 500) });
         ok({ text: j.result, usage: j.usage ? { ...j.usage, cost_usd: j.total_cost_usd || 0 } : null });
       } catch { ok({ error: ('çıktı okunamadı: ' + (err || out)).slice(0, 500) }); }
