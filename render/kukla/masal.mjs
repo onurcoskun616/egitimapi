@@ -174,7 +174,7 @@ export function masalPrepare(m) {
   const scenes = (M.sahneler || []).map((s, i, a) => ({ ...s, t0: i ? +s.t0 : 0, t1: a[i + 1] ? +a[i + 1].t0 : m.sec + 5 }));
   // göz kırpma zamanları (karakter başına sabit)
   const blinks = {}; Object.keys(chars).forEach((id, k) => { const arr = []; let t = 0.8 + k * .7; while (t < m.sec + 5) { arr.push(t); t += 2.6 + ((k * 7 + arr.length * 13) % 10) / 5; } blinks[id] = arr; });
-  return { M, VW, VH, chars, places, props, scenes, blinks };
+  return { M, VW, VH, chars, places, props, scenes, blinks, yonetmen: M.yonetmen !== false };
 }
 const AS = 1.85;   // karakterlerin sahnedeki temel ölçeği (dikey tuvalde insan ≈ 480 px)
 function actorAt(P, sc, a, t) {
@@ -186,7 +186,16 @@ function actorAt(P, sc, a, t) {
     x = x + (+a.hedef_x - x) * (zipla ? k : eio(k)); if (zipla) dy = Math.sin(Math.PI * k) * zipla; }   // zıplama: yay çizerek hedefe
   else if (zipla) { const k = clamp((u - (+a.gecikme || 0)) / .9); if (k > 0 && k < 1) { moving = true; dy = Math.sin(Math.PI * k) * zipla; } }
   let poz = a.poz || 'dur'; if (moving) poz = a.hareket_poz || (zipla ? (sk === 'kus' ? 'uc' : 'kos') : sk === 'kus' && a.poz === 'uc' ? 'uc' : 'yuru');
-  return { x, poz, moving, dy };
+  // YÖNETMEN hareketi: fırlamadan önce geri çekil, durunca gövde sallanmaya devam etsin (follow-through), zıplamada çömel/yere otur
+  let rot = 0, sq = 1;
+  if (P.yonetmen && (a.hedef_x != null || zipla)) {
+    const g0 = +a.gecikme || 0, dur = Math.max(.6, (+a.sure || (zipla ? (a.hedef_x != null ? Math.min(1.4, d * .6) : .9) : d * .8))), dirm = a.hedef_x != null ? Math.sign(+a.hedef_x - (+a.x || 800)) || 1 : 1;
+    const pre = (u - g0 + .22) / .22;   // hareketten 0,22 sn önce
+    if (u < g0 && pre > 0) { const q = Math.sin(Math.PI * clamp(pre)); x -= dirm * 16 * q; rot = -dirm * 3 * q; if (zipla) { dy -= 14 * q; sq = 1 - .06 * q; } }
+    const after = u - g0 - dur;
+    if (after > 0 && after < .9) { const dmp = Math.exp(-5 * after); rot = dirm * 5 * dmp * Math.sin(after * 16); if (zipla && after < .25) { sq = 1 - .08 * Math.sin(Math.PI * after / .25); dy -= 8 * Math.sin(Math.PI * after / .25); } }
+  }
+  return { x, poz, moving, dy, rot, sq };
 }
 function camAt(P, sc, t, pl) {
   const u = t - sc.t0, d = Math.max(.5, sc.t1 - sc.t0), K = sc.kamera || {};
@@ -243,10 +252,19 @@ export function masalScene(m, P, sc, t) {
     const bl = P.blinks[a.id] || []; const kirp = bl.some(b => t >= b && t < b + .14) ? 1 : 0;
     const s = AS * (+a.olcek || C.olcek || 1), dir = a.yon === 'sol' ? -1 : 1;
     const shadow = `<ellipse cx="0" cy="0" rx="${f((C.sk === 'insan' ? 50 : C.sk === 'kus' ? 30 : 120) * s)}" ry="${f(10 * s)}" fill="#000" opacity="0.18"/>`;
-    mid += `<g transform="translate(${f(A.x)} ${f(pl.zemin - (+a.y || 0) - (A.dy || 0))})">${+a.y || A.dy > 20 ? '' : shadow}<g transform="scale(${f(dir * s * 100) / 100} ${f(s * 100) / 100})">${charSVG(C, { poz: A.poz, t: t + (a.id.length * .37), konus: mouth, kirp, ifade: a.ifade })}</g></g>`;
+    mid += `<g transform="translate(${f(A.x)} ${f(pl.zemin - (+a.y || 0) - (A.dy || 0))})">${+a.y || A.dy > 20 ? '' : shadow}<g transform="${A.rot ? `rotate(${f(A.rot)}) ` : ''}scale(${f(dir * s * 100 / (A.sq || 1) ** .5) / 100} ${f(s * 100 * (A.sq || 1)) / 100})">${charSVG(C, { poz: A.poz, t: t + (a.id.length * .37), konus: mouth, kirp, ifade: a.ifade })}</g></g>`;
   }
   o += `<g transform="${W1}">${back}${mid}${front}</g>`;
   for (const L of layers.filter(L => L.d > 1)) o += `<g transform="${view(L.d)}">${L.svg}</g>`;
+  // YÖNETMEN ışığı: göz en parlak yere gider — konuşan (yoksa ilk) karakterin üstü aydınlık, kenarlar kararır
+  if (P.yonetmen) {
+    const fa = (sc.aktorler || []).find(a => a.id === sc.konusan) || (sc.aktorler || []).find(a => P.chars[a.id]);
+    let fx = P.VW / 2, fy = P.VH * .45;
+    if (fa) { const A = actorAt(P, sc, fa, t), C = P.chars[fa.id], h = (C && C.sk === 'insan' ? 330 : C && C.sk === 'kus' ? 130 : 190) * AS * (+fa.olcek || (C && C.olcek) || 1) * .6;
+      fx = P.VW / 2 + (A.x - cam.cx) * cam.z; fy = P.VH / 2 + (pl.zemin - (+fa.y || 0) - (A.dy || 0) - h - cam.cy) * cam.z; }
+    fx = Math.max(P.VW * .15, Math.min(P.VW * .85, fx)); fy = Math.max(P.VH * .2, Math.min(P.VH * .7, fy));
+    o += `<defs><radialGradient id="yns" gradientUnits="userSpaceOnUse" cx="${f(fx)}" cy="${f(fy)}" r="${f(Math.max(P.VW, P.VH) * .62)}"><stop offset="0.3" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.38"/></radialGradient></defs><rect width="${P.VW}" height="${P.VH}" fill="url(#yns)"/>`;
+  }
   return o;
 }
 function captionSVG(m, P, t) {

@@ -471,6 +471,23 @@ function avatarSVG(m, P, s, t) {
 // sahneye göre tarz jetonları (flaş kesmeleri, renk kodu, casus jeneriği sahne sahne değişir)
 const tokensFor = (P, k) => { const B = P.T0; if (!B.per) return { T: B, A: P.A }; const x = { ...B, ...B.per(k, B) }; return { T: x, A: x.A || P.A }; };
 const RX = (svg, k) => k === 1 ? svg : svg.replace(/ rx="([\d.]+)"/g, (_, v) => ` rx="${f(+v * k)}"`);
+// YÖNETMEN kamerası: sahne başında küçük geri çekilme + yerine oturma (öngörü/anticipation), sahne boyunca gerekçeli yavaş hareket,
+// vurgu kelimesinde kısa "yumruk" yakınlaşma. kamera: yaklas (varsayılan) | uzaklas | sabit | vurgu
+const lumHex = c => { const m = /^#([0-9a-f]{6})$/i.exec(c || ''); if (!m) return 0; const n = parseInt(m[1], 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255; };
+function yonetmenKamera(s, u, d, t, P, on) {
+  if (!on) return '';
+  const k = s.kamera || 'yaklas', x = Math.min(1, u / Math.max(1, d));
+  const sm = x * x * (3 - 2 * x);   // yavaş başla, yavaş dur
+  let sc = k === 'sabit' ? 1 : k === 'uzaklas' ? 1.045 - 0.045 * sm : 1 + 0.04 * sm;
+  // giriş: önce hafif geri çekil (0.12 sn), sonra öne taşıp yerine otur (yay)
+  if (u < 0.12) sc *= 1 - 0.018 * (u / 0.12); else if (u < 0.55) { const q = (u - 0.12) / 0.43; sc *= 1 - 0.018 + 0.018 * (1 + 0.6 * Math.sin(Math.PI * q) * (1 - q)) * Math.min(1, q * 3); }
+  // vurgu kelimesi: o kelime söylenirken kısa yakınlaşma
+  const em = (P.groups || []).flatMap(g => g.words).find(w => w[3] && w[1] >= s.t0 - 0.02 && w[1] < s.t1 && t >= w[1] - 0.05 && t <= w[2] + 0.35);
+  if (em || k === 'vurgu') { const a = em ? Math.max(0, Math.min(1, (t - em[1] + 0.05) / 0.12)) * Math.max(0, Math.min(1, (em[2] + 0.35 - t) / 0.3)) : 0; sc *= 1 + (k === 'vurgu' ? 0.06 : 0.025) * a; }
+  if (Math.abs(sc - 1) < 0.0005) return '';
+  const cx = 540, cy = 760;
+  return `translate(${f(cx)} ${f(cy)}) scale(${sc.toFixed(4)}) translate(${-cx} ${-cy}) `;
+}
 // "Abone ol" hatırlatması: kanal kartı, imleç tıklar, düğme "abone olundu"ya döner, zil sallanır
 const ABW = { tr: ['ABONE OL', 'ABONE OLUNDU'], en: ['SUBSCRIBE', 'SUBSCRIBED'], es: ['SUSCRÍBETE', 'SUSCRITO'], pt: ['INSCREVA-SE', 'INSCRITO'], de: ['ABONNIEREN', 'ABONNIERT'], fr: ["S'ABONNER", 'ABONNÉ'] };
 function aboneSVG(mo, t, at, A, T) {
@@ -507,10 +524,14 @@ export function motionFrame(m, P, t) {
     return ['', kind === 'prev' ? 1 - e : 1]; };
   if (inT) { const pd = prev.t1 - prev.t0, [tr, op] = outer('prev'); o += wrapF(`<g opacity="${f(op)}" transform="${tr}${T.avMid ? 'translate(59.4 6) scale(0.89) ' : ''}translate(0 ${T.avMid ? Math.round(shiftOf(prev) * 0.55 + 110) : shiftOf(prev)})">${RX(sceneSVG(prev, pd + u, pd, A), T.rx)}</g>`); }
   const SC = T.avMid ? 'translate(59.4 6) scale(0.89) ' : '';
-  { const [tr, op] = outer('cur'), body = `<g transform="${tr}${SC}translate(0 ${T.avMid ? Math.round(shiftOf(s) * 0.55 + 110) : shiftOf(s)})">${RX(sceneSVG(s, u, d, A), T.rx)}</g>`;
+  // YÖNETMEN: kamera (gerekçeli yaklaşma/uzaklaşma, vurgu anında yumruk zoom) + hareket (girişte geri çekilip yerine oturma)
+  const YN = mo.yonetmen !== false, DC = yonetmenKamera(s, u, d, t, P, YN);
+  { const [tr, op] = outer('cur'), body = `<g transform="${tr}${DC}${SC}translate(0 ${T.avMid ? Math.round(shiftOf(s) * 0.55 + 110) : shiftOf(s)})">${RX(sceneSVG(s, u, d, A), T.rx)}</g>`;
     if (inT && gt === 'glitch' && u < 0.22) { const j = Math.sin(t * 97) * 14; o += wrapF(`<g opacity="0.45" transform="translate(${f(j)} 0)">${body}</g><g opacity="0.45" transform="translate(${f(-j)} 0)">${body}</g>`) + [0, 1, 2].map(i => { const y = (Math.abs(Math.sin(t * 53 + i * 7)) * OH) | 0; return `<rect x="0" y="${y}" width="${OW}" height="${10 + i * 8}" fill="${i % 2 ? A : '#ffffff'}" opacity="0.35"/>`; }).join(''); }
     else o += wrapF(op < 1 ? `<g opacity="${f(op)}">${body}</g>` : body); }
   if (inT && gt === 'flas' && u < 0.3) o += `<rect width="${OW}" height="${OH}" fill="#ffffff" opacity="${f(0.85 * (1 - u / 0.3))}"/>`;
+  // YÖNETMEN: ışık — göz en parlak yere gider: içerik merkezi aydınlık, kenarlar kararır (altyazı ve avatar bundan etkilenmez)
+  if (YN) o += `<defs><radialGradient id="ynl" cx="50%" cy="${T.avMid ? 36 : 38}%" r="62%"><stop offset="0.45" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="${lumHex(T.bg) > 0.6 ? 0.16 : 0.42}"/></radialGradient></defs><rect width="${OW}" height="${OH}" fill="url(#ynl)"/>`;
   o += avatarSVG(m, P, s, t);
   // altyazı (alt orta, iki satır; vurgu kelimeleri renkli)
   if (m.captions !== false) {

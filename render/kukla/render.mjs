@@ -490,6 +490,12 @@ export async function render(m, work, onProg = () => {}) {
     catch (e) { console.error('Sahne görseli alınamadı:', k, e.message); }
   }
   if (m.motion && tarzFor(m.motion.tarz).kolaj) await kolajCutouts(m, work);
+  if (m.motion && m.motion.yonetmen !== false) {   // YÖNETMEN: ses — sahne girişlerine kodla üretilmiş efektler (ek maliyet yok)
+    const S = m.motion.scenes, LIST = ['liste', 'adimlar', 'kartlar', 'ikonlar', 'secici', 'dosyalar', 'karsilastir', 'profil'], NUM = ['sayi', 'grafik', 'cubuk', 'zaman', 'takvim', 'yuzde', 'sayac'];
+    const cues = S.map((sc, k) => { let tip = sc.ses || (k === 0 ? 'darbe' : NUM.includes(sc.type) ? 'tik' : LIST.includes(sc.type) ? 'pop' : k % 2 ? 'whoosh' : 'yok');
+      if (!sc.ses && S[k + 1] && ['cta', 'paket'].includes(S[k + 1].type)) tip = 'yukselen'; return { t: tip === 'yukselen' && S[k + 1] ? +S[k + 1].t0 - 1.5 : +sc.t0 + (tip === 'whoosh' ? -0.2 : 0.06), tip }; });
+    await sesTasarimi(work, cues, m.sec);
+  }
   let bgSVG;
   if (m.bg && m.bg.url) {   // kullanıcının görseli: 1920x1080'e kırpılıp gömülür
     const src = path.join(work, 'arka-kaynak'); await fetchTo(m.bg.url, src);
@@ -555,6 +561,25 @@ export async function render(m, work, onProg = () => {}) {
   await run(FFMPEG, ['-v', 'error', '-y', '-ss', Math.min(m.sec - 0.5, best).toFixed(2), '-i', video, '-frames:v', '1', '-q:v', '3', cover]);
   console.log(`Bitti: ${((Date.now() - t0) / 1000).toFixed(0)} sn`);
   return { video, cover };
+}
+
+/* ---------------- YÖNETMEN sesi: whoosh, pop, darbe, tik, yükselen — ffmpeg ile sentezlenir, seslendirmenin altına karışır ---------------- */
+const SFX = {
+  whoosh: ['anoisesrc=d=0.6:c=pink:a=0.6:r=44100,highpass=f=300,lowpass=f=5000,afade=t=in:d=0.32,afade=t=out:st=0.32:d=0.28', 0.22],
+  pop: ["aevalsrc='sin(2*PI*(500*t+2600*t*t))*exp(-40*t)':d=0.14:s=44100", 0.32],
+  darbe: ["aevalsrc='(sin(2*PI*52*t)*0.9+sin(2*PI*104*t)*0.3)*exp(-4.2*t)':d=0.9:s=44100", 0.55],
+  tik: ["aevalsrc='sin(2*PI*2400*t)*exp(-120*t)':d=0.05:s=44100", 0.2],
+  yukselen: ["aevalsrc='(sin(2*PI*(160*t+170*t*t))*0.6+0.25*sin(2*PI*(320*t+340*t*t)))*(t/1.5)':d=1.5:s=44100", 0.16],
+};
+async function sesTasarimi(work, cues, sec) {
+  const list = cues.filter(c => SFX[c.tip] && c.t >= 0 && c.t < sec - 0.2).slice(0, 80); if (!list.length) return;
+  try {
+    const ins = ['-i', path.join(work, 'ses.mp3')], flt = [`[0:a]aresample=44100,aformat=channel_layouts=stereo,apad=whole_dur=${sec.toFixed(2)}[v]`];
+    list.forEach((c, k) => { const [src, vol] = SFX[c.tip]; ins.push('-f', 'lavfi', '-i', src); flt.push(`[${k + 1}:a]aformat=channel_layouts=stereo,volume=${vol},adelay=${Math.round(c.t * 1000)}:all=1[e${k}]`); });
+    const out = path.join(work, 'ses-yonetmen.mp3');
+    await run(FFMPEG, ['-v', 'error', '-y', ...ins, '-filter_complex', flt.join(';') + ';[v]' + list.map((_, k) => `[e${k}]`).join('') + `amix=inputs=${list.length + 1}:normalize=0:duration=first,alimiter=limit=0.95[o]`, '-map', '[o]', '-t', sec.toFixed(2), '-c:a', 'libmp3lame', '-b:a', '192k', out]);
+    fs.renameSync(out, path.join(work, 'ses.mp3')); console.log(`Yönetmen sesi: ${list.length} efekt`);
+  } catch (e) { console.error('Ses tasarımı atlandı:', e.message); }
 }
 
 /* ---------------- KURGU: kendi çekimler → seçilen parçalar, 30 ms ses yumuşatma, renk, 2 kelimelik altyazı ---------------- */
@@ -652,6 +677,11 @@ async function masalRender(m, work, onProg, t0) {
   } else {   // kapanış kartı için sesi uzat
     const out = path.join(work, 'ses-uzat.mp3');
     try { await run(FFMPEG, ['-v', 'error', '-y', '-i', path.join(work, 'ses.mp3'), '-af', `apad=whole_dur=${m.sec.toFixed(2)}`, '-t', m.sec.toFixed(2), '-c:a', 'libmp3lame', '-b:a', '192k', out]); fs.renameSync(out, path.join(work, 'ses.mp3')); } catch (e) { console.error(e.message); }
+  }
+  if (M.yonetmen !== false) {   // YÖNETMEN sesi: mekân değişiminde whoosh, ilk karede darbe, kapanıştan önce yükselen
+    const cues = [{ t: 0.05, tip: 'darbe' }]; (M.sahneler || []).forEach((s, k, a) => { if (k && a[k - 1].mekan !== s.mekan) cues.push({ t: Math.max(0, +s.t0 - 0.25), tip: 'whoosh' }); });
+    if (M.kapanis && (M.kapanis.kanal || M.kapanis.seri)) cues.push({ t: Math.max(0, M.kapanis_t - 1.4), tip: 'yukselen' });
+    await sesTasarimi(work, cues, m.sec);
   }
   m.ow = OW; m.oh = OH;
   const P = masalPrepare(m);
