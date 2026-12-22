@@ -7,6 +7,7 @@ import { execSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 import { tmpdir } from 'node:os';
+let CLI_HELP = ''; try { CLI_HELP = execSync('claude --help', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }); } catch { }
 import path from 'node:path';
 
 const { TASK_ID, API_BASE, TASK_TOKEN } = process.env;
@@ -49,7 +50,10 @@ function runClaude(system, user, model, dir, i, web, opt = {}) {
       : web
       ? ['-p', '--output-format', 'json', '--system-prompt-file', sysFile, '--tools', 'WebSearch,WebFetch', '--allowedTools', 'WebSearch', 'WebFetch', '--max-turns', String(turns), '--no-session-persistence']
       : ['-p', '--output-format', 'json', '--system-prompt-file', sysFile, '--tools', '', '--max-turns', '1', '--no-session-persistence'];
-    if (model) args.push('--model', model);
+    args.push('--model', model || 'claude-opus-5-5');
+    if (CLI_HELP.includes('--fallback-model')) args.push('--fallback-model', 'claude-sonnet-5-5');
+    // düşünme derinliği: görev isterse onu, yoksa yaratıcı/çok adımlı işlerde yüksek (CLI destekliyorsa)
+    if (CLI_HELP.includes('--effort')) args.push('--effort', ['low', 'medium', 'high', 'xhigh', 'max'].includes(opt.effort) ? opt.effort : opt.masal ? 'xhigh' : 'high');
     const p = spawn('claude', args, { env: process.env, stdio: ['pipe', 'pipe', 'pipe'], ...(cwd ? { cwd } : {}) });
     let out = '', err = '', timedOut = false;
     const timer = setTimeout(() => { timedOut = true; p.kill('SIGTERM'); }, limitMs);

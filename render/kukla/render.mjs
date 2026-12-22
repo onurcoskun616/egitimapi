@@ -537,7 +537,7 @@ export async function render(m, work, onProg = () => {}) {
     if (chain.length) { chain.push(`${cur}format=yuv420p[tzv]`); vMap = '[tzv]'; console.log('Görsel tarz:', TZ.id); }
   }
   const ff = spawn(FFMPEG, ['-v', 'error', '-y', '-f', 'image2pipe', '-framerate', String(FPS), '-c:v', 'png', '-i', '-', '-i', path.join(work, 'ses.mp3'), ...vIn,
-    ...(chain.length ? ['-filter_complex', chain.join(';')] : []), '-map', vMap, '-map', '1:a', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', video], { stdio: ['pipe', 'inherit', 'inherit'] });
+    ...(chain.length ? ['-filter_complex', chain.join(';')] : []), '-map', vMap, '-map', '1:a', '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-tune', 'animation', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', video], { stdio: ['pipe', 'inherit', 'inherit'] });
   let ffClosed = false; ff.stdin.on('error', () => { ffClosed = true; });   // ses bitince ffmpeg (-shortest) erken kapanabilir
   const ffDone = new Promise((ok, no) => ff.on('close', c => { ffClosed = true; c === 0 ? ok() : no(new Error('ffmpeg kodlama hatası ' + c)); }));
   // kareler paralel çizilir, sırayla yazılır
@@ -619,7 +619,7 @@ async function kurguRender(m, work, onProg, t0) {
   fs.writeFileSync(path.join(work, 'altyazi.ass'), ass);
   const video = path.join(work, 'kukla.mp4');
   await run(FFMPEG, ['-v', 'error', '-y', '-i', joined, '-vf', `ass=${path.join(work, 'altyazi.ass')}:fontsdir=${path.join(HERE, 'fonts')}`, '-af', 'loudnorm=I=-14:TP=-1.5:LRA=11',
-    '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', video]);
+    '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', video]);
   onProg(P.length + 1, P.length + 2);
   // kapak: ilk saniyelerden kare + başlık
   const cover = path.join(work, 'kapak.jpg'), kare = path.join(work, 'kapak-kare.jpg');
@@ -689,7 +689,7 @@ async function masalRender(m, work, onProg, t0) {
   console.log(`Masal: ${N} kare (${m.sec.toFixed(1)} sn), ${Object.keys(P.chars).length} karakter, ${Object.keys(P.places).length} mekân, ${P.scenes.length} sahne`);
   const video = path.join(work, 'kukla.mp4');
   const ff = spawn(FFMPEG, ['-v', 'error', '-y', '-f', 'image2pipe', '-framerate', String(FPS), '-c:v', 'png', '-i', '-', '-i', path.join(work, 'ses.mp3'),
-    '-map', '0:v', '-map', '1:a', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-t', m.sec.toFixed(2), '-movflags', '+faststart', video], { stdio: ['pipe', 'inherit', 'inherit'] });
+    '-map', '0:v', '-map', '1:a', '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-tune', 'animation', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-t', m.sec.toFixed(2), '-movflags', '+faststart', video], { stdio: ['pipe', 'inherit', 'inherit'] });
   let ffClosed = false; ff.stdin.on('error', () => { ffClosed = true; });
   const ffDone = new Promise((ok, no) => ff.on('close', c => { ffClosed = true; c === 0 ? ok() : no(new Error('ffmpeg kodlama hatası ' + c)); }));
   const ready = new Map(); let next = 0, produced = 0, idx = 0; const workers = Math.max(2, os.cpus().length);
