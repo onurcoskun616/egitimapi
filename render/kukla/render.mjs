@@ -459,6 +459,7 @@ export async function render(m, work, onProg = () => {}) {
   const t0 = Date.now();
   VERT = m.format === 'dikey'; OW = VERT ? 1080 : W; OH = VERT ? 1920 : H;
   if (m.kurgu) return kurguRender(m, work, onProg, t0);
+  if (m.film) return filmRender(m, work, onProg, t0);
   if (VERT && m.yorum) { console.log('Dikey videoda video yorumu ekranı yok; yorum parçaları atlandı'); m.yorum = null; }
   if (m.sessiz) await run(FFMPEG, ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'anullsrc=r=44100:cl=mono', '-t', String(Math.ceil(m.sec + 1)), '-c:a', 'libmp3lame', '-b:a', '64k', path.join(work, 'ses.mp3')]);   // anlatıcısız kısa film
   else if (Array.isArray(m.audio_clips) && m.audio_clips.length) {   // sahne sahne seslendirme: her parça kendi zamanına yerleştirilir
@@ -661,6 +662,15 @@ async function kurguRender(m, work, onProg, t0) {
   } catch (e) { console.error('Kapak yazısı eklenemedi:', e.message); fs.copyFileSync(kare, cover); }
   console.log(`Kurgu bitti: ${P.length} parça, ${cum.toFixed(1)} sn, ${((Date.now() - t0) / 1000).toFixed(0)} sn sürdü`);
   return { video, cover };
+}
+
+/* ---------------- FİLM: Claude'un yazdığı canvas filmi (render/film) — kod kapalı kutuda çalışır, burada yalnız kareler kodlanır ---------------- */
+async function filmRender(m, work, onProg, t0) {
+  const F = await import('../film/ciz.mjs'); F.hazirla(); const is = path.join(work, 'film'); fs.mkdirSync(is, { recursive: true }); F.klasorKur(is, m.film.dosyalar || {});
+  const video = path.join(work, 'kukla.mp4'), cover = path.join(work, 'kapak.jpg'), B = await F.filmCiz(is, work, video, { onProg });
+  try { fs.writeFileSync(cover, (await F.kutu(is, ['kapak'])).out); } catch (e) { console.error('Kapak:', e.message); await run(FFMPEG, ['-v', 'error', '-y', '-ss', (B.sure * .3).toFixed(2), '-i', video, '-frames:v', '1', '-q:v', '3', cover]); }
+  const sheet = await denetimSayfasi(video, work, B.planlar.map((p, k, a) => p.t0 + ((a[k + 1] ? a[k + 1].t0 : B.sure) - p.t0) * .6));
+  console.log(`Film bitti: ${((Date.now() - t0) / 1000).toFixed(0)} sn`); return { video, cover, sheet };
 }
 
 /* ---------------- MASAL (kıssa): Claude'un tasarladığı SVG karakter/mekân + sahne planı (masal.mjs), fon müziği ---------------- */

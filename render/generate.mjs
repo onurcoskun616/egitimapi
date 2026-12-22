@@ -9,6 +9,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 import { tmpdir } from 'node:os';
 let CLI_HELP = ''; try { CLI_HELP = execSync('claude --help', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }); } catch { }
 import path from 'node:path';
+let FILM = null;   // render/film: yalnız film görevinde yüklenir
 
 const { TASK_ID, API_BASE, TASK_TOKEN } = process.env;
 const api = p => `${API_BASE.replace(/\/$/, '')}/api/task/${TASK_ID}${p}?token=${TASK_TOKEN}`;
@@ -43,7 +44,12 @@ function runClaude(system, user, model, dir, i, web, opt = {}) {
       try { execSync('which rsvg-convert', { stdio: 'ignore' }); } catch { try { execSync('sudo apt-get install -y -q librsvg2-bin fonts-dejavu-core', { stdio: 'inherit' }); } catch (e) { console.error('rsvg kurulamadı:', e.message); } }
       try { const fd = path.join(process.env.HOME || '/root', '.fonts'); await mkdir(fd, { recursive: true }); for (const f of await readdir(path.join(HERE, 'kukla', 'fonts'))) if (/\.ttf$/i.test(f)) await copyFile(path.join(HERE, 'kukla', 'fonts', f), path.join(fd, f)); execSync('fc-cache -f', { stdio: 'ignore' }); } catch { }
     }
-    const args = opt.masal
+    // film: Claude filmi canvas koduyla yazar; kod yalnızca kapalı kutuda (docker, ağsız, anahtarsız) çalışır
+    if (opt.film) {
+      try { FILM = FILM || await import('./film/gorev.mjs'); cwd = await mkdtemp(path.join(dir, `film-${i}-`)); FILM.filmBasla(cwd, opt.film); await writeFile(sysFile, system.replaceAll('{{ARAC}}', FILM.ARAC)); }
+      catch (e) { return ok({ error: 'film ortamı kurulamadı: ' + String(e.message || e).slice(0, 400) }); }
+    }
+    const args = opt.film ? FILM.filmArgs(sysFile, Math.max(40, Math.min(250, +opt.max_turns || 200))) : opt.masal
       ? ['-p', '--output-format', 'json', '--system-prompt-file', sysFile, '--tools', 'Read,Write,Edit,Bash', '--permission-mode', 'acceptEdits', '--allowedTools', 'Read', 'Write', 'Edit', 'Bash(node cizim.mjs:*)', '--max-turns', String(Math.max(20, Math.min(150, +opt.max_turns || 80))), '--no-session-persistence']
       : cwd
       ? ['-p', '--output-format', 'json', '--system-prompt-file', sysFile, '--tools', 'Read', '--allowedTools', 'Read', '--max-turns', String(Math.max(6, Math.min(30, +opt.max_turns || 6))), '--no-session-persistence']
@@ -53,13 +59,19 @@ function runClaude(system, user, model, dir, i, web, opt = {}) {
     args.push('--model', model || 'claude-opus-5-6');
     if (CLI_HELP.includes('--fallback-model')) args.push('--fallback-model', 'claude-opus-5-5,claude-sonnet-5-6');
     // düşünme derinliği: görev isterse onu, yoksa yaratıcı/çok adımlı işlerde yüksek (CLI destekliyorsa)
-    if (CLI_HELP.includes('--effort')) args.push('--effort', ['low', 'medium', 'high', 'xhigh', 'max'].includes(opt.effort) ? opt.effort : opt.masal ? 'xhigh' : 'high');
-    const p = spawn('claude', args, { env: process.env, stdio: ['pipe', 'pipe', 'pipe'], ...(cwd ? { cwd } : {}) });
+    if (CLI_HELP.includes('--effort')) args.push('--effort', ['low', 'medium', 'high', 'xhigh', 'max'].includes(opt.effort) ? opt.effort : opt.masal || opt.film ? 'xhigh' : 'high');
+    const env = { ...process.env }; delete env.TASK_TOKEN;   // görev jetonu Claude sürecine verilmez
+    const p = spawn('claude', args, { env, stdio: ['pipe', 'pipe', 'pipe'], ...(cwd ? { cwd } : {}) });
     let out = '', err = '', timedOut = false;
     const timer = setTimeout(() => { timedOut = true; p.kill('SIGTERM'); }, limitMs);
     p.stdout.setEncoding('utf8'); p.stderr.setEncoding('utf8'); p.stdout.on('data', d => out += d); p.stderr.on('data', d => err += d);
     p.on('close', async code => {
       clearTimeout(timer);
+      if (opt.film) {   // süre/adım bitse bile çalışan son hâl teslim edilir
+        let j = {}; try { j = JSON.parse(out); } catch { }
+        try { return ok({ text: await FILM.filmBitir(cwd), note: (timedOut ? 'Süre doldu; son hâl kullanıldı. ' : '') + String(j.result || '').slice(0, 1500), usage: j.usage ? { ...j.usage, cost_usd: j.total_cost_usd || 0 } : null }); }
+        catch (e) { const den = (j.permission_denials || []).map(d => d.tool_input && d.tool_input.command || d.tool_name).slice(0, 4); console.log('FİLM:', e.message, 'adım', j.num_turns, 'reddedilen', JSON.stringify(den), String(j.result || err).slice(0, 2000)); return ok({ error: `film tamamlanamadı (${j.num_turns || '?'} adım): ${String(e.message).slice(0, 400)}${j.is_error || !out ? ' · Claude: ' + String(j.result || err).slice(0, 250) : ''}` }); }
+      }
       if (timedOut && opt.masal && existsSync(path.join(cwd, 'tasarim.json'))) { readFile(path.join(cwd, 'tasarim.json'), 'utf8').then(txt => ok({ text: txt, note: 'süre doldu; son tasarım kullanıldı' })); return; }
       if (timedOut) return ok({ error: `süre aşıldı (${Math.round(limitMs / 60000)} dk)` });
       try {

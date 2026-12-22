@@ -1,0 +1,6 @@
+// generate.mjs film görevi: klasörü kurar, Claude Code argümanlarını verir, bitince filmi güvenilir tarafta kontrol edip paketler
+import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url'; import { hazirla, klasorKur, dosyalariOku, bilgiAl, kutu } from './ciz.mjs';
+export const ARAC = path.join(path.dirname(fileURLToPath(import.meta.url)), 'ciz.mjs');
+export function filmBasla(cwd, film) { hazirla(); klasorKur(cwd, film.dosyalar || {}, true); fs.writeFileSync(path.join(cwd, 'girdi.json'), JSON.stringify(film.girdi || {}, null, 1)); }
+export const filmArgs = (sys, turns) => ['-p', '--output-format', 'json', '--system-prompt-file', sys, '--tools', 'Read,Write,Edit,Bash,Grep,Glob', '--permission-mode', 'acceptEdits', '--allowedTools', 'Read(./**)', 'Edit(./**)', `Bash(node ${ARAC}:*)`, '--max-turns', String(turns), '--no-session-persistence'];
+export async function filmBitir(cwd) { if (!fs.existsSync(path.join(cwd, 'film.mjs'))) throw new Error('film.mjs yazılmadı'); const bilgi = await bilgiAl(cwd); delete bilgi.ses; const { out } = await kutu(cwd, ['kare']); return JSON.stringify({ bilgi, dosyalar: dosyalariOku(cwd), onizleme: out.toString('base64') }); }
