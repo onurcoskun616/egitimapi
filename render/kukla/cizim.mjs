@@ -24,7 +24,8 @@ for (const c of K) {
 const sec = Math.max(10, S.length * 4);
 let YATAY = false; try { YATAY = JSON.parse(fs.readFileSync('girdi.json', 'utf8')).format === 'yatay'; } catch { }
 const OW = YATAY ? 1920 : 1080, OH = YATAY ? 1080 : 1920;
-const m = { sec, ow: OW, oh: OH, masal: { ...D, sahneler: S.map((s, i) => ({ ...s, t0: i * 4 })), kelimeler: [] } };
+let GOR = 'sinematik'; try { GOR = JSON.parse(fs.readFileSync('girdi.json', 'utf8')).gorunum || 'sinematik'; } catch { }
+const m = { sec, ow: OW, oh: OH, masal: { ...D, gorunum: GOR, yonetmen: true, sahneler: S.map((s, i) => ({ ...s, t0: i * 4 })), kelimeler: [] } };
 const P = masalPrepare(m);
 for (const p of M) {   // mekânın tamamı (kamera dışı dahil) küçük önizleme
   const pl = P.places[p.id]; const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${pl.genislik}" height="1920" viewBox="0 0 ${pl.genislik} 1920">${pl.katmanlar.map(L => L.svg).join('')}<line x1="0" y1="${pl.zemin}" x2="${pl.genislik}" y2="${pl.zemin}" stroke="#ff00ff" stroke-width="6" stroke-dasharray="30 20"/><text x="20" y="${pl.zemin - 14}" font-size="40" fill="#ff00ff" font-family="sans-serif">zemin y=${pl.zemin}</text></svg>`;

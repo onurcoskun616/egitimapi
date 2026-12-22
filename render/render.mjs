@@ -191,7 +191,7 @@ async function masalVideo(bundle, audioIn, out) {
   const sec = Math.max(t, +bundle.audioDuration || 0) + 0.3 + 3.2;
   const m = { format: bundle.format === 'yatay' ? 'yatay' : 'dikey', sec, captions: true, audio_clips: [{ url: audioIn, t0: 0 }], timeline,
     music: bundle.musicUrl ? { url: bundle.musicUrl } : null,
-    masal: { ...bundle.masal, vurgu: bundle.scenes.map(s => (s.vurgu_kelime || []).map(norm)), baslik: bundle.title || bundle.topic || '', dil: 'tr', kapanis: { kanal: bundle.handle || '', seri: bundle.series || '' }, scenes } };
+    masal: { gorunum: 'sinematik', yonetmen: true, ...bundle.masal, vurgu: bundle.scenes.map(s => (s.vurgu_kelime || []).map(norm)), baslik: bundle.title || bundle.topic || '', dil: 'tr', kapanis: { kanal: bundle.handle || '', seri: bundle.series || '' }, scenes } };
   const work = path.join(here, 'masal-is'); fs.mkdirSync(work, { recursive: true });
   let last = -1; const r = await render(m, work, (d, n) => { const pct = Math.floor(d / Math.max(1, n) * 95); if (pct >= last + 5) { last = pct; post('status', { progress: pct }).catch(() => {}); } });
   fs.copyFileSync(r.video, out); MASAL_COVER = r.cover;

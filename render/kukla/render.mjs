@@ -460,7 +460,8 @@ export async function render(m, work, onProg = () => {}) {
   VERT = m.format === 'dikey'; OW = VERT ? 1080 : W; OH = VERT ? 1920 : H;
   if (m.kurgu) return kurguRender(m, work, onProg, t0);
   if (VERT && m.yorum) { console.log('Dikey videoda video yorumu ekranı yok; yorum parçaları atlandı'); m.yorum = null; }
-  if (Array.isArray(m.audio_clips) && m.audio_clips.length) {   // sahne sahne seslendirme: her parça kendi zamanına yerleştirilir
+  if (m.sessiz) await run(FFMPEG, ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'anullsrc=r=44100:cl=mono', '-t', String(Math.ceil(m.sec + 1)), '-c:a', 'libmp3lame', '-b:a', '64k', path.join(work, 'ses.mp3')]);   // anlatıcısız kısa film
+  else if (Array.isArray(m.audio_clips) && m.audio_clips.length) {   // sahne sahne seslendirme: her parça kendi zamanına yerleştirilir
     const ins = [], flt = [];
     for (const [k, c] of m.audio_clips.entries()) { const fl = path.join(work, `parca-${k}.mp3`); await fetchTo(c.url, fl); ins.push('-i', fl); flt.push(`[${k}:a]aresample=44100,aformat=channel_layouts=mono,adelay=${Math.round(c.t0 * 1000)}:all=1[a${k}]`); }
     const n = m.audio_clips.length;
@@ -536,6 +537,8 @@ export async function render(m, work, onProg = () => {}) {
     if (post) { chain.push(`${cur}${post}[tzd]`); cur = '[tzd]'; }
     if (chain.length) { chain.push(`${cur}format=yuv420p[tzv]`); vMap = '[tzv]'; console.log('Görsel tarz:', TZ.id); }
   }
+  { const BT = bitisFiltre(m.bitis);   // sinematik bitiş (renk, kenar kararması, gren)
+    if (BT) { if (chain.length) chain[chain.length - 1] = chain[chain.length - 1].replace('format=yuv420p[tzv]', `${BT},format=yuv420p[tzv]`); else { chain.push(`[0:v]${BT},format=yuv420p[tzv]`); vMap = '[tzv]'; } } }
   const ff = spawn(FFMPEG, ['-v', 'error', '-y', '-f', 'image2pipe', '-framerate', String(FPS), '-c:v', 'png', '-i', '-', '-i', path.join(work, 'ses.mp3'), ...vIn,
     ...(chain.length ? ['-filter_complex', chain.join(';')] : []), '-map', vMap, '-map', '1:a', '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-tune', 'animation', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', video], { stdio: ['pipe', 'inherit', 'inherit'] });
   let ffClosed = false; ff.stdin.on('error', () => { ffClosed = true; });   // ses bitince ffmpeg (-shortest) erken kapanabilir
@@ -559,8 +562,9 @@ export async function render(m, work, onProg = () => {}) {
   const cover = path.join(work, 'kapak.jpg');
   const best = m.gezi ? Math.min(2.2, m.sec / 3) : m.motion ? ((m.motion.scenes[1] || m.motion.scenes[0]).t0 + 1.0) : m.story ? ((P.shots.find(s => s.shot === 'yakin' && s.t0 > 1) || P.shots[Math.min(1, P.shots.length - 1)]).t0 + 0.8) : (P.shots.find(s => s.kind === 'close') || { t: Math.min(3, m.sec / 2) }).t + 1.2;
   await run(FFMPEG, ['-v', 'error', '-y', '-ss', Math.min(m.sec - 0.5, best).toFixed(2), '-i', video, '-frames:v', '1', '-q:v', '3', cover]);
+  const sheet = m.motion && m.uploads && m.uploads.kontrol ? await denetimSayfasi(video, work, m.motion.scenes.map((sc, k, a) => { const t1 = a[k + 1] ? +a[k + 1].t0 : m.sec - .5; return Math.min(t1 - .1, +sc.t0 + Math.min(1.8, (t1 - sc.t0) * .6)); })) : null;
   console.log(`Bitti: ${((Date.now() - t0) / 1000).toFixed(0)} sn`);
-  return { video, cover };
+  return { video, cover, sheet };
 }
 
 /* ---------------- YÖNETMEN sesi: whoosh, pop, darbe, tik, yükselen — ffmpeg ile sentezlenir, seslendirmenin altına karışır ---------------- */
@@ -580,6 +584,29 @@ async function sesTasarimi(work, cues, sec) {
     await run(FFMPEG, ['-v', 'error', '-y', ...ins, '-filter_complex', flt.join(';') + ';[v]' + list.map((_, k) => `[e${k}]`).join('') + `amix=inputs=${list.length + 1}:normalize=0:duration=first,alimiter=limit=0.95[o]`, '-map', '[o]', '-t', sec.toFixed(2), '-c:a', 'libmp3lame', '-b:a', '192k', out]);
     fs.renameSync(out, path.join(work, 'ses.mp3')); console.log(`Yönetmen sesi: ${list.length} efekt`);
   } catch (e) { console.error('Ses tasarımı atlandı:', e.message); }
+}
+
+/* ---------------- DENETİM SAYFASI: verilen anlardan numaralı kareler ızgarası (video bittikten sonra Claude'a gösterilir) ---------------- */
+async function denetimSayfasi(video, work, times) {
+  try {
+    const list = times.filter(x => isFinite(x) && x >= 0).slice(0, 16); if (!list.length) return null;
+    const cols = 4, tw = VERT ? 270 : 480, th = VERT ? 480 : 270, tiles = [];
+    for (const [k, tt] of list.entries()) { const fl = path.join(work, `denetim-${k}.jpg`);
+      await run(FFMPEG, ['-v', 'error', '-y', '-ss', tt.toFixed(2), '-i', video, '-frames:v', '1', '-vf', `scale=${tw}:${th},drawbox=x=0:y=0:w=58:h=46:color=black@0.75:t=fill,drawtext=fontfile=${path.join(HERE, 'fonts', 'Anton-Regular.ttf')}:text=${k + 1}:x=10:y=4:fontsize=36:fontcolor=yellow`, '-q:v', '4', fl]); tiles.push(fl); }
+    while (tiles.length % cols) tiles.push(null);
+    const sheet = path.join(work, 'denetim.jpg');
+    const ins = tiles.flatMap(x => x ? ['-i', x] : ['-f', 'lavfi', '-i', `color=c=black:s=${tw}x${th}:d=1`]);
+    const lay = tiles.map((_, k) => `${(k % cols) * tw}_${Math.floor(k / cols) * th}`).join('|');
+    await run(FFMPEG, ['-v', 'error', '-y', ...ins, '-filter_complex', `xstack=inputs=${tiles.length}:layout=${lay}`, '-frames:v', '1', '-q:v', '4', sheet]);
+    return sheet;
+  } catch (e) { console.error('Denetim sayfası yapılamadı:', e.message); return null; }
+}
+
+/* ---------------- SİNEMATİK BİTİŞ: tüm videolara son renk/doku katmanı (kanal ayarı: yok | hafif | sinematik) ---------------- */
+export function bitisFiltre(tip) {
+  if (tip === 'yok') return '';
+  if (tip === 'sinematik') return 'curves=preset=increase_contrast,colorbalance=rs=0.03:gs=0.0:bs=-0.03:rh=0.04:bh=-0.03,vignette=angle=PI/5,noise=alls=4:allf=t';
+  return 'eq=contrast=1.03:saturation=1.05,vignette=angle=PI/7,noise=alls=2:allf=t';   // hafif (varsayılan)
 }
 
 /* ---------------- KURGU: kendi çekimler → seçilen parçalar, 30 ms ses yumuşatma, renk, 2 kelimelik altyazı ---------------- */
@@ -649,7 +676,7 @@ async function masalRender(m, work, onProg, t0) {
     const last = kel[kel.length - 1]; if (j === 0 || !last || kel.filter(x => x.g === g).length >= 3 || /[,.:;?!…]["'”»]?$/.test(last.w)) g++;
     kel.push({ w: String(w[0]).replace(/["“”«»]/g, ''), s: +w[1], e: +w[2], g, v: V.length && V.some(v => v && norm(w[0]).startsWith(v)) ? 1 : 0, ...(w[3] !== undefined ? { k: w[3] || '' } : {}) }); }); });
   M.kelimeler = kel; M.altyazi = m.captions !== false;
-  const lastEnd = kel.length ? Math.max(...kel.map(x => x.e)) : m.sec - 3;
+  const lastEnd = kel.length ? Math.max(...kel.map(x => x.e)) : m.sec - (M.anlatimsiz ? 1.1 : 3);
   M.kapanis_t = +(lastEnd + 0.9).toFixed(2);
   m.sec = Math.max(m.sec, M.kapanis_t + 3);
   // ses efektleri (kükreme, alkış, rüzgâr…): sahne başlarına, anlatımın altına
@@ -670,7 +697,7 @@ async function masalRender(m, work, onProg, t0) {
     try {
       const mf = path.join(work, 'muzik.mp3'); await fetchTo(m.music.url, mf); const out = path.join(work, 'ses-muzik.mp3');
       await run(FFMPEG, ['-v', 'error', '-y', '-i', path.join(work, 'ses.mp3'), '-stream_loop', '-1', '-i', mf, '-filter_complex',
-        `[0:a]aresample=44100,aformat=channel_layouts=stereo,apad=whole_dur=${m.sec.toFixed(2)},asplit=2[v][sc];[1:a]aresample=44100,aformat=channel_layouts=stereo,atrim=0:${m.sec.toFixed(2)},volume=0.32,afade=t=in:d=1.2,afade=t=out:st=${(m.sec - 2).toFixed(2)}:d=2[mu];[mu][sc]sidechaincompress=threshold=0.03:ratio=9:attack=40:release=600[md];[v][md]amix=inputs=2:normalize=0:duration=first[o]`,
+        `[0:a]aresample=44100,aformat=channel_layouts=stereo,apad=whole_dur=${m.sec.toFixed(2)},asplit=2[v][sc];[1:a]aresample=44100,aformat=channel_layouts=stereo,atrim=0:${m.sec.toFixed(2)},volume=${M.anlatimsiz ? '1.0' : '0.32'},afade=t=in:d=1.2,afade=t=out:st=${(m.sec - 2).toFixed(2)}:d=2[mu];[mu][sc]sidechaincompress=threshold=0.03:ratio=9:attack=40:release=600[md];[v][md]amix=inputs=2:normalize=0:duration=first[o]`,
         '-map', '[o]', '-t', m.sec.toFixed(2), '-c:a', 'libmp3lame', '-b:a', '192k', out]);
       fs.renameSync(out, path.join(work, 'ses.mp3')); console.log('Fon müziği eklendi');
     } catch (e) { console.error('Fon müziği eklenemedi:', e.message); }
@@ -678,7 +705,7 @@ async function masalRender(m, work, onProg, t0) {
     const out = path.join(work, 'ses-uzat.mp3');
     try { await run(FFMPEG, ['-v', 'error', '-y', '-i', path.join(work, 'ses.mp3'), '-af', `apad=whole_dur=${m.sec.toFixed(2)}`, '-t', m.sec.toFixed(2), '-c:a', 'libmp3lame', '-b:a', '192k', out]); fs.renameSync(out, path.join(work, 'ses.mp3')); } catch (e) { console.error(e.message); }
   }
-  if (M.yonetmen !== false) {   // YÖNETMEN sesi: mekân değişiminde whoosh, ilk karede darbe, kapanıştan önce yükselen
+  if (M.yonetmen !== false && !M.anlatimsiz) {   // YÖNETMEN sesi: mekân değişiminde whoosh, ilk karede darbe, kapanıştan önce yükselen
     const cues = [{ t: 0.05, tip: 'darbe' }]; (M.sahneler || []).forEach((s, k, a) => { if (k && a[k - 1].mekan !== s.mekan) cues.push({ t: Math.max(0, +s.t0 - 0.25), tip: 'whoosh' }); });
     if (M.kapanis && (M.kapanis.kanal || M.kapanis.seri)) cues.push({ t: Math.max(0, M.kapanis_t - 1.4), tip: 'yukselen' });
     await sesTasarimi(work, cues, m.sec);
@@ -688,8 +715,9 @@ async function masalRender(m, work, onProg, t0) {
   const N = Math.ceil(m.sec * FPS);
   console.log(`Masal: ${N} kare (${m.sec.toFixed(1)} sn), ${Object.keys(P.chars).length} karakter, ${Object.keys(P.places).length} mekân, ${P.scenes.length} sahne`);
   const video = path.join(work, 'kukla.mp4');
+  const BTm = bitisFiltre(m.bitis || (M.gorunum === 'sinematik' ? 'sinematik' : 'hafif'));
   const ff = spawn(FFMPEG, ['-v', 'error', '-y', '-f', 'image2pipe', '-framerate', String(FPS), '-c:v', 'png', '-i', '-', '-i', path.join(work, 'ses.mp3'),
-    '-map', '0:v', '-map', '1:a', '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-tune', 'animation', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-t', m.sec.toFixed(2), '-movflags', '+faststart', video], { stdio: ['pipe', 'inherit', 'inherit'] });
+    ...(BTm ? ['-vf', BTm + ',format=yuv420p'] : []), '-map', '0:v', '-map', '1:a', '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-tune', 'animation', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-t', m.sec.toFixed(2), '-movflags', '+faststart', video], { stdio: ['pipe', 'inherit', 'inherit'] });
   let ffClosed = false; ff.stdin.on('error', () => { ffClosed = true; });
   const ffDone = new Promise((ok, no) => ff.on('close', c => { ffClosed = true; c === 0 ? ok() : no(new Error('ffmpeg kodlama hatası ' + c)); }));
   const ready = new Map(); let next = 0, produced = 0, idx = 0; const workers = Math.max(2, os.cpus().length);
@@ -713,18 +741,7 @@ async function masalRender(m, work, onProg, t0) {
     await run(FFMPEG, ['-v', 'error', '-y', '-i', path.join(work, 'kapak.png'), '-q:v', '3', cover]); }
   catch (e) { console.error('Kapak çizilemedi:', e.message); await run(FFMPEG, ['-v', 'error', '-y', '-ss', Math.min(m.sec - 0.5, best.t0 + .9).toFixed(2), '-i', video, '-frames:v', '1', '-q:v', '3', cover]); }
   // denetim sayfası: her sahnenin ortasından bir kare (numaralı), Claude'un son kontrolü için
-  let sheet = null;
-  try {
-    const list = P.scenes.slice(0, 16), cols = 4, tw = VERT ? 270 : 480, th = VERT ? 480 : 270, rows = Math.ceil(list.length / cols);
-    const tiles = [];
-    for (const [k, sc] of list.entries()) { const tt = Math.min(sc.t1 - .05, sc.t0 + Math.min(1.8, (sc.t1 - sc.t0) * .6)); const fl = path.join(work, `denetim-${k}.jpg`);
-      await run(FFMPEG, ['-v', 'error', '-y', '-ss', tt.toFixed(2), '-i', video, '-frames:v', '1', '-vf', `scale=${tw}:${th},drawbox=x=0:y=0:w=58:h=46:color=black@0.75:t=fill,drawtext=fontfile=${path.join(HERE, 'fonts', 'Anton-Regular.ttf')}:text=${k + 1}:x=10:y=4:fontsize=36:fontcolor=yellow`, '-q:v', '4', fl]); tiles.push(fl); }
-    while (tiles.length % cols) tiles.push(null);
-    sheet = path.join(work, 'denetim.jpg');
-    const ins = tiles.flatMap((x, k) => x ? ['-i', x] : ['-f', 'lavfi', '-i', `color=c=black:s=${tw}x${th}:d=1`]);
-    const lay = tiles.map((_, k) => `${(k % cols) * tw}_${Math.floor(k / cols) * th}`).join('|');
-    await run(FFMPEG, ['-v', 'error', '-y', ...ins, '-filter_complex', `xstack=inputs=${tiles.length}:layout=${lay}`, '-frames:v', '1', '-q:v', '4', sheet]);
-  } catch (e) { console.error('Denetim sayfası yapılamadı:', e.message); sheet = null; }
+  const sheet = await denetimSayfasi(video, work, P.scenes.map(sc => Math.min(sc.t1 - .05, sc.t0 + Math.min(1.8, (sc.t1 - sc.t0) * .6))));
   console.log(`Bitti: ${((Date.now() - t0) / 1000).toFixed(0)} sn`);
   return { video, cover, sheet };
 }
