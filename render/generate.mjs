@@ -9,6 +9,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 import { tmpdir } from 'node:os';
 let CLI_HELP = ''; try { CLI_HELP = execSync('claude --help', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }); } catch { }
 import path from 'node:path';
+import { izle } from './durum.mjs';
 let FILM = null;   // render/film: yalnız film görevinde yüklenir
 
 const { TASK_ID, API_BASE, TASK_TOKEN } = process.env;
@@ -45,12 +46,14 @@ function runClaude(system, user, model, dir, i, web, opt = {}) {
       try { const fd = path.join(process.env.HOME || '/root', '.fonts'); await mkdir(fd, { recursive: true }); for (const f of await readdir(path.join(HERE, 'kukla', 'fonts'))) if (/\.ttf$/i.test(f)) await copyFile(path.join(HERE, 'kukla', 'fonts', f), path.join(fd, f)); execSync('fc-cache -f', { stdio: 'ignore' }); } catch { }
     }
     // film: Claude filmi canvas koduyla yazar; kod yalnızca kapalı kutuda (docker, ağsız, anahtarsız) çalışır
+    const iz = opt.film || opt.masal ? izle(opt.film ? 'film' : 'masal', b => fetch(api('/progress'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(b) })) : null;
+    if (iz) await new Promise(z => setTimeout(z, 1200));   // ilk durum bildirimi gitsin
     if (opt.film) {
       try { FILM = FILM || await import('./film/gorev.mjs'); cwd = await mkdtemp(path.join(dir, `film-${i}-`)); FILM.filmBasla(cwd, opt.film); await writeFile(sysFile, system.replaceAll('{{ARAC}}', FILM.ARAC)); }
       catch (e) { return ok({ error: 'film ortamı kurulamadı: ' + String(e.message || e).slice(0, 400) }); }
     }
     const args = opt.film ? FILM.filmArgs(sysFile, Math.max(40, Math.min(250, +opt.max_turns || 200))) : opt.masal
-      ? ['-p', '--output-format', 'json', '--system-prompt-file', sysFile, '--tools', 'Read,Write,Edit,Bash', '--permission-mode', 'acceptEdits', '--allowedTools', 'Read', 'Write', 'Edit', 'Bash(node cizim.mjs:*)', '--max-turns', String(Math.max(20, Math.min(150, +opt.max_turns || 80))), '--no-session-persistence']
+      ? ['-p', '--output-format', 'stream-json', '--verbose', '--system-prompt-file', sysFile, '--tools', 'Read,Write,Edit,Bash', '--permission-mode', 'acceptEdits', '--allowedTools', 'Read', 'Write', 'Edit', 'Bash(node cizim.mjs:*)', '--max-turns', String(Math.max(20, Math.min(150, +opt.max_turns || 80))), '--no-session-persistence']
       : cwd
       ? ['-p', '--output-format', 'json', '--system-prompt-file', sysFile, '--tools', 'Read', '--allowedTools', 'Read', '--max-turns', String(Math.max(6, Math.min(30, +opt.max_turns || 6))), '--no-session-persistence']
       : web
@@ -60,13 +63,13 @@ function runClaude(system, user, model, dir, i, web, opt = {}) {
     if (CLI_HELP.includes('--fallback-model')) args.push('--fallback-model', 'claude-opus-5-5,claude-sonnet-5-6');
     // düşünme derinliği: görev isterse onu, yoksa yaratıcı/çok adımlı işlerde yüksek (CLI destekliyorsa)
     if (CLI_HELP.includes('--effort')) args.push('--effort', ['low', 'medium', 'high', 'xhigh', 'max'].includes(opt.effort) ? opt.effort : opt.masal || opt.film ? 'xhigh' : 'high');
-    const env = { ...process.env }; delete env.TASK_TOKEN;   // görev jetonu Claude sürecine verilmez
+    const env = { ...process.env }; delete env.TASK_TOKEN; if (opt.film) { env.BASH_DEFAULT_TIMEOUT_MS = '600000'; env.BASH_MAX_TIMEOUT_MS = '600000'; }   // görev jetonu Claude sürecine verilmez
     const p = spawn('claude', args, { env, stdio: ['pipe', 'pipe', 'pipe'], ...(cwd ? { cwd } : {}) });
     let out = '', err = '', timedOut = false;
     const timer = setTimeout(() => { timedOut = true; p.kill('SIGTERM'); }, limitMs);
-    p.stdout.setEncoding('utf8'); p.stderr.setEncoding('utf8'); p.stdout.on('data', d => out += d); p.stderr.on('data', d => err += d);
+    p.stdout.setEncoding('utf8'); p.stderr.setEncoding('utf8'); p.stdout.on('data', d => { if (!iz) out += d; else iz.veri(d, cwd); }); p.stderr.on('data', d => err += d);
     p.on('close', async code => {
-      clearTimeout(timer);
+      clearTimeout(timer); if (iz) { out = iz.sonuc(); if (opt.film) iz.asama('paket'); }
       if (opt.film) {   // süre/adım bitse bile çalışan son hâl teslim edilir
         let j = {}; try { j = JSON.parse(out); } catch { }
         try { return ok({ text: await FILM.filmBitir(cwd), note: (timedOut ? 'Süre doldu; son hâl kullanıldı. ' : '') + String(j.result || '').slice(0, 1500), usage: j.usage ? { ...j.usage, cost_usd: j.total_cost_usd || 0 } : null }); }
@@ -112,7 +115,7 @@ async function main() {
   if (results.every(x => x.error)) throw new Error('Tüm istemler başarısız: ' + results[0].error);
   const s = await fetch(api('/result'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ results }) });
   if (!s.ok) throw new Error('Sonuç gönderilemedi: ' + s.status);
-  console.log('Gönderildi.');
+  console.log('Gönderildi.'); process.exit(0);   // arka planda süren kurulum beklenmez
 }
 
 main().catch(async e => {

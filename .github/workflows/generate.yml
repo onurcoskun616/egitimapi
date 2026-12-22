@@ -24,6 +24,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Film ses paketi (önbellek)
+        uses: actions/cache@v4
+        with:
+          path: ~/film-apt
+          key: film-ses-v1
       - name: Claude Code
         run: npm install -g @anthropic-ai/claude-code
       - name: İçerik ve sahne kodunu üret

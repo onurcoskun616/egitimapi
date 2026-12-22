@@ -1,7 +1,7 @@
 // Uçtan uca deneme (anahtarsız): kutu sızdırmazlığı, hata bildirimi, örnek filmin görev paketi ve kısa video
-import fs from 'node:fs'; import path from 'node:path'; import { klasorKur, kutu, hazirla, filmCiz } from './ciz.mjs'; import { filmBitir } from './gorev.mjs'; import { createRequire } from 'node:module'; import { fileURLToPath } from 'node:url';
+import fs from 'node:fs'; import path from 'node:path'; import { klasorKur, kutu, hazirla, sesHazirla, filmCiz } from './ciz.mjs'; import { filmBitir } from './gorev.mjs'; import { createRequire } from 'node:module'; import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url)), K = '/tmp/film-deneme', T = path.join(K, 'teslim'); fs.rmSync(K, { recursive: true, force: true }); fs.mkdirSync(T, { recursive: true }); const kontrol = (ad, ok, ek = '') => { console.log((ok ? '✓ ' : '✗ ') + ad, ek); if (!ok) process.exitCode = 1; };
-hazirla(); const yerel = !process.env.GITHUB_ACTIONS;
+hazirla(); console.time('ses araçları'); await sesHazirla(); console.timeEnd('ses araçları'); const yerel = !process.env.GITHUB_ACTIONS;
 // 1) sızdırmazlık: ağ, ortam değişkeni, diske yazma, başka dosya
 const a = path.join(K, 'sizma'); fs.mkdirSync(a); klasorKur(a, { 'film.mjs': `import { createCanvas } from '@napi-rs/canvas'; import fs from 'node:fs';
 const r = {}; r.env = Object.keys(process.env).join(' '); try { await fetch('https://api.github.com', { signal: AbortSignal.timeout(5000) }); r.ag = 'ACIK'; } catch { r.ag = 'kapali'; } for (const p of process.env.PATH && fs.existsSync('/kutu.mjs') ? ['/is/x', '/x', '/is/motor/x'] : []) try { fs.writeFileSync(p, '1'); r.yazma = p; } catch { } try { r.ev = fs.readdirSync('/home').join(' '); } catch { r.ev = ''; } r.docker = fs.existsSync('/var/run/docker.sock');

@@ -539,6 +539,17 @@ function kurguView(ep, id) {
 }
 
 /* ---------- KISSA / ÇİZGİ FİLM bölümü: hikâye + Claude'un çizdiği karakter, mekân ve sahne taslakları ---------- */
+/* ---------- süren Claude görevi: aşama listesi, son iş, geçen süre, canlı kareler ---------- */
+function canliKart(ep) {
+  const c = ep.canli, dk = t => Math.max(0, Math.round((Date.now() - new Date(t)) / 60000)), sp = '<div class="spin" style="display:inline-block;width:16px;height:16px;vertical-align:middle"></div>';
+  if (!c) return `<div class="card" style="margin-bottom:12px">${sp} <span class="small">${esc(ep.progress || ep.stage_name)}</span></div>`;
+  const A = c.asamalar || [];
+  return `<div class="card" style="margin-bottom:12px"><div class="row" style="align-items:center;gap:8px"><b>${sp} ${c.durum === 'queued' ? 'GitHub sırasında bekliyor' : 'Claude çalışıyor'}</b><span class="small mute">${dk(c.bas)} dk geçti</span></div>
+    ${A.length ? `<ol style="list-style:none;margin:12px 0 0;padding:0">${A.map((a, i) => `<li style="padding:4px 0;${i === c.asama ? 'font-weight:700' : i < c.asama ? 'color:#22c55e' : 'opacity:.5'}">${i < c.asama ? '✓' : i === c.asama ? '▶' : '○'} ${esc(a)}</li>`).join('')}</ol>
+    ${c.is ? `<p class="small" style="margin:10px 0 0">Şu an: ${esc(c.is)}${c.tur ? ` · ${c.tur}. kontrol` : ''}${c.at && dk(c.at) >= 2 ? ` <span class="mute">(${dk(c.at)} dk önce)</span>` : ''}</p>` : ''}` : `<p class="small" style="margin:10px 0 0">${esc(ep.progress || '')}</p>`}
+    ${c.onizleme_url ? `<p class="small mute" style="margin:12px 0 6px">Son çizilen kareler (taslak; henüz düzeltiliyor olabilir)</p><img src="${esc(c.onizleme_url)}" alt="Claude'un son çizdiği kareler" style="width:100%;border-radius:10px;display:block">` : ''}
+    <p class="help" style="margin:10px 0 0">Sayfayı kapatabilirsiniz; iş arka planda sürer.</p></div>`;
+}
 /* ---------- sinematik kısa film ---------- */
 async function filmView(ep, id) {
   const sc = ep.script && ep.script.film ? ep.script : null, working = ep.status === 'working', d = ep.channel.data || {}, D = ep.video && ep.video.denetim;
@@ -546,7 +557,7 @@ async function filmView(ep, id) {
   app.innerHTML = `<a class="small mute" href="#/k/${ep.channel.id}/bolumler">← ${esc(ep.channel.name)}</a>
     <h1 style="margin:4px 0">${d.series && ep.day ? `<span class="day">${DAYW[d.lang] || 'GÜN'} ${ep.day}</span> ` : ''}${esc(ep.title || ep.topic)}</h1>
     <div class="row tight small mute" style="margin-bottom:10px">${steps.map((s, i) => `<span style="${i === si ? 'color:#fff;font-weight:700' : i < si ? 'color:#22c55e' : ''}">${i < si ? '✓ ' : ''}${s[1]}</span>`).join(' → ')}${sc ? ` · ${Math.round(sc.film.sec)} sn` : ''}</div>
-    ${working ? `<div class="card" style="margin-bottom:12px"><div class="spin" style="display:inline-block;width:16px;height:16px;vertical-align:middle"></div> <span class="small">${esc(ep.progress || ep.stage_name)}</span></div>` : ''}
+    ${working ? canliKart(ep) : ''}
     ${ep.status === 'error' ? `<div class="card err" style="margin-bottom:12px">${esc(ep.error)} <button class="small" id="retry">Tekrar dene</button></div>` : ''}
     ${ep.video_url ? `<div class="card" style="margin-bottom:14px"><video src="${esc(ep.video_url)}" controls playsinline poster="${esc(ep.cover_url || '')}" style="width:100%;max-width:${sc && sc.film.dikey ? 360 : 900}px;border-radius:10px;display:block;background:#000"></video>
       <div style="margin-top:10px"><a class="btn small gold" href="${esc(ep.video_url)}" download>⬇ Videoyu indir</a> ${ep.cover_url ? `<a class="btn small" href="${esc(ep.cover_url)}" download>⬇ Kapak</a>` : ''}</div></div>` : ''}
@@ -580,7 +591,7 @@ async function masalView(ep, id) {
   app.innerHTML = `<a class="small mute" href="#/k/${ep.channel.id}/bolumler">← ${esc(ep.channel.name)}</a>
     <h1 style="margin:4px 0">${d.series && ep.day ? `<span class="day">${DAYW[d.lang] || 'GÜN'} ${ep.day}</span> ` : ''}${esc(ep.title || ep.topic)}</h1>
     <div class="row tight small mute" style="margin-bottom:10px">${steps.map((s, i) => `<span style="${i === si ? 'color:#fff;font-weight:700' : i < si ? 'color:#22c55e' : ''}">${i < si ? '✓ ' : ''}${s[1]}</span>`).join(' → ')}${ep.est_sec ? ` · ≈ ${ep.est_sec} sn` : ''}</div>
-    ${working ? `<div class="card" style="margin-bottom:12px"><div class="spin" style="display:inline-block;width:16px;height:16px;vertical-align:middle"></div> <span class="small">${esc(ep.progress || ep.stage_name)}</span></div>` : ''}
+    ${working ? canliKart(ep) : ''}
     ${ep.status === 'error' ? `<div class="card err" style="margin-bottom:12px">${esc(ep.error)} <button class="small" id="retry">Tekrar dene</button></div>` : ''}
     ${ep.video_url ? `<div class="card vid9" style="margin-bottom:14px;display:flex;gap:16px;flex-wrap:wrap"><video src="${esc(ep.video_url)}" controls playsinline poster="${esc(ep.cover_url || '')}"></video>
       <div style="flex:1;min-width:240px"><a class="btn small gold" href="${esc(ep.video_url)}" download>⬇ Videoyu indir</a> ${ep.cover_url ? `<a class="btn small" href="${esc(ep.cover_url)}" download>⬇ Kapak</a>` : ''}

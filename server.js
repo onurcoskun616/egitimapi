@@ -133,7 +133,8 @@ const ctxFor = (projectId, kind) => ({
     const limitMin = opts.timeoutMin || 45;
     const deadline = new Date(task.created_at || Date.now()).getTime() + limitMin * 60 * 1000;
     while (Date.now() < deadline) {
-      const t = await db.one('gen_tasks', `id=eq.${task.id}&select=status,results,error`);
+      const t = await db.one('gen_tasks', `id=eq.${task.id}&select=status,results,error,progress`);
+      if (opts.onProgress) try { opts.onProgress({ durum: t.status, bas: task.created_at, ...(t.progress || {}) }); } catch { }
       if (t.status === 'done') { await db.update('gen_tasks', `id=eq.${task.id}`, { consumed: true }); return t.results; }
       if (t.status === 'failed') { await db.update('gen_tasks', `id=eq.${task.id}`, { consumed: true }); throw new Error('Claude (GitHub Actions): ' + (t.error || 'bilinmeyen hata')); }
       await sleep(4000);
@@ -955,10 +956,21 @@ on('GET', '/api/task/:taskId', async (req, res, { taskId }) => {
   if (t.kind === 'thumbs') { const items = []; for (const it of t.items) { const j = await db.one('render_jobs', `project_id=eq.${q(it.project_id)}&status=eq.done&order=created_at.desc&select=output_path`); if (j && j.output_path) items.push({ ...it, video_url: await storage.signedUrl(j.output_path, 3600) }); } return send(res, 200, { items }); }
   send(res, 200, { items: t.items, model: t.model });
 }, true);
+// görev ilerlemesi: sayı + (uzun Claude işlerinde) aşama, son iş ve canlı önizleme karesi
+async function ilerleme(t, b) {
+  const eski = t.progress || {}, o = { done: +b.done || 0, total: +b.total || 0 }, m = (v, n) => String(v || '').slice(0, n);
+  if (!Array.isArray(b.asamalar)) return eski.asamalar ? { ...eski, ...o } : o;
+  Object.assign(o, { asamalar: b.asamalar.slice(0, 8).map(x => m(x, 60)), asama: Math.max(0, Math.min(8, Math.round(+b.asama || 0))), is: m(b.is, 160), tur: Math.round(+b.tur || 0), at: now(), onizleme: eski.onizleme || null });
+  if (typeof b.onizleme === 'string' && b.onizleme.length < 1.9e6) {
+    const buf = Buffer.from(b.onizleme, 'base64');
+    if (buf[0] === 0xff && buf[1] === 0xd8) try { const p = `audio/canli/${t.id}-${Date.now().toString(36)}.jpg`; await storage.upload(p, buf, 'image/jpeg'); if (eski.onizleme) storage.remove([eski.onizleme]).catch(() => {}); o.onizleme = p; } catch (e) { console.error('Canlı önizleme:', e.message); }
+  }
+  return o;
+}
 on('POST', '/api/task/:taskId/progress', async (req, res, { taskId }) => {
   const t = await taskAuth(req, taskId); if (!t) return send(res, 403, { error: 'Geçersiz görev' });
   const b = await readBody(req);
-  await db.update('gen_tasks', `id=eq.${q(taskId)}`, { progress: { done: +b.done || 0, total: +b.total || 0 } });
+  await db.update('gen_tasks', `id=eq.${q(taskId)}`, { progress: await ilerleme(t, b) });
   send(res, 200, { ok: true });
 }, true);
 on('POST', '/api/task/:taskId/upload-url', async (req, res, { taskId }) => {

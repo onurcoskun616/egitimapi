@@ -11,15 +11,13 @@ const FONTS = [path.join(HERE, '..', 'kukla', 'fonts'), path.join(HERE, '..', 's
 const AD = /^[a-z0-9][a-z0-9_-]{0,40}\.mjs$/i;
 
 // koşucuda gerekli paketler (yalnız güvenilir, sabit sürümler)
-export function hazirla({ ses = true } = {}) {
-  const sh = (c, a, o = {}) => execFileSync(c, a, { stdio: ['ignore', 'inherit', 'inherit'], timeout: 8 * 60e3, ...o });
+export function hazirla() {
+  const sh = (c, a, o = {}) => { for (let k = 1; ; k++) try { return execFileSync(c, a, { stdio: ['ignore', 'inherit', 'inherit'], timeout: 3 * 60e3, ...o }); } catch (e) { if (k === 4) throw e; console.error(`${c}: ${k}. deneme olmadı, yeniden deneniyor`); } };
   if (!fs.existsSync(path.join(HERE, 'node_modules', '@napi-rs', 'canvas'))) sh('npm', ['ci', '--no-audit', '--no-fund', '--ignore-scripts'], { cwd: HERE });
   if (!YEREL) sh('docker', ['pull', '-q', IMAJ]);
-  if (ses) {
-    if (!fs.existsSync('/usr/share/sounds/sf2/FluidR3_GM.sf2')) { sh('sudo', ['apt-get', 'update', '-qq']); sh('sudo', ['apt-get', 'install', '-y', '-q', '--no-install-recommends', 'fluidsynth', 'fluid-soundfont-gm']); }
-    try { execFileSync('python3', ['-c', 'import scipy, mido'], { stdio: 'ignore' }); } catch { try { sh('python3', ['-m', 'pip', 'install', '-q', '--break-system-packages', 'scipy', 'numpy', 'mido']); } catch { sh('python3', ['-m', 'pip', 'install', '-q', 'scipy', 'numpy', 'mido']); } }
-  }
 }
+// ses araçları arka planda kurulur (Claude çizime hemen başlar); ses gerektiğinde hazır olması beklenir
+let SESK = null; export const sesHazirla = () => SESK || (SESK = new Promise((ok, no) => { if (YEREL) return ok(); const p = spawn('bash', [path.join(HERE, 'ses-kur.sh')], { stdio: ['ignore', 'pipe', 'pipe'] }); let e = ''; const al = d => { e = (e + d).slice(-1500); }; p.stdout.on('data', al); p.stderr.on('data', al); p.on('error', no); p.on('close', c => { if (c === 0) return ok(); SESK = null; no(new Error('Ses araçları kurulamadı (GitHub paket sunucusu yanıt vermiyor), birazdan yeniden deneyin: ' + e.slice(-250))); }); }));
 // film klasörünü kur: güvenilir motor + (varsa) film dosyaları
 export function klasorKur(is, dosyalar = {}, ornek = false) {
   fs.mkdirSync(path.join(is, 'cikti'), { recursive: true }); fs.cpSync(path.join(HERE, 'motor'), path.join(is, 'motor'), { recursive: true });
@@ -45,7 +43,7 @@ const calis = (c, a) => new Promise((ok, no) => { const p = spawn(c, a, { stdio:
 export async function bilgiAl(is) { const { out } = await kutu(is, ['bilgi'], { sinir: 6e6 }); return JSON.parse(out.toString('utf8')); }
 // ses: olay listesi → MIDI (FluidSynth, gerçek çalgı örnekleri) + sentez efektler → ana seviye −15 LUFS
 export async function sesUret(B, work, hedef = path.join(work, 'film-ses.wav')) {
-  const j = path.join(work, 'ses.json'), ham = path.join(work, 'ses-ham.wav'); fs.writeFileSync(j, JSON.stringify({ sure: B.sure, planlar: B.planlar, ...(B.ses || {}) }));
+  await sesHazirla(); const j = path.join(work, 'ses.json'), ham = path.join(work, 'ses-ham.wav'); fs.writeFileSync(j, JSON.stringify({ sure: B.sure, planlar: B.planlar, ...(B.ses || {}) }));
   const { o } = await calis('python3', [path.join(HERE, 'ses.py'), j, ham]);
   const once = 'acompressor=threshold=-32dB:ratio=1.7:attack=40:release=600:knee=8', olc = async f => { const { e } = await calis(FF, ['-hide_banner', '-nostats', '-i', ham, '-af', f + ',ebur128', '-f', 'null', '-']); const m = [...e.matchAll(/I:\s+(-?[\d.]+) LUFS/g)].pop(); return m ? +m[1] : -20; };
   const I = await olc(once), g = Math.max(-12, Math.min(24, -14.6 - I)); await calis(FF, ['-v', 'error', '-y', '-i', ham, '-af', `${once},volume=${g.toFixed(2)}dB,alimiter=limit=0.84:level=0:attack=5:release=80`, '-t', String(B.sure), '-ar', '48000', hedef]);
