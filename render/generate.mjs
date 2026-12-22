@@ -50,8 +50,8 @@ function runClaude(system, user, model, dir, i, web, opt = {}) {
       : web
       ? ['-p', '--output-format', 'json', '--system-prompt-file', sysFile, '--tools', 'WebSearch,WebFetch', '--allowedTools', 'WebSearch', 'WebFetch', '--max-turns', String(turns), '--no-session-persistence']
       : ['-p', '--output-format', 'json', '--system-prompt-file', sysFile, '--tools', '', '--max-turns', '1', '--no-session-persistence'];
-    args.push('--model', model || 'claude-opus-5-5');
-    if (CLI_HELP.includes('--fallback-model')) args.push('--fallback-model', 'claude-sonnet-5-5');
+    args.push('--model', model || 'claude-opus-5-6');
+    if (CLI_HELP.includes('--fallback-model')) args.push('--fallback-model', 'claude-opus-5-5,claude-sonnet-5-6');
     // düşünme derinliği: görev isterse onu, yoksa yaratıcı/çok adımlı işlerde yüksek (CLI destekliyorsa)
     if (CLI_HELP.includes('--effort')) args.push('--effort', ['low', 'medium', 'high', 'xhigh', 'max'].includes(opt.effort) ? opt.effort : opt.masal ? 'xhigh' : 'high');
     const p = spawn('claude', args, { env: process.env, stdio: ['pipe', 'pipe', 'pipe'], ...(cwd ? { cwd } : {}) });

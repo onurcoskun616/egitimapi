@@ -110,7 +110,7 @@ const sleep = ms => new Promise(ok => setTimeout(ok, ms));
 // Claude isteklerini abonelikle çalışan generate.yml'e gönderir ve sonucu bekler
 const ctxFor = (projectId, kind) => ({
   async viaActions(items, model, opts = {}) {
-    model = model || process.env.CLAUDE_MODEL || 'claude-opus-5-5';   // en güçlü model sabit (abonelikle, GitHub Actions)
+    model = require('./lib/model').model(model);   // her zaman en güncel Opus (abonelikle, GitHub Actions)
     // Aynı istem için bekleyen ya da biten görev varsa yeniden çalıştırma, onu kullan
     const key = canon(items);
     const open = await db.select('gen_tasks', `select=id,items,status,created_at&project_id=${projectId ? 'eq.' + q(projectId) : 'is.null'}&kind=eq.${kind}&consumed=is.false&status=in.(queued,running,done)&order=created_at.desc&limit=5`);
