@@ -29,6 +29,12 @@ jobs:
         with:
           path: ~/film-apt
           key: film-ses-v1
+      - name: ffmpeg (kare tabakaları için)
+        timeout-minutes: 4
+        continue-on-error: true
+        run: |
+          pip install -q imageio-ffmpeg || pip install -q --break-system-packages imageio-ffmpeg
+          echo "FFMPEG=$(python3 -c 'import imageio_ffmpeg;print(imageio_ffmpeg.get_ffmpeg_exe())')" >> $GITHUB_ENV
       - name: Claude Code
         run: npm install -g @anthropic-ai/claude-code
       - name: İçerik ve sahne kodunu üret

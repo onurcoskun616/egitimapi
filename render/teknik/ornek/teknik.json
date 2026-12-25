@@ -1,0 +1,2003 @@
+{
+ "baslik": "Çatlağı durdurmanın yolu: ucunu delmek",
+ "kapak": "ÇATLAĞIN UCUNU *DEL*",
+ "muzik": "gerilim",
+ "parcalar": {
+  "sac": {
+   "sekil": "levha",
+   "dis": [
+    [
+     -120,
+     -60,
+     3
+    ],
+    [
+     120,
+     -60,
+     3
+    ],
+    [
+     120,
+     60,
+     3
+    ],
+    [
+     -120,
+     60,
+     3
+    ]
+   ],
+   "kalinlik": 8,
+   "malzeme": "celik"
+  },
+  "sac_delikli": {
+   "sekil": "levha",
+   "dis": [
+    [
+     -120,
+     -60,
+     3
+    ],
+    [
+     120,
+     -60,
+     3
+    ],
+    [
+     120,
+     60,
+     3
+    ],
+    [
+     -120,
+     60,
+     3
+    ]
+   ],
+   "delikler": [
+    [
+     0,
+     18,
+     4
+    ]
+   ],
+   "kalinlik": 8,
+   "malzeme": "celik"
+  },
+  "sol_yari": {
+   "sekil": "levha",
+   "dis": [
+    [
+     -120,
+     -60,
+     3
+    ],
+    [
+     2,
+     -60
+    ],
+    [
+     -3,
+     -42
+    ],
+    [
+     3,
+     -20
+    ],
+    [
+     -2,
+     0
+    ],
+    [
+     1,
+     20
+    ],
+    [
+     -1,
+     40
+    ],
+    [
+     0,
+     60
+    ],
+    [
+     -120,
+     60,
+     3
+    ]
+   ],
+   "kalinlik": 8,
+   "malzeme": "celik"
+  },
+  "sag_yari": {
+   "sekil": "levha",
+   "dis": [
+    [
+     2,
+     -60
+    ],
+    [
+     120,
+     -60,
+     3
+    ],
+    [
+     120,
+     60,
+     3
+    ],
+    [
+     0,
+     60
+    ],
+    [
+     -1,
+     40
+    ],
+    [
+     1,
+     20
+    ],
+    [
+     -2,
+     0
+    ],
+    [
+     3,
+     -20
+    ],
+    [
+     -3,
+     -42
+    ]
+   ],
+   "kalinlik": 8,
+   "malzeme": "celik"
+  },
+  "matkap": {
+   "sekil": "matkap",
+   "cap": 8,
+   "boy": 70,
+   "malzeme": "altin"
+  },
+  "cene": {
+   "sekil": "grup",
+   "parcalar": [
+    {
+     "sekil": "kutu",
+     "boyut": [
+      46,
+      136,
+      34
+     ],
+     "malzeme": "turuncu",
+     "pah": 3
+    },
+    {
+     "sekil": "civata",
+     "m": 14,
+     "boy": 10,
+     "malzeme": "siyah",
+     "konum": [
+      0,
+      38,
+      19
+     ],
+     "donme": [
+      0,
+      90,
+      0
+     ]
+    },
+    {
+     "sekil": "civata",
+     "m": 14,
+     "boy": 10,
+     "malzeme": "siyah",
+     "konum": [
+      0,
+      -38,
+      19
+     ],
+     "donme": [
+      0,
+      90,
+      0
+     ]
+    }
+   ]
+  }
+ },
+ "hesaplar": {
+  "catlakli": {
+   "dis": [
+    [
+     -120,
+     -60
+    ],
+    [
+     120,
+     -60
+    ],
+    [
+     120,
+     60
+    ],
+    [
+     -120,
+     60
+    ]
+   ],
+   "catlaklar": [
+    {
+     "yol": [
+      [
+       0,
+       62
+      ],
+      [
+       0,
+       18
+      ]
+     ],
+     "uc": 0.1
+    }
+   ],
+   "yuk": "cekme",
+   "bolge": [
+    0,
+    18,
+    8
+   ],
+   "cizgi": 17
+  },
+  "delikli": {
+   "dis": [
+    [
+     -120,
+     -60
+    ],
+    [
+     120,
+     -60
+    ],
+    [
+     120,
+     60
+    ],
+    [
+     -120,
+     60
+    ]
+   ],
+   "catlaklar": [
+    {
+     "yol": [
+      [
+       0,
+       62
+      ],
+      [
+       0,
+       18
+      ]
+     ],
+     "uc": 0.1
+    }
+   ],
+   "delikler": [
+    [
+     0,
+     18,
+     4
+    ]
+   ],
+   "yuk": "cekme",
+   "bolge": [
+    0,
+    16,
+    8
+   ],
+   "cizgi": 17
+  }
+ },
+ "scenes": [
+  {
+   "say": "Çatlak büyümesin istiyorsan, ucunu del.",
+   "ust": "Çatlağın ucunu *del*,\n*çatlak dursun*",
+   "mekan": "tezgah",
+   "zemin_y": -4.2,
+   "nesneler": [
+    {
+     "parca": "sac"
+    },
+    {
+     "sekil": "catlak",
+     "yol": [
+      [
+       0,
+       60
+      ],
+      [
+       2,
+       48
+      ],
+      [
+       -2,
+       36
+      ],
+      [
+       0,
+       18
+      ]
+     ],
+     "genislik": 1.8,
+     "konum": [
+      0,
+      0,
+      4.3
+     ],
+     "uc": false
+    },
+    {
+     "parca": "matkap",
+     "konum": [
+      0,
+      18,
+      30
+     ],
+     "donme": [
+      90,
+      0,
+      0
+     ],
+     "donus": {
+      "eksen": "y",
+      "devir": 200
+     },
+     "hareket": [
+      {
+       "t": 0,
+       "konum": [
+        0,
+        18,
+        12
+       ]
+      },
+      {
+       "t": 0.25,
+       "konum": [
+        0,
+        18,
+        4
+       ]
+      },
+      {
+       "t": 1,
+       "konum": [
+        0,
+        18,
+        -3
+       ],
+       "gecis": "dogru"
+      }
+     ]
+    },
+    {
+     "sekil": "talas",
+     "konum": [
+      0,
+      18,
+      5
+     ],
+     "goster": [
+      0.15,
+      1
+     ],
+     "malzeme": "celik"
+    }
+   ],
+   "kamera": {
+    "hedef": [
+     4,
+     14,
+     14
+    ],
+    "yon": [
+     -32,
+     32
+    ],
+    "uzak": 300,
+    "son": {
+     "hedef": [
+      2,
+      16,
+      10
+     ],
+     "yon": [
+      -18,
+      27
+     ],
+     "uzak": 225
+    }
+   },
+   "ses": [
+    {
+     "tur": "matkap",
+     "t": 0
+    }
+   ],
+   "yatik": true
+  },
+  {
+   "say": "Saçma geldi, değil mi?",
+   "ust": "Saçma geldi,\n*değil mi?*",
+   "mekan": "tezgah",
+   "zemin_y": -4.2,
+   "nesneler": [
+    {
+     "parca": "sac_delikli"
+    },
+    {
+     "sekil": "catlak",
+     "yol": [
+      [
+       0,
+       60
+      ],
+      [
+       2,
+       48
+      ],
+      [
+       -2,
+       36
+      ],
+      [
+       0,
+       22
+      ]
+     ],
+     "genislik": 1.8,
+     "konum": [
+      0,
+      0,
+      4.3
+     ],
+     "uc": false
+    },
+    {
+     "parca": "matkap",
+     "konum": [
+      0,
+      18,
+      20
+     ],
+     "donme": [
+      90,
+      0,
+      0
+     ],
+     "donus": {
+      "eksen": "y",
+      "devir": 60
+     },
+     "hareket": [
+      {
+       "t": 0,
+       "konum": [
+        0,
+        18,
+        2
+       ]
+      },
+      {
+       "t": 0.6,
+       "konum": [
+        0,
+        18,
+        52
+       ]
+      }
+     ]
+    }
+   ],
+   "kamera": {
+    "hedef": [
+     2,
+     18,
+     12
+    ],
+    "yon": [
+     -18,
+     27
+    ],
+    "uzak": 225,
+    "son": {
+     "yon": [
+      -4,
+      38
+     ],
+     "uzak": 190
+    }
+   },
+   "yatik": true
+  },
+  {
+   "say": "Parça titreşir, çatlak her titreşimde biraz daha açılır.",
+   "ust": "Her titreşimde\n*biraz daha açılır*",
+   "nesneler": [
+    {
+     "parca": "sac",
+     "titre": 0.5
+    },
+    {
+     "sekil": "catlak",
+     "yol": [
+      [
+       0,
+       60
+      ],
+      [
+       2,
+       46
+      ],
+      [
+       -3,
+       30
+      ],
+      [
+       1,
+       14
+      ],
+      [
+       -1,
+       0
+      ]
+     ],
+     "genislik": 2.4,
+     "konum": [
+      0,
+      0,
+      4.3
+     ],
+     "nefes": 0.45,
+     "hareket": [
+      {
+       "t": 0,
+       "oran": 0.25
+      },
+      {
+       "t": 1,
+       "oran": 0.8,
+       "gecis": "dogru"
+      }
+     ]
+    },
+    {
+     "parca": "cene",
+     "konum": [
+      -128,
+      0,
+      0
+     ]
+    },
+    {
+     "parca": "cene",
+     "konum": [
+      128,
+      0,
+      0
+     ]
+    }
+   ],
+   "zemin_y": -90,
+   "kamera": {
+    "hedef": [
+     0,
+     0,
+     0
+    ],
+    "yon": [
+     20,
+     9
+    ],
+    "uzak": 820,
+    "son": {
+     "hedef": [
+      0,
+      14,
+      0
+     ],
+     "yon": [
+      8,
+      7
+     ],
+     "uzak": 430
+    }
+   },
+   "isaretler": [
+    {
+     "tur": "ok",
+     "nokta": [
+      -40,
+      -34,
+      6
+     ],
+     "son": [
+      -86,
+      -34,
+      6
+     ],
+     "renk": "sari",
+     "goster": [
+      0,
+      0.5
+     ]
+    },
+    {
+     "tur": "ok",
+     "nokta": [
+      40,
+      -34,
+      6
+     ],
+     "son": [
+      86,
+      -34,
+      6
+     ],
+     "renk": "sari",
+     "goster": [
+      0,
+      0.5
+     ]
+    }
+   ],
+   "ses": [
+    {
+     "tur": "gicir",
+     "t": 0
+    }
+   ]
+  },
+  {
+   "say": "Bir gün, ansızın kopar.",
+   "ust": "Bir gün\n*ansızın kopar*",
+   "nesneler": [
+    {
+     "parca": "sol_yari",
+     "hareket": [
+      {
+       "t": 0.12,
+       "konum": [
+        0,
+        0,
+        0
+       ],
+       "donme": [
+        0,
+        0,
+        0
+       ]
+      },
+      {
+       "t": 0.3,
+       "konum": [
+        -26,
+        -3,
+        0
+       ],
+       "donme": [
+        0,
+        0,
+        5
+       ],
+       "gecis": "yay"
+      }
+     ]
+    },
+    {
+     "parca": "sag_yari",
+     "hareket": [
+      {
+       "t": 0.12,
+       "konum": [
+        0,
+        0,
+        0
+       ],
+       "donme": [
+        0,
+        0,
+        0
+       ]
+      },
+      {
+       "t": 0.3,
+       "konum": [
+        26,
+        -5,
+        0
+       ],
+       "donme": [
+        0,
+        0,
+        -7
+       ],
+       "gecis": "yay"
+      }
+     ]
+    },
+    {
+     "parca": "cene",
+     "konum": [
+      -128,
+      0,
+      0
+     ],
+     "hareket": [
+      {
+       "t": 0.12,
+       "konum": [
+        -128,
+        0,
+        0
+       ]
+      },
+      {
+       "t": 0.3,
+       "konum": [
+        -154,
+        0,
+        0
+       ]
+      }
+     ]
+    },
+    {
+     "parca": "cene",
+     "konum": [
+      128,
+      0,
+      0
+     ],
+     "hareket": [
+      {
+       "t": 0.12,
+       "konum": [
+        128,
+        0,
+        0
+       ]
+      },
+      {
+       "t": 0.3,
+       "konum": [
+        154,
+        0,
+        0
+       ]
+      }
+     ]
+    }
+   ],
+   "zemin_y": -90,
+   "kamera": {
+    "hedef": [
+     0,
+     6,
+     0
+    ],
+    "yon": [
+     -16,
+     9
+    ],
+    "uzak": 640,
+    "son": {
+     "yon": [
+      -24,
+      12
+     ],
+     "uzak": 560
+    },
+    "sars": 7,
+    "sars_t": 0.14
+   },
+   "ses": [
+    {
+     "tur": "kirilma",
+     "t": 0.13
+    }
+   ]
+  },
+  {
+   "say": "Üstüne kaynak çekersin, alttaki çatlak yine yürür.",
+   "ust": "Üstüne kaynak çekersin,\n*yine yürür*",
+   "mekan": "tezgah",
+   "zemin_y": -4.2,
+   "nesneler": [
+    {
+     "parca": "sac"
+    },
+    {
+     "sekil": "catlak",
+     "yol": [
+      [
+       0,
+       18
+      ],
+      [
+       2,
+       6
+      ],
+      [
+       -2,
+       -10
+      ],
+      [
+       0,
+       -24
+      ]
+     ],
+     "genislik": 1.8,
+     "konum": [
+      0,
+      0,
+      4.3
+     ],
+     "goster": [
+      0.6,
+      1
+     ],
+     "hareket": [
+      {
+       "t": 0.6,
+       "oran": 0.02
+      },
+      {
+       "t": 1,
+       "oran": 0.8
+      }
+     ]
+    },
+    {
+     "sekil": "kaynak",
+     "yol": [
+      [
+       0,
+       59,
+       4
+      ],
+      [
+       1,
+       40,
+       4
+      ],
+      [
+       0,
+       17,
+       4
+      ]
+     ],
+     "cap": 11,
+     "hareket": [
+      {
+       "t": 0,
+       "oran": 0.1
+      },
+      {
+       "t": 0.55,
+       "oran": 1,
+       "gecis": "dogru"
+      }
+     ]
+    },
+    {
+     "sekil": "kivilcim",
+     "konum": [
+      0,
+      55,
+      7
+     ],
+     "goster": [
+      0,
+      0.55
+     ],
+     "hareket": [
+      {
+       "t": 0,
+       "konum": [
+        0,
+        55,
+        7
+       ]
+      },
+      {
+       "t": 0.55,
+       "konum": [
+        0,
+        18,
+        7
+       ],
+       "gecis": "dogru"
+      }
+     ]
+    }
+   ],
+   "kamera": {
+    "hedef": [
+     0,
+     18,
+     4
+    ],
+    "yon": [
+     34,
+     34
+    ],
+    "uzak": 260,
+    "son": {
+     "hedef": [
+      0,
+      2,
+      4
+     ],
+     "yon": [
+      18,
+      44
+     ],
+     "uzak": 230
+    }
+   },
+   "isaretler": [
+    {
+     "tur": "carpi",
+     "nokta": [
+      30,
+      -14,
+      5
+     ],
+     "goster": [
+      0.72,
+      1
+     ]
+    }
+   ],
+   "ses": [
+    {
+     "tur": "kaynak",
+     "t": 0,
+     "sure": 0.55
+    }
+   ],
+   "yatik": true
+  },
+  {
+   "say": "Çünkü suç sacda değil, çatlağın sivri ucunda.",
+   "ust": "Suç sacda değil,\n*sivri uçta*",
+   "nesneler": [
+    {
+     "parca": "sac"
+    },
+    {
+     "sekil": "catlak",
+     "yol": [
+      [
+       0,
+       60
+      ],
+      [
+       2,
+       48
+      ],
+      [
+       -2,
+       36
+      ],
+      [
+       0,
+       18
+      ]
+     ],
+     "genislik": 2,
+     "konum": [
+      0,
+      0,
+      4.3
+     ],
+     "nefes": 0.25
+    }
+   ],
+   "zemin_y": -90,
+   "kamera": {
+    "hedef": [
+     0,
+     28,
+     4
+    ],
+    "yon": [
+     22,
+     12
+    ],
+    "uzak": 330,
+    "son": {
+     "hedef": [
+      0,
+      20,
+      4
+     ],
+     "yon": [
+      6,
+      6
+     ],
+     "uzak": 120
+    }
+   },
+   "isaretler": [
+    {
+     "tur": "daire",
+     "nokta": [
+      0,
+      18,
+      4.5
+     ],
+     "cap": 18,
+     "goster": [
+      0.5,
+      1
+     ]
+    }
+   ]
+  },
+  {
+   "say": "Kuvvet, sacın içinde su gibi akar.",
+   "ust": "Kuvvet sacın içinde\n*su gibi* akar",
+   "nesneler": [
+    {
+     "parca": "sac",
+     "malzeme": "kesit"
+    },
+    {
+     "sekil": "akis",
+     "hesap": "catlakli",
+     "z": 5,
+     "ust": 4
+    },
+    {
+     "sekil": "catlak",
+     "yol": [
+      [
+       0,
+       60
+      ],
+      [
+       0,
+       18
+      ]
+     ],
+     "puruz": 0,
+     "genislik": 1.6,
+     "konum": [
+      0,
+      0,
+      4.6
+     ],
+     "uc": false
+    }
+   ],
+   "zemin_y": -90,
+   "kamera": {
+    "hedef": [
+     0,
+     0,
+     0
+    ],
+    "yon": [
+     10,
+     6
+    ],
+    "uzak": 420,
+    "son": {
+     "yon": [
+      4,
+      4
+     ],
+     "uzak": 330
+    }
+   }
+  },
+  {
+   "say": "Yolu kesilince, yük o sivri uca yığılır.",
+   "ust": "Hepsi o uca\n*sıkışır*",
+   "nesneler": [
+    {
+     "parca": "sac",
+     "malzeme": "kesit"
+    },
+    {
+     "sekil": "akis",
+     "hesap": "catlakli",
+     "z": 5,
+     "ust": 4
+    },
+    {
+     "sekil": "catlak",
+     "yol": [
+      [
+       0,
+       60
+      ],
+      [
+       0,
+       18
+      ]
+     ],
+     "puruz": 0,
+     "genislik": 1.2,
+     "konum": [
+      0,
+      0,
+      4.6
+     ],
+     "uc": false
+    }
+   ],
+   "zemin_y": -90,
+   "kamera": {
+    "hedef": [
+     0,
+     10,
+     0
+    ],
+    "yon": [
+     4,
+     4
+    ],
+    "uzak": 330,
+    "son": {
+     "hedef": [
+      0,
+      14,
+      0
+     ],
+     "yon": [
+      0,
+      2
+     ],
+     "uzak": 150
+    }
+   },
+   "isaretler": [
+    {
+     "tur": "daire",
+     "nokta": [
+      0,
+      17,
+      5
+     ],
+     "cap": 20,
+     "goster": [
+      0.45,
+      1
+     ]
+    }
+   ]
+  },
+  {
+   "say": "Gerilme orada, düz sacdakinin onlarca katına çıkar.",
+   "ust": "Uçta gerilme\n*{catlakli.kat} kat*",
+   "nesneler": [
+    {
+     "parca": "sac",
+     "malzeme": "kesit"
+    },
+    {
+     "sekil": "harita",
+     "hesap": "catlakli",
+     "konum": [
+      0,
+      0,
+      4.4
+     ],
+     "ust": 5
+    }
+   ],
+   "zemin_y": -90,
+   "kamera": {
+    "hedef": [
+     0,
+     10,
+     0
+    ],
+    "yon": [
+     0,
+     2
+    ],
+    "uzak": 330,
+    "son": {
+     "hedef": [
+      0,
+      16,
+      0
+     ],
+     "yon": [
+      0,
+      2
+     ],
+     "uzak": 130
+    }
+   },
+   "isaretler": [
+    {
+     "tur": "daire",
+     "nokta": [
+      0,
+      18,
+      5
+     ],
+     "cap": 14,
+     "goster": [
+      0.35,
+      1
+     ]
+    },
+    {
+     "tur": "skala",
+     "not": "Bilgisayar hesabı: 42 mm çatlak, uç yarıçapı 0,1 mm"
+    }
+   ]
+  },
+  {
+   "say": "Ucu delersen sivri köşe kaybolur, yerine yuvarlak bir kenar gelir.",
+   "ust": "Delik, sivri ucu\n*yuvarlatır*",
+   "mekan": "tezgah",
+   "zemin_y": -4.2,
+   "nesneler": [
+    {
+     "parca": "sac_delikli"
+    },
+    {
+     "sekil": "catlak",
+     "yol": [
+      [
+       0,
+       60
+      ],
+      [
+       2,
+       48
+      ],
+      [
+       -2,
+       36
+      ],
+      [
+       0,
+       22
+      ]
+     ],
+     "genislik": 1.8,
+     "konum": [
+      0,
+      0,
+      4.3
+     ],
+     "uc": false
+    },
+    {
+     "sekil": "halka",
+     "cap": 9,
+     "kalinlik": 1,
+     "eksen": "z",
+     "malzeme": "isikYesil",
+     "konum": [
+      0,
+      18,
+      4.4
+     ],
+     "goster": [
+      0.45,
+      1
+     ],
+     "hareket": [
+      {
+       "t": 0.45,
+       "olcek": 2.2
+      },
+      {
+       "t": 0.6,
+       "olcek": 1
+      }
+     ]
+    }
+   ],
+   "kamera": {
+    "hedef": [
+     0,
+     22,
+     4
+    ],
+    "yon": [
+     -26,
+     34
+    ],
+    "uzak": 210,
+    "son": {
+     "hedef": [
+      0,
+      20,
+      4
+     ],
+     "yon": [
+      8,
+      52
+     ],
+     "uzak": 130
+    }
+   },
+   "yatik": true
+  },
+  {
+   "say": "Kuvvet artık deliğin çevresinden yumuşakça döner.",
+   "ust": "Kuvvet *yumuşakça*\ndöner",
+   "nesneler": [
+    {
+     "parca": "sac_delikli",
+     "malzeme": "kesit"
+    },
+    {
+     "sekil": "akis",
+     "hesap": "delikli",
+     "z": 5,
+     "ust": 4
+    },
+    {
+     "sekil": "catlak",
+     "yol": [
+      [
+       0,
+       60
+      ],
+      [
+       0,
+       22
+      ]
+     ],
+     "puruz": 0,
+     "genislik": 1.2,
+     "konum": [
+      0,
+      0,
+      4.6
+     ],
+     "uc": false
+    }
+   ],
+   "zemin_y": -90,
+   "kamera": {
+    "hedef": [
+     0,
+     8,
+     0
+    ],
+    "yon": [
+     -8,
+     4
+    ],
+    "uzak": 300,
+    "son": {
+     "hedef": [
+      0,
+      12,
+      0
+     ],
+     "yon": [
+      0,
+      2
+     ],
+     "uzak": 160
+    }
+   },
+   "isaretler": [
+    {
+     "tur": "tik",
+     "nokta": [
+      38,
+      46,
+      6
+     ],
+     "goster": [
+      0.55,
+      1
+     ]
+    }
+   ]
+  },
+  {
+   "say": "Aynı sac, aynı yük. Uçtaki gerilme yaklaşık beşte bire iner.",
+   "ust": "{catlakli.kat} kattan\n*{delikli.kat} kata* indi",
+   "nesneler": [
+    {
+     "sekil": "harita",
+     "hesap": "catlakli",
+     "konum": [
+      0,
+      64,
+      0
+     ],
+     "ust": 5
+    },
+    {
+     "sekil": "harita",
+     "hesap": "delikli",
+     "konum": [
+      0,
+      -64,
+      0
+     ],
+     "ust": 5
+    }
+   ],
+   "zemin": false,
+   "kamera": {
+    "hedef": [
+     0,
+     14,
+     0
+    ],
+    "yon": [
+     0,
+     0
+    ],
+    "uzak": 780,
+    "son": {
+     "uzak": 740
+    }
+   },
+   "isaretler": [
+    {
+     "tur": "rakam",
+     "nokta": [
+      56,
+      54,
+      2
+     ],
+     "yazi": "SİVRİ UÇ",
+     "deger": "{catlakli.kat} KAT",
+     "renk": "kirmizi",
+     "goster": [
+      0.2,
+      1
+     ]
+    },
+    {
+     "tur": "rakam",
+     "nokta": [
+      56,
+      -44,
+      2
+     ],
+     "yazi": "DELİKLİ",
+     "deger": "{delikli.kat} KAT",
+     "renk": "yesil",
+     "goster": [
+      0.45,
+      1
+     ]
+    },
+    {
+     "tur": "skala",
+     "y": 0.72,
+     "not": "240×120 mm sac, 8 mm delik, düzlem gerilme hesabı"
+    }
+   ]
+  },
+  {
+   "say": "Ama bu geçici önlem. Çatlağı aç, kaynat, takviyele.",
+   "ust": "Bu *geçici* önlem:\naç, kaynat, *takviyele*",
+   "mekan": "tezgah",
+   "zemin_y": -4.2,
+   "nesneler": [
+    {
+     "parca": "sac"
+    },
+    {
+     "sekil": "kaynak",
+     "yol": [
+      [
+       0,
+       59,
+       3.4
+      ],
+      [
+       0,
+       40,
+       3.4
+      ],
+      [
+       0,
+       14,
+       3.4
+      ]
+     ],
+     "cap": 9
+    },
+    {
+     "sekil": "levha",
+     "dis": [
+      [
+       -34,
+       -34,
+       8
+      ],
+      [
+       34,
+       -34,
+       8
+      ],
+      [
+       34,
+       50,
+       8
+      ],
+      [
+       -34,
+       50,
+       8
+      ]
+     ],
+     "kalinlik": 5,
+     "malzeme": "celik",
+     "konum": [
+      0,
+      0,
+      60
+     ],
+     "hareket": [
+      {
+       "t": 0.35,
+       "konum": [
+        0,
+        0,
+        70
+       ]
+      },
+      {
+       "t": 0.62,
+       "konum": [
+        0,
+        0,
+        8.5
+       ],
+       "gecis": "hizlan"
+      }
+     ]
+    },
+    {
+     "sekil": "civata",
+     "m": 8,
+     "boy": 8,
+     "konum": [
+      -24,
+      -24,
+      60
+     ],
+     "donme": [
+      0,
+      90,
+      0
+     ],
+     "goster": [
+      0.7,
+      1
+     ],
+     "hareket": [
+      {
+       "t": 0.7,
+       "konum": [
+        -24,
+        -24,
+        40
+       ]
+      },
+      {
+       "t": 0.78,
+       "konum": [
+        -24,
+        -24,
+        11.5
+       ]
+      }
+     ]
+    },
+    {
+     "sekil": "civata",
+     "m": 8,
+     "boy": 8,
+     "konum": [
+      24,
+      -24,
+      60
+     ],
+     "donme": [
+      0,
+      90,
+      0
+     ],
+     "goster": [
+      0.74,
+      1
+     ],
+     "hareket": [
+      {
+       "t": 0.74,
+       "konum": [
+        24,
+        -24,
+        40
+       ]
+      },
+      {
+       "t": 0.82,
+       "konum": [
+        24,
+        -24,
+        11.5
+       ]
+      }
+     ]
+    },
+    {
+     "sekil": "civata",
+     "m": 8,
+     "boy": 8,
+     "konum": [
+      -24,
+      40,
+      60
+     ],
+     "donme": [
+      0,
+      90,
+      0
+     ],
+     "goster": [
+      0.78,
+      1
+     ],
+     "hareket": [
+      {
+       "t": 0.78,
+       "konum": [
+        -24,
+        40,
+        40
+       ]
+      },
+      {
+       "t": 0.86,
+       "konum": [
+        -24,
+        40,
+        11.5
+       ]
+      }
+     ]
+    },
+    {
+     "sekil": "civata",
+     "m": 8,
+     "boy": 8,
+     "konum": [
+      24,
+      40,
+      60
+     ],
+     "donme": [
+      0,
+      90,
+      0
+     ],
+     "goster": [
+      0.82,
+      1
+     ],
+     "hareket": [
+      {
+       "t": 0.82,
+       "konum": [
+        24,
+        40,
+        40
+       ]
+      },
+      {
+       "t": 0.9,
+       "konum": [
+        24,
+        40,
+        11.5
+       ]
+      }
+     ]
+    }
+   ],
+   "kamera": {
+    "hedef": [
+     0,
+     8,
+     8
+    ],
+    "yon": [
+     -30,
+     30
+    ],
+    "uzak": 330,
+    "son": {
+     "yon": [
+      -14,
+      42
+     ],
+     "uzak": 290
+    }
+   },
+   "ses": [
+    {
+     "tur": "darbe",
+     "t": 0.62
+    },
+    {
+     "tur": "metal",
+     "t": 0.8
+    }
+   ],
+   "yatik": true
+  },
+  {
+   "say": "Direksiyon ve fren parçası çatladıysa tamir etme, değiştir.",
+   "ust": "Direksiyon, fren çatladıysa\n*tamir yok, değiştir*",
+   "nesneler": [
+    {
+     "sekil": "grup",
+     "parcalar": [
+      {
+       "sekil": "disk",
+       "cap": 250,
+       "kalinlik": 22,
+       "ic": 120
+      },
+      {
+       "sekil": "disk",
+       "cap": 140,
+       "kalinlik": 8,
+       "ic": 58,
+       "delik_halka": [
+        5,
+        100,
+        14
+       ],
+       "konum": [
+        0,
+        0,
+        28
+       ],
+       "malzeme": "celik"
+      },
+      {
+       "sekil": "torna",
+       "profil": [
+        [
+         -32,
+         70,
+         2
+        ],
+        [
+         0,
+         70,
+         2
+        ]
+       ],
+       "ic": [
+        [
+         -32,
+         62
+        ],
+        [
+         0,
+         62
+        ]
+       ],
+       "malzeme": "celik",
+       "donme": [
+        0,
+        90,
+        0
+       ]
+      },
+      {
+       "sekil": "catlak",
+       "yol": [
+        [
+         36,
+         118
+        ],
+        [
+         33,
+         98
+        ],
+        [
+         38,
+         84
+        ],
+        [
+         30,
+         68
+        ]
+       ],
+       "genislik": 5,
+       "konum": [
+        0,
+        0,
+        11.4
+       ],
+       "nefes": 0.2
+      }
+     ],
+     "donme": [
+      0,
+      -24,
+      0
+     ]
+    }
+   ],
+   "zemin_y": -127,
+   "kamera": {
+    "hedef": [
+     0,
+     6,
+     0
+    ],
+    "yon": [
+     8,
+     8
+    ],
+    "uzak": 930,
+    "son": {
+     "hedef": [
+      14,
+      30,
+      0
+     ],
+     "yon": [
+      -6,
+      8
+     ],
+     "uzak": 560
+    }
+   },
+   "isaretler": [
+    {
+     "tur": "daire",
+     "nokta": [
+      28,
+      92,
+      14
+     ],
+     "cap": 66,
+     "goster": [
+      0.3,
+      1
+     ]
+    },
+    {
+     "tur": "carpi",
+     "nokta": [
+      92,
+      44,
+      14
+     ],
+     "goster": [
+      0.55,
+      1
+     ]
+    }
+   ]
+  },
+  {
+   "say": "Çatlağı görünce üstünü kapatma, ucunu bul.",
+   "ust": "Üstünü kapatma,\n*ucunu bul*",
+   "mekan": "tezgah",
+   "zemin_y": -4.2,
+   "nesneler": [
+    {
+     "parca": "sac_delikli"
+    },
+    {
+     "sekil": "catlak",
+     "yol": [
+      [
+       0,
+       60
+      ],
+      [
+       2,
+       48
+      ],
+      [
+       -2,
+       36
+      ],
+      [
+       0,
+       22
+      ]
+     ],
+     "genislik": 1.8,
+     "konum": [
+      0,
+      0,
+      4.3
+     ],
+     "uc": false
+    }
+   ],
+   "kamera": {
+    "hedef": [
+     0,
+     20,
+     4
+    ],
+    "yon": [
+     14,
+     48
+    ],
+    "uzak": 150,
+    "son": {
+     "hedef": [
+      0,
+      4,
+      4
+     ],
+     "yon": [
+      -24,
+      34
+     ],
+     "uzak": 360
+    }
+   },
+   "isaretler": [
+    {
+     "tur": "daire",
+     "nokta": [
+      0,
+      18,
+      4.5
+     ],
+     "cap": 14,
+     "renk": "yesil",
+     "goster": [
+      0.2,
+      1
+     ]
+    }
+   ],
+   "sure": 3.4,
+   "yatik": true
+  }
+ ],
+ "description": "Çatlağın sivri ucunda yük yığılır; uca açılan delik bu yığılmayı azaltır. Geçici önlemdir, ardından onarım gerekir. #makine #kaynak #malzeme",
+ "tags": [
+  "çatlak",
+  "kaynak",
+  "gerilme yığılması"
+ ],
+ "sources": [
+  {
+   "title": "Stop Drilling for Fatigue Crack Arrest",
+   "url": "https://blog.vibrationdata.com/?p=150185"
+  }
+ ],
+ "check": [
+  "Delik çapı ve çatlak ucunun gerçek yeri (penetrant testi) işe göre belirlenir"
+ ]
+}
