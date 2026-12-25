@@ -50,7 +50,7 @@ async function tightAudio(m, work) {
   fs.renameSync(out, path.join(work, 'ses.mp3'));
   const map = t => { let d = 0; for (const [a, b] of cuts) { if (t >= b) d += b - a; else if (t > a) d += t - a; } return +((t - d) / S).toFixed(3); };
   (m.timeline || []).forEach(l => { l.t0 = map(l.t0); l.t1 = map(l.t1); if (l.cue0 != null) l.cue0 = map(l.cue0); (l.w || []).forEach(w => { w[1] = map(w[1]); w[2] = map(w[2]); }); });
-  for (const sc of [...((m.motion && m.motion.scenes) || []), ...((m.gezi && m.gezi.scenes) || []), ...((m.mek && m.mek.scenes) || []), ...((m.masal && m.masal.scenes) || [])]) { if (sc.t0 != null) sc.t0 = map(sc.t0); if (sc.t1 != null) sc.t1 = map(sc.t1); }
+  for (const sc of [...((m.motion && m.motion.scenes) || []), ...((m.gezi && m.gezi.scenes) || []), ...((m.mek && m.mek.scenes) || []), ...((m.masal && m.masal.scenes) || []), ...((m.haber && m.haber.scenes) || [])]) { if (sc.t0 != null) sc.t0 = map(sc.t0); if (sc.t1 != null) sc.t1 = map(sc.t1); }
   const old = m.sec; m.sec = map(m.sec); console.log(`Tempo: ${cuts.length} boşluk kısaltıldı, ${old.toFixed(1)} sn → ${m.sec.toFixed(1)} sn${S > 1 ? ` (×${S})` : ''}`);
 }
 function fitView(cx, cy, vh) {   // merkez + yükseklik → çıktı oranında, sahne içinde kalan pencere
@@ -471,6 +471,7 @@ export async function render(m, work, onProg = () => {}) {
   if (m.tight) { try { await tightAudio(m, work); } catch (e) { console.error('Tempo sıkılaştırma atlandı:', e.message); } }
   if (m.mek) return mekRender(m, work, onProg, t0);
   if (m.masal) return masalRender(m, work, onProg, t0);
+  if (m.haber) return haberRender(m, work, onProg, t0);
   for (const [k, h] of (m.hosts || []).entries()) if (h.head_url) {   // gerçek fotoğraf kafa: bir kez indirilip gömülür
     try { const f_ = path.join(work, `kafa-${k}.png`); await fetchTo(h.head_url, f_); h.headData = `kafa-${k}.png`; }   // göreli yol: SVG aynı klasörden okunur
     catch (e) { console.error('Kafa görseli alınamadı:', e.message); }
@@ -662,6 +663,33 @@ async function kurguRender(m, work, onProg, t0) {
   } catch (e) { console.error('Kapak yazısı eklenemedi:', e.message); fs.copyFileSync(kare, cover); }
   console.log(`Kurgu bitti: ${P.length} parça, ${cum.toFixed(1)} sn, ${((Date.now() - t0) / 1000).toFixed(0)} sn sürdü`);
   return { video, cover };
+}
+
+/* ---------------- HABER: tam ekran çekim/fotoğraf + sesle eşleşen bilgi grafikleri (render/haber), ücretsiz haber müziği ---------------- */
+async function haberRender(m, work, onProg, t0) {
+  const F = await import('../film/ciz.mjs'), HB = await import('../haber/haber.mjs'), M = m.haber, sc = M.scenes; F.hazirla({ docker: false }); const sesHaz = F.sesHazirla().catch(e => e);
+  sc.sort((a, b) => a.t0 - b.t0); sc[0].t0 = 0; const son = Math.max(0, ...(m.timeline || []).flatMap(l => (l.w || []).map(w => +w[2]))) || m.sec; m.kapanis_t = +(son + .55).toFixed(2); m.sec = +(m.kapanis_t + 3.4).toFixed(2);
+  if (M.logo_url) try { const f = path.join(work, 'logo-kaynak'); await fetchTo(M.logo_url, f); M.logo = f; } catch (e) { console.error('Logo alınamadı:', e.message); }
+  const kl = {}; for (const id of new Set(sc.map(s => s.klip).filter(Boolean))) try { kl[id] = path.join(work, `klip-${id}`); await fetchTo(M.klipler[id], kl[id]); } catch (e) { delete kl[id]; console.error('Klip alınamadı:', id, e.message); }
+  for (const [i, s] of sc.entries()) {
+    const t1 = i + 1 < sc.length ? sc[i + 1].t0 : m.kapanis_t, d = t1 - s.t0 + .6;
+    if (s.image_url) try { const a = path.join(work, `foto-ham-${i}`), b = path.join(work, `foto-${i}.jpg`); await fetchTo(s.image_url, a); await run(FFMPEG, ['-v', 'error', '-y', '-i', a, '-vf', 'scale=2400:2400:force_original_aspect_ratio=decrease', '-frames:v', '1', '-q:v', '2', b]); s.foto = b; } catch (e) { console.error('Fotoğraf alınamadı:', i + 1, e.message); }
+    if (s.klip && kl[s.klip]) try {
+      const D = +(M.sureler || {})[s.klip] || 0; let ss = Math.max(0, +s.kbas || 0); if (D && !s.ana && ss + d > D) ss = Math.max(0, D - d); const al = D ? Math.max(.4, Math.min(d, D - ss)) : d, slow = !s.ana && al < d ? d / al : 1, dir = path.join(work, `g${i}`); fs.mkdirSync(dir, { recursive: true });
+      const sig = M.sigdir === 'bulanik' ? `split[a][b];[a]scale=${OW}:${OH}:force_original_aspect_ratio=increase,crop=${OW}:${OH},boxblur=28:2,eq=brightness=-0.12[bg];[b]scale=${OW}:${OH}:force_original_aspect_ratio=decrease[fg];[bg][fg]overlay=(W-w)/2:(H-h)*.36` : `scale=${OW}:${OH}:force_original_aspect_ratio=increase,crop=${OW}:${OH}`;
+      await run(FFMPEG, ['-v', 'error', '-y', '-ss', ss.toFixed(3), '-t', al.toFixed(3), '-i', kl[s.klip], '-an', '-filter_complex', `[0:v]${slow > 1.02 ? `setpts=${slow.toFixed(3)}*PTS,` : ''}fps=${FPS},${sig},eq=saturation=1.05:contrast=1.03[v]`, '-map', '[v]', '-q:v', '3', path.join(dir, '%05d.jpg')]); s.dir = dir; s.n = fs.readdirSync(dir).length;
+    } catch (e) { console.error('Klip parçası çıkarılamadı:', i + 1, e.message); }
+  }
+  HB.kurgula(m);
+  // müzik ve efekt yatağı; konuşurken kısılır
+  const ses = path.join(work, 'ses-son.wav'), sesli = !m.sessiz; let yatak = null; { const h = await sesHaz; if (h instanceof Error) console.error(h.message); else try { const j = path.join(work, 'haber-ses.json'); yatak = path.join(work, 'yatak.wav'); fs.writeFileSync(j, JSON.stringify({ sure: m.sec, planlar: [], ...HB.sesOlaylari(m) })); console.log(String(await run('python3', [path.join(HERE, '..', 'film', 'ses.py'), j, yatak])).trim()); } catch (e) { yatak = null; console.error('Müzik yapılamadı, müziksiz devam:', e.message); } }
+  const vo = `[0:a]aresample=48000,aformat=channel_layouts=stereo,${sesli ? 'loudnorm=I=-16:TP=-1.5:LRA=9,aresample=48000,' : ''}apad=whole_dur=${m.sec.toFixed(2)}`;
+  await run(FFMPEG, ['-v', 'error', '-y', '-i', path.join(work, 'ses.mp3'), ...(yatak ? ['-i', yatak] : []), '-filter_complex', yatak ? `${vo},asplit=2[v][s];[1:a]aresample=48000,aformat=channel_layouts=stereo,volume=${sesli ? .42 : .9}[y];[y][s]sidechaincompress=threshold=0.02:ratio=5:attack=30:release=450[k];[v][k]amix=inputs=2:normalize=0:duration=first,alimiter=limit=0.89:level=0[o]` : `${vo},alimiter=limit=0.89:level=0[o]`, '-map', '[o]', '-t', m.sec.toFixed(2), '-ar', '48000', ses]);
+  const video = path.join(work, 'kukla.mp4'), cover = path.join(work, 'kapak.jpg'); console.log(`Haber: ${sc.length} sahne, ${m.sec.toFixed(1)} sn, hazırlık ${((Date.now() - t0) / 1000).toFixed(0)} sn`);
+  await HB.videoCiz(m, work, { onProg, dosya: video, ses, bitis: m.bitis ? bitisFiltre(m.bitis) : '' });
+  try { await run(process.execPath, [path.join(HERE, '..', 'haber', 'haber.mjs'), 'kapak', path.join(work, 'haber-is.json'), cover]); } catch (e) { console.error('Kapak:', e.message); await run(FFMPEG, ['-v', 'error', '-y', '-ss', '1.2', '-i', video, '-frames:v', '1', '-q:v', '3', cover]); }
+  const sheet = await denetimSayfasi(video, work, sc.map((s, i) => { const t1 = i + 1 < sc.length ? sc[i + 1].t0 : m.kapanis_t; return s.t0 + (t1 - s.t0) * .8; }));
+  console.log(`Haber bitti: ${((Date.now() - t0) / 1000).toFixed(0)} sn`); return { video, cover, sheet };
 }
 
 /* ---------------- FİLM: Claude'un yazdığı canvas filmi (render/film) — kod kapalı kutuda çalışır, burada yalnız kareler kodlanır ---------------- */

@@ -1,8 +1,8 @@
 // Film motoru çekirdeği: matematik, zaman bükme, tüp çizim, iki eklemli ters kinematik, ışıklandırılmış figür,
 // döşenebilir parallax şeritleri, hız/alan derinliği bulanıklığı, atmosfer ve yazı. Konudan bağımsızdır.
-import { createCanvas, Path2D, GlobalFonts } from '@napi-rs/canvas';
+import { createCanvas, Path2D, GlobalFonts, loadImage } from '@napi-rs/canvas';
 import fs from 'node:fs'; import path from 'node:path';
-export { createCanvas, Path2D };
+export { createCanvas, Path2D, GlobalFonts, loadImage };
 export const TAU = Math.PI * 2;
 export const cl = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v)), lerp = (a, b, k) => a + (b - a) * k;
 export const sm = x => { x = cl(x); return x * x * (3 - 2 * x); };                       // yumuşak başla-dur

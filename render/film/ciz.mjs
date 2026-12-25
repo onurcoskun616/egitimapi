@@ -11,10 +11,10 @@ const FONTS = [path.join(HERE, '..', 'kukla', 'fonts'), path.join(HERE, '..', 's
 const AD = /^[a-z0-9][a-z0-9_-]{0,40}\.mjs$/i;
 
 // koşucuda gerekli paketler (yalnız güvenilir, sabit sürümler)
-export function hazirla() {
+export function hazirla({ docker = true } = {}) {
   const sh = (c, a, o = {}) => { for (let k = 1; ; k++) try { return execFileSync(c, a, { stdio: ['ignore', 'inherit', 'inherit'], timeout: 3 * 60e3, ...o }); } catch (e) { if (k === 4) throw e; console.error(`${c}: ${k}. deneme olmadı, yeniden deneniyor`); } };
   if (!fs.existsSync(path.join(HERE, 'node_modules', '@napi-rs', 'canvas'))) sh('npm', ['ci', '--no-audit', '--no-fund', '--ignore-scripts'], { cwd: HERE });
-  if (!YEREL) sh('docker', ['pull', '-q', IMAJ]);
+  if (docker && !YEREL) sh('docker', ['pull', '-q', IMAJ]);
 }
 // ses araçları arka planda kurulur (Claude çizime hemen başlar); ses gerektiğinde hazır olması beklenir
 let SESK = null; export const sesHazirla = () => SESK || (SESK = new Promise((ok, no) => { if (YEREL) return ok(); const p = spawn('bash', [path.join(HERE, 'ses-kur.sh')], { stdio: ['ignore', 'pipe', 'pipe'] }); let e = ''; const al = d => { e = (e + d).slice(-1500); }; p.stdout.on('data', al); p.stderr.on('data', al); p.on('error', no); p.on('close', c => { if (c === 0) return ok(); SESK = null; no(new Error('Ses araçları kurulamadı (GitHub paket sunucusu yanıt vermiyor), birazdan yeniden deneyin: ' + e.slice(-250))); }); }));
