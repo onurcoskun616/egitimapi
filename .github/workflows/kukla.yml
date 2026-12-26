@@ -14,7 +14,7 @@ on:
 jobs:
   render:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 150
     steps:
       - name: Jetonu gizle
         env:
@@ -54,6 +54,13 @@ jobs:
         with:
           path: ~/film-apt
           key: film-ses-v1
+      - name: Hızlı 3D çizici (Mesa)
+        timeout-minutes: 4
+        continue-on-error: true
+        run: |
+          sudo apt-get update -qq || true
+          timeout 150 sudo apt-get install -y -q --no-install-recommends mesa-vulkan-drivers >/dev/null
+          ls /usr/share/vulkan/icd.d | grep lvp
       - name: Kukla render
         env:
           TASK_ID: ${{ inputs.task_id }}

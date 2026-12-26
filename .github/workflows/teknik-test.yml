@@ -19,6 +19,7 @@ jobs:
       - run: |
           node -e "import('./render/teknik/ciz.mjs').then(m => m.hazirla())"
           python3 render/teknik/hesap.py sina
+          (sudo apt-get update -qq || true) && sudo apt-get install -y -q --no-install-recommends mesa-vulkan-drivers >/dev/null
           command -v ffmpeg || (pip install -q imageio-ffmpeg || pip install -q --break-system-packages imageio-ffmpeg)
           command -v ffmpeg || echo "FFMPEG=$(python3 -c 'import imageio_ffmpeg;print(imageio_ffmpeg.get_ffmpeg_exe())')" >> $GITHUB_ENV
       - run: |

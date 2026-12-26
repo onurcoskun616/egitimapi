@@ -1,4 +1,5 @@
 // 3D Mekanizma çekici: başsız Chrome'da sahneyi aç, kare kare JPEG al, ffmpeg'e ver.
+import { glOrtam } from '../gl-hizli.mjs';
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -26,7 +27,7 @@ async function chrome() {
     console.log('3D: puppeteer-core kuruluyor…'); spawnSync('npm', ['i', '--no-save', '--no-audit', '--no-fund', '--prefix', HERE, 'puppeteer-core@23'], { stdio: 'inherit' });
     pp = (await import(path.join(HERE, 'node_modules/puppeteer-core/lib/esm/puppeteer/puppeteer-core.js'))).default; }
   const exe = process.env.CHROME || ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find(p => fs.existsSync(p));
-  return pp.launch({ executablePath: exe, headless: true, args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--disable-dev-shm-usage', '--hide-scrollbars'], protocolTimeout: 600000 });
+  return pp.launch({ env: glOrtam(() => {}), executablePath: exe, headless: true, args: ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--disable-dev-shm-usage', '--hide-scrollbars'], protocolTimeout: 600000 });
 }
 
 // tek bir tarayıcıda [a, b) karelerini çiz → out (sessiz mp4). Durum sıralı tümlendiği için a'ya kadar çizmeden ilerler.

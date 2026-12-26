@@ -35,6 +35,13 @@ jobs:
         run: |
           pip install -q imageio-ffmpeg || pip install -q --break-system-packages imageio-ffmpeg
           echo "FFMPEG=$(python3 -c 'import imageio_ffmpeg;print(imageio_ffmpeg.get_ffmpeg_exe())')" >> $GITHUB_ENV
+      - name: Hızlı 3D çizici (Mesa)
+        timeout-minutes: 4
+        continue-on-error: true
+        run: |
+          sudo apt-get update -qq || true
+          timeout 150 sudo apt-get install -y -q --no-install-recommends mesa-vulkan-drivers >/dev/null
+          ls /usr/share/vulkan/icd.d | grep lvp
       - name: Claude Code
         run: npm install -g @anthropic-ai/claude-code
       - name: İçerik ve sahne kodunu üret
