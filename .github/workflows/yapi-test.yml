@@ -1,0 +1,31 @@
+# Büyük yapılar motorunun denemesi: kapalı kutu gerçekten kapalı mı + örnek sahneden kareler ve çizim hızı. Hiçbir anahtar kullanmaz.
+name: yapi-test
+on:
+  push:
+    branches: [main]
+    paths: ['render/yapi/**', '.github/workflows/yapi-test.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: |
+          pip install -q imageio-ffmpeg || pip install -q --break-system-packages imageio-ffmpeg
+          echo "FFMPEG=$(python3 -c 'import imageio_ffmpeg;print(imageio_ffmpeg.get_ffmpeg_exe())')" >> $GITHUB_ENV
+      - name: Deneme
+        env:
+          GIZLI_DENEME: kutuya-sizmamali
+        run: node render/yapi/deneme.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: yapi-deneme
+          path: /tmp/yapi-deneme/teslim
+          if-no-files-found: ignore

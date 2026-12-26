@@ -50,7 +50,7 @@ async function tightAudio(m, work) {
   fs.renameSync(out, path.join(work, 'ses.mp3'));
   const map = t => { let d = 0; for (const [a, b] of cuts) { if (t >= b) d += b - a; else if (t > a) d += t - a; } return +((t - d) / S).toFixed(3); };
   (m.timeline || []).forEach(l => { l.t0 = map(l.t0); l.t1 = map(l.t1); if (l.cue0 != null) l.cue0 = map(l.cue0); (l.w || []).forEach(w => { w[1] = map(w[1]); w[2] = map(w[2]); }); });
-  for (const sc of [...((m.motion && m.motion.scenes) || []), ...((m.gezi && m.gezi.scenes) || []), ...((m.mek && m.mek.scenes) || []), ...((m.masal && m.masal.scenes) || []), ...((m.haber && m.haber.scenes) || []), ...((m.teknik && m.teknik.scenes) || [])]) { if (sc.t0 != null) sc.t0 = map(sc.t0); if (sc.t1 != null) sc.t1 = map(sc.t1); }
+  for (const sc of [...((m.motion && m.motion.scenes) || []), ...((m.gezi && m.gezi.scenes) || []), ...((m.mek && m.mek.scenes) || []), ...((m.masal && m.masal.scenes) || []), ...((m.haber && m.haber.scenes) || []), ...((m.teknik && m.teknik.scenes) || []), ...((m.yapi && m.yapi.scenes) || [])]) { if (sc.t0 != null) sc.t0 = map(sc.t0); if (sc.t1 != null) sc.t1 = map(sc.t1); }
   const old = m.sec; m.sec = map(m.sec); console.log(`Tempo: ${cuts.length} boşluk kısaltıldı, ${old.toFixed(1)} sn → ${m.sec.toFixed(1)} sn${S > 1 ? ` (×${S})` : ''}`);
 }
 function fitView(cx, cy, vh) {   // merkez + yükseklik → çıktı oranında, sahne içinde kalan pencere
@@ -473,6 +473,7 @@ export async function render(m, work, onProg = () => {}) {
   if (m.masal) return masalRender(m, work, onProg, t0);
   if (m.haber) return haberRender(m, work, onProg, t0);
   if (m.teknik) return teknikRender(m, work, onProg, t0);
+  if (m.yapi) return yapiRender(m, work, onProg, t0);
   for (const [k, h] of (m.hosts || []).entries()) if (h.head_url) {   // gerçek fotoğraf kafa: bir kez indirilip gömülür
     try { const f_ = path.join(work, `kafa-${k}.png`); await fetchTo(h.head_url, f_); h.headData = `kafa-${k}.png`; }   // göreli yol: SVG aynı klasörden okunur
     catch (e) { console.error('Kafa görseli alınamadı:', e.message); }
@@ -666,14 +667,33 @@ async function kurguRender(m, work, onProg, t0) {
   return { video, cover };
 }
 
+// seslendirme + konuşurken kısılan müzik + plan efektleri (teknik atölye ve büyük yapılar)
+async function atolyeSes(m, work, man, M, T, sesHaz) {
+  const ses = path.join(work, 'ses-son.wav'), sesli = !m.sessiz; let yatak = null; { const h = await sesHaz; if (h instanceof Error) console.error(h.message); else try { const S = T.sesOlaylari(man, M.muzik); if (M.muzik_acik === false) S.muzik = []; const j = path.join(work, 'atolye-ses.json'); yatak = path.join(work, 'yatak.wav'); fs.writeFileSync(j, JSON.stringify({ sure: m.sec, planlar: [], ...S })); console.log(String(await run('python3', [path.join(HERE, '..', 'film', 'ses.py'), j, yatak])).trim()); } catch (e) { yatak = null; console.error('Müzik yapılamadı, müziksiz devam:', e.message); } }
+  const vo = `[0:a]aresample=48000,aformat=channel_layouts=stereo,${sesli ? 'loudnorm=I=-16:TP=-1.5:LRA=9,aresample=48000,' : ''}apad=whole_dur=${m.sec.toFixed(2)}`;
+  await run(FFMPEG, ['-v', 'error', '-y', '-i', path.join(work, 'ses.mp3'), ...(yatak ? ['-i', yatak] : []), '-filter_complex', yatak ? `${vo},asplit=2[v][s];[1:a]aresample=48000,aformat=channel_layouts=stereo,${sesli ? 'volume=.42' : 'loudnorm=I=-15:TP=-1.5:LRA=9,aresample=48000'}[y];[y][s]sidechaincompress=threshold=0.02:ratio=5:attack=30:release=450[k];[v][k]amix=inputs=2:normalize=0:duration=first,alimiter=limit=0.89:level=0[o]` : `${vo},alimiter=limit=0.89:level=0[o]`, '-map', '[o]', '-t', m.sec.toFixed(2), '-ar', '48000', ses]);
+  return ses;
+}
+/* ---------------- BÜYÜK YAPILAR: Claude'un yazdığı 3D sahne kapalı kutuda çizilir; ses, müzik ve altyazı burada eklenir (render/yapi) ---------------- */
+async function yapiRender(m, work, onProg, t0) {
+  const F = await import('../film/ciz.mjs'), T = await import('../yapi/ciz.mjs'), M = m.yapi; F.hazirla({ docker: false }); T.hazirla(); const sesHaz = F.sesHazirla().catch(e => e);
+  const zt = M.scenes.map(s => +s.t0 || 0); zt[0] = 0; const kel = (m.timeline || []).flatMap(l => l.w || []), son = Math.max(0, ...kel.map(w => +w[2])) || m.sec; m.sec = +(son + 1.5).toFixed(2);
+  const is = path.join(work, 'yapi-is'); T.klasorKur(is, M.dosyalar || {}); const B = await T.bilgiAl(is); if (B.planlar.length !== zt.length) throw new Error(`Plan sayısı uyuşmuyor (${B.planlar.length} / ${zt.length})`);
+  const man = { sure: m.sec, zaman: zt, altyazi: m.captions === false ? [] : T.altyaziYap(kel), kanal: M.kanal || '', kapak: M.kapak || (B.bilgi || {}).kapak || '' }, zaman = zt.map((a, i) => ({ t0: a, t1: i + 1 < zt.length ? zt[i + 1] : m.sec }));
+  const ses = await atolyeSes(m, work, { ...man, planlar: M.scenes.map((s, i) => ({ t0: zt[i], ses: (s.ses || []).filter(e => T.EFEKT.includes(e.tur)) })) }, M, T, sesHaz);
+  const sessiz = path.join(work, 'yapi-sessiz.mp4'), video = path.join(work, 'kukla.mp4'), cover = path.join(work, 'kapak.jpg'); await T.videoCiz(is, man, work, sessiz, { onProg });
+  await run(FFMPEG, ['-v', 'error', '-y', '-i', sessiz, '-i', ses, '-map', '0:v', '-map', '1:a', '-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-maxrate', '12M', '-bufsize', '24M', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', video]);
+  try { fs.writeFileSync(cover, await T.kapakAl(is)); } catch (e) { console.error('Kapak:', e.message); await run(FFMPEG, ['-v', 'error', '-y', '-ss', '1.2', '-i', video, '-frames:v', '1', '-q:v', '3', cover]); }
+  const sheet = await denetimSayfasi(video, work, zaman.map(z => z.t0 + (z.t1 - z.t0) * .8)).catch(() => null); console.log(`Büyük yapılar bitti: ${((Date.now() - t0) / 1000).toFixed(0)} sn`);
+  return { video, cover, sheet };
+}
+
 /* ---------------- TEKNİK ATÖLYE: metal görünümlü 3D parçalar, gerçek gerilme hesabı, başlık + altyazı (render/teknik) ---------------- */
 async function teknikRender(m, work, onProg, t0) {
   const F = await import('../film/ciz.mjs'), T = await import('../teknik/ciz.mjs'), { dogrula } = (await import('../teknik/dogrula.cjs')).default, M = m.teknik; F.hazirla({ docker: false }); T.hazirla(); const sesHaz = F.sesHazirla().catch(e => e);
   const zt = M.scenes.map(s => +s.t0 || 0); zt[0] = 0; const kel = (m.timeline || []).flatMap(l => l.w || []), son = Math.max(0, ...kel.map(w => +w[2])) || m.sec; m.sec = +(son + 1.3).toFixed(2);
   const D = dogrula(M); if (D.scenes.length !== M.scenes.length) throw new Error('Plan sayısı uyuşmuyor'); const zaman = zt.map((a, i) => ({ t0: a, t1: i + 1 < zt.length ? zt[i + 1] : m.sec })), man = await T.manifest(D, { zaman, sure: m.sec, altyazi: m.captions === false ? [] : T.altyaziYap(kel), kanal: M.kanal || '', vurgu: M.vurgu || '' });
-  const ses = path.join(work, 'ses-son.wav'), sesli = !m.sessiz; let yatak = null; { const h = await sesHaz; if (h instanceof Error) console.error(h.message); else try { const S = T.sesOlaylari(man, M.muzik); if (M.muzik_acik === false) S.muzik = []; const j = path.join(work, 'teknik-ses.json'); yatak = path.join(work, 'yatak.wav'); fs.writeFileSync(j, JSON.stringify({ sure: m.sec, planlar: [], ...S })); console.log(String(await run('python3', [path.join(HERE, '..', 'film', 'ses.py'), j, yatak])).trim()); } catch (e) { yatak = null; console.error('Müzik yapılamadı, müziksiz devam:', e.message); } }
-  const vo = `[0:a]aresample=48000,aformat=channel_layouts=stereo,${sesli ? 'loudnorm=I=-16:TP=-1.5:LRA=9,aresample=48000,' : ''}apad=whole_dur=${m.sec.toFixed(2)}`;
-  await run(FFMPEG, ['-v', 'error', '-y', '-i', path.join(work, 'ses.mp3'), ...(yatak ? ['-i', yatak] : []), '-filter_complex', yatak ? `${vo},asplit=2[v][s];[1:a]aresample=48000,aformat=channel_layouts=stereo,${sesli ? 'volume=.42' : 'loudnorm=I=-15:TP=-1.5:LRA=9,aresample=48000'}[y];[y][s]sidechaincompress=threshold=0.02:ratio=5:attack=30:release=450[k];[v][k]amix=inputs=2:normalize=0:duration=first,alimiter=limit=0.89:level=0[o]` : `${vo},alimiter=limit=0.89:level=0[o]`, '-map', '[o]', '-t', m.sec.toFixed(2), '-ar', '48000', ses]);
+  const ses = await atolyeSes(m, work, man, M, T, sesHaz);
   const sessiz = path.join(work, 'teknik-sessiz.mp4'), video = path.join(work, 'kukla.mp4'), cover = path.join(work, 'kapak.jpg'); await T.videoCiz(man, work, sessiz, { onProg });
   await run(FFMPEG, ['-v', 'error', '-y', '-i', sessiz, '-i', ses, '-map', '0:v', '-map', '1:a', '-c:v', 'libx264', '-preset', 'medium', '-crf', '19', '-maxrate', '12M', '-bufsize', '24M', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', video]);
   try { const p = man.planlar[0], [b] = await T.kareler({ ...man, altyazi: [], planlar: [{ ...p, t0: 0, ust: M.kapak || p.ust }], sure: zaman[0].t1 }, [zaman[0].t1 * .6]); fs.writeFileSync(cover, b); } catch (e) { console.error('Kapak:', e.message); await run(FFMPEG, ['-v', 'error', '-y', '-ss', '1.2', '-i', video, '-frames:v', '1', '-q:v', '3', cover]); }
