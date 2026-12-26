@@ -23,9 +23,9 @@ jobs:
           command -v ffmpeg || echo "FFMPEG=$(python3 -c 'import imageio_ffmpeg;print(imageio_ffmpeg.get_ffmpeg_exe())')" >> $GITHUB_ENV
       - run: |
           mkdir -p /tmp/t && cp render/teknik/ornek/teknik.json /tmp/t && cd /tmp/t
-          time node $GITHUB_WORKSPACE/render/teknik/ciz.mjs denet
-          time node $GITHUB_WORKSPACE/render/teknik/ciz.mjs kare
-      - uses: actions/upload-artifact@v4
+          node $GITHUB_WORKSPACE/render/teknik/olc.mjs
+      - if: false
+        uses: actions/upload-artifact@v4
         with:
           name: teknik-kareler
           path: /tmp/t/cikti
