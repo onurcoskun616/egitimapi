@@ -128,7 +128,7 @@ function anahtar(K, u, ad, d) { const L = K.filter(k => k[ad] !== undefined && k
 const ara = (a, b, k, h = {}) => { k = h.gecis === 'dogru' ? cl(k) : h.gecis === 'hizlan' ? cl(k) ** 2.4 : h.gecis === 'yay' ? geri(k) : sm(k); return Array.isArray(b) ? b.map((v, i) => lerp((a || [])[i] ?? v, v, k)) : lerp(a ?? b, b, k); };
 
 window.tekKur = async m => {
-  W = m.w; H = m.h; const q = m.ornek || 1; gl = cnv(4, 4); R = new THREE.WebGLRenderer({ canvas: gl, antialias: true, preserveDrawingBuffer: true }); R.setPixelRatio(1); R.setSize(Math.round(W * q), Math.round(H * q), false); R.shadowMap.enabled = true; R.shadowMap.type = THREE.PCFSoftShadowMap; R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = .92; R.outputColorSpace = THREE.SRGBColorSpace;
+  W = m.w; H = m.h; const q = m.ornek || 1; gl = cnv(4, 4); R = new THREE.WebGLRenderer({ canvas: gl, antialias: m.aa !== false, preserveDrawingBuffer: true }); R.setPixelRatio(1); R.setSize(Math.round(W * q), Math.round(H * q), false); R.shadowMap.enabled = m.golge !== false; R.shadowMap.type = m.basit ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap; R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = .92; R.outputColorSpace = THREE.SRGBColorSpace;
   ov = cnv(W, H); ox = ov.getContext('2d'); F = m; HES = m.hesaplar || {};
   for (const [n, f] of [['Baslik', 'Anton-Regular.ttf'], ['Kalin', 'HaberYaziBlack.ttf'], ['Orta', 'HaberYaziBold.ttf']]) { const ff = new FontFace(n, `url(/fonts/${f})`); await ff.load(); document.fonts.add(ff); }
   MAL = { t1: doku(taslama('u', 30), 512, 512, { tek: [1, 1] }), t2: doku(taslama('u', 46), 512, 512), b1: doku(benek(60, 5200, 3.4), 512, 512, { tek: [1.5, 1.5] }) };
