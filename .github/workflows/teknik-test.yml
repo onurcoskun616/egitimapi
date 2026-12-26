@@ -23,9 +23,9 @@ jobs:
           command -v ffmpeg || echo "FFMPEG=$(python3 -c 'import imageio_ffmpeg;print(imageio_ffmpeg.get_ffmpeg_exe())')" >> $GITHUB_ENV
       - run: |
           mkdir -p /tmp/t && cp render/teknik/ornek/teknik.json /tmp/t && cd /tmp/t
-          sudo apt-get update -qq; sudo apt-get install -y -q libgl1-mesa-dri libegl1 libegl-mesa0 mesa-vulkan-drivers xvfb >/dev/null 2>&1; echo kuruldu
-          npx -y playwright@1.56 install chromium-headless-shell >/dev/null 2>&1; export HS=$(find ~/.cache/ms-playwright -type f -name 'headless_shell' -o -type f -name 'chrome-headless-shell' | head -1); echo HS=$HS
-          xvfb-run -a node $GITHUB_WORKSPACE/render/teknik/olc.mjs
+          (sudo apt-get update -qq || true); time sudo apt-get install -y -q --no-install-recommends mesa-vulkan-drivers libgl1-mesa-dri libegl1 libgl1 | tail -4
+          ls /usr/share/vulkan/icd.d; apt list --installed 2>/dev/null | grep -i mesa | cut -c1-90
+          node $GITHUB_WORKSPACE/render/teknik/olc.mjs
       - if: false
         uses: actions/upload-artifact@v4
         with:
